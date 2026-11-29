@@ -6295,11 +6295,12 @@ def helper_ask_choice(question: str, options: List[str]) -> Optional[int]:
 
 
 def helper_parse_picks(picks: List[str] = None) -> Dict[str, str]:
-    """{name: hash prefix} from --pick NAME=HASH arguments."""
+    """{name: hash prefix} from --pick NAME=HASH arguments, HASH with or without 0x."""
     parsed = {}
     for pick in picks or []:
         name, _, func_hash = pick.partition('=')
-        if not name.isidentifier() or not re.fullmatch(r'[0-9a-f]{6,64}', func_hash):
+        func_hash = func_hash.lower().removeprefix('0x')
+        if not name.isidentifier() or not _HASH_PREFIX_RE.fullmatch(func_hash):
             print(f"Error: --pick {pick}: expected NAME=HASH (a function's hash, or its first characters)",
                   file=sys.stderr)
             sys.exit(1)
