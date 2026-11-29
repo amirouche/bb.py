@@ -3778,15 +3778,19 @@ def helper_resolve_translation(identifier: str) -> str:
     """
     Resolve an identifier to an exact translation: hash@lang@mapping_hash.
 
-    Accepts name@lang, hash@lang and hash@lang@mapping_hash.
+    Accepts name@lang, hash@lang and hash@lang@mapping_hash, with the
+    hashes in any form bb show takes (0x, prefixes).
     """
     parts = identifier.split('@')
     if len(parts) == 3:
         func_hash, lang, mapping_hash = parts
+        if helper_is_hash(func_hash):
+            func_hash = helper_parse_identifier(func_hash)[0]
+        mapping_hash = helper_resolve_mapping_prefix(func_hash, lang, mapping_hash)
         if mapping_hash not in [m for m, _ in mappings_list(func_hash, lang)]:
             print(f"Error: Translation not found: {identifier}", file=sys.stderr)
             sys.exit(1)
-        return identifier
+        return f"{func_hash}@{lang}@{mapping_hash}"
 
     func_hash, lang = helper_parse_identifier(identifier)
     if lang is None:
