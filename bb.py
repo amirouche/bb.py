@@ -10843,7 +10843,8 @@ def _build_parser():
 
     # Log command
     log_parser = subparsers.add_parser('log', help='Show functions and worklogs, newest first')
-    log_parser.add_argument('identifier', nargs='?', help="Only this name's history (NAME or NAME@lang), or a hash's")
+    log_parser.add_argument('identifier', nargs='?', help="Only this name's history (NAME or NAME@lang), or a hash's "
+                                 "(0x... or 64 hex, hash prefix 0x...)")
 
     # Search command
     search_parser = subparsers.add_parser('search', help='Search functions by words, status and architecture')
@@ -10882,7 +10883,8 @@ def _build_parser():
 
     worklog_new_parser = worklog_subparsers.add_parser('new', help='Create a worklog in your preferred language')
     worklog_new_parser.add_argument('references', nargs='*',
-                                    help='Translations to attach: name@lang, hash@lang or hash@lang@mapping_hash')
+                                    help='Translations to attach: name@lang, hash@lang or hash@lang@mapping_hash; '
+                                         'a hash or prefix may be 0x..., a mapping a prefix')
     worklog_new_parser.add_argument('--message', '-m', default=None, help='Message (asked in $EDITOR when omitted)')
 
     worklog_translate_parser = worklog_subparsers.add_parser('translate', help='Translate a worklog message')
