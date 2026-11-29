@@ -34,3 +34,18 @@ def test_worklog_refuses_an_unknown_mapping(tmp_path):
     res = pool.bb('worklog', 'new', f'{full_hash}@eng@{"0" * 64}', '-m', 'note')
     assert res.returncode != 0
     assert 'Error: Translation not found' in res.stderr
+
+
+def test_a_full_hash_may_be_uppercase_without_0x(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, mapping = saved(pool.add('echo', ECHO_CODE))
+    upper = full_hash.upper()
+    app = hash_of(pool.add('app', 'import bb\necho = bb.resolve("echo")\n\n\ndef app(a):\n'
+                                  '    """App."""\n    return echo(a)\n'))
+    other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
+
+    for args in (('show', f'{upper}@eng'), ('show', f'{upper}@eng@{mapping}'),
+                 ('worklog', 'new', f'{upper}@eng@{mapping}', '-m', 'note'), ('log', upper),
+                 ('refactor', app.upper(), upper, other.upper(), app.upper(), '-m', 'swap')):
+        res = pool.bb(*args)
+        assert res.returncode == 0, (args, res.stderr)

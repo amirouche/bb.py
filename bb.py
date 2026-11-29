@@ -316,11 +316,17 @@ _HASH_RE = re.compile(r'^[0-9a-f]{64}$')
 _HASH_PREFIX_RE = re.compile(r'^[0-9a-f]{6,64}$')
 
 
+def helper_full_hash(s: str) -> Optional[str]:
+    """s as the pool spells it (lowercase) if it is a 64-char hex hash, without 0x; else None."""
+    lowered = s.lower()
+    return lowered if _HASH_RE.fullmatch(lowered) else None
+
+
 def helper_is_hash(s: str) -> bool:
     """True if s is a 64-char hex hash or a 0x-prefixed hash/prefix (6 to 64 hex chars)."""
     if s.startswith(('0x', '0X')):
         return bool(_HASH_PREFIX_RE.fullmatch(s[2:].lower()))
-    return bool(_HASH_RE.fullmatch(s.lower()))
+    return helper_full_hash(s) is not None
 
 
 BB_POOL_IMPORT_HINT = ("`from bb.pool import ...` is gone: write `import bb`, then "
@@ -3499,7 +3505,8 @@ def command_log(identifier: str = None):
         name, _, lang = identifier.partition('@')
         if name.startswith(('0x', '0X')):
             name = helper_resolve_hash_prefix(name)
-        if re.fullmatch(r'[0-9a-f]{64}', name):
+        if helper_full_hash(name):
+            name = helper_full_hash(name)
             keep_steps = {i for i, r in steps.items() if r['function'] == name}
             keep_functions = {name}
         else:
@@ -7541,10 +7548,10 @@ def code_show(identifier: str):
         if raw_hash.startswith(('0x', '0X')):
             hash_value = helper_resolve_hash_prefix(raw_hash)
         else:
-            hash_value = raw_hash
             # Validate hash format for triple-@ (must be a real hash)
-            if len(hash_value) != 64 or not all(c in '0123456789abcdef' for c in hash_value.lower()):
-                print(f"Error: Invalid hash format in triple-@ notation. Got: {hash_value}", file=sys.stderr)
+            hash_value = helper_full_hash(raw_hash)
+            if hash_value is None:
+                print(f"Error: Invalid hash format in triple-@ notation. Got: {raw_hash}", file=sys.stderr)
                 sys.exit(1)
             version = code_detect_schema(hash_value)
             if version is None:
@@ -8040,13 +8047,13 @@ def helper_parse_identifier(identifier: str) -> Tuple[str, Optional[str]]:
     if part.startswith(('0x', '0X')):
         return helper_resolve_hash_prefix(part), lang
 
-    if len(part) == 64 and all(c in '0123456789abcdef' for c in part.lower()):
+    if helper_full_hash(part):
         # It's a hash — verify it exists
-        version = code_detect_schema(part.lower())
+        version = code_detect_schema(helper_full_hash(part))
         if version is None:
             print(f"Error: Function not found: {part}", file=sys.stderr)
             sys.exit(1)
-        return part.lower(), lang
+        return helper_full_hash(part), lang
 
     # It's a name — resolve it to its single current version
     return helper_resolve_name(part, lang)
@@ -9807,7 +9814,9 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     for name, h in [('what', what_hash), ('from', from_hash), ('to', to_hash)]:
         if h.startswith(('0x', '0X')):
             h = helper_resolve_hash_prefix(h)
-        elif len(h) != 64 or not all(c in '0123456789abcdef' for c in h.lower()):
+        elif helper_full_hash(h):
+            h = helper_full_hash(h)
+        else:
             print(f"Error: Invalid {name} hash format. Expected 64 hex characters. Got: {h}", file=sys.stderr)
             sys.exit(1)
         resolved_hashes.append(h)
@@ -9839,7 +9848,9 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     if at_hash is not None:
         if at_hash.startswith(('0x', '0X')):
             at_hash = helper_resolve_hash_prefix(at_hash)
-        elif len(at_hash) != 64 or not all(c in '0123456789abcdef' for c in at_hash.lower()):
+        elif helper_full_hash(at_hash):
+            at_hash = helper_full_hash(at_hash)
+        else:
             print(f"Error: Invalid at hash format. Expected 64 hex characters. Got: {at_hash}", file=sys.stderr)
             sys.exit(1)
 
