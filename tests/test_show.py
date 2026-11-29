@@ -158,3 +158,40 @@ def test_show_triple_at_with_mapping_prefix(tmp_path):
     show_res = pool.bb('show', f'0x{full_hash[:12]}@eng@{mapping_hash[:8]}')
     assert show_res.returncode == 0, show_res.stderr
     assert 'def echo(args):' in show_res.stdout
+
+
+def test_show_triple_at_refuses_a_bad_mapping_prefix(tmp_path):
+    pool = Pool(tmp_path)
+    res = pool.add('echo', ECHO_CODE)
+    full_hash = hash_of(res)
+    mapping = res.stdout.split('Mapping hash:')[1].split()[0]
+
+    for bad in ('', '0x', mapping[:1], mapping[:5], 'zzzzzz', f'../eng/{mapping}'):
+        show_res = pool.bb('show', f'{full_hash}@eng@{bad}')
+        assert show_res.returncode != 0, bad
+        assert 'Error: Invalid mapping hash' in show_res.stderr, bad
+        assert show_res.stdout == '', bad
+
+    for good in (mapping[:6], f'0x{mapping[:6]}', mapping.upper()):
+        show_res = pool.bb('show', f'{full_hash}@eng@{good}')
+        assert show_res.returncode == 0, show_res.stderr
+        assert 'def echo(args):' in show_res.stdout
+
+
+def test_show_triple_at_ambiguous_and_unknown_mapping_prefix(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash = hash_of(pool.add('echo', ECHO_CODE))
+    lang_dir = tmp_path / 'bb' / 'pool' / 'mappings' / full_hash[:2] / full_hash[2:] / 'eng'
+    existing = next(lang_dir.glob('*.json')).read_text(encoding='utf-8')
+    twins = ['abcdef' + '1' * 58, 'abcdef' + '2' * 58]
+    for twin in twins:
+        (lang_dir / f'{twin}.json').write_text(existing, encoding='utf-8')
+
+    show_res = pool.bb('show', f'{full_hash}@eng@abcdef')
+    assert show_res.returncode != 0
+    assert 'Error: Several mappings match prefix: abcdef' in show_res.stderr
+    assert all(twin in show_res.stderr for twin in twins)
+
+    show_res = pool.bb('show', f'{full_hash}@eng@fedcba987654')
+    assert show_res.returncode != 0
+    assert 'Error: Mapping not found' in show_res.stderr
