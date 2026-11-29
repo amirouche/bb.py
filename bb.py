@@ -10845,7 +10845,7 @@ def _build_parser():
     # Log command
     log_parser = subparsers.add_parser('log', help='Show functions and worklogs, newest first')
     log_parser.add_argument('identifier', nargs='?', help="Only this name's history (NAME or NAME@lang), or a hash's "
-                                 "(0x... or 64 hex, hash prefix 0x...)")
+                                                    "(0x... or 64 hex, hash prefix 0x...)")
 
     # Search command
     search_parser = subparsers.add_parser('search', help='Search functions by words, status and architecture')
