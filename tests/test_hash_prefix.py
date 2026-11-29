@@ -49,3 +49,19 @@ def test_a_full_hash_may_be_uppercase_without_0x(tmp_path):
                  ('refactor', app.upper(), upper, other.upper(), app.upper(), '-m', 'swap')):
         res = pool.bb(*args)
         assert res.returncode == 0, (args, res.stderr)
+
+
+def test_pick_takes_a_0x_prefix(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, _ = saved(pool.add('echo', ECHO_CODE))
+    app = 'import bb\necho = bb.resolve("echo")\n\n\ndef app(a):\n    """App."""\n    return echo(a)\n'
+    source = tmp_path / 'app.py'
+    source.write_text(app)
+
+    for pick in (f'0x{full_hash[:12]}', f'0X{full_hash[:12].upper()}', full_hash[:12]):
+        res = pool.bb('add', f'{source}@eng', '--pick', f'echo={pick}')
+        assert res.returncode == 0, (pick, res.stderr)
+
+    res = pool.bb('add', f'{source}@eng', '--pick', 'echo=0x')
+    assert res.returncode != 0
+    assert 'expected NAME=HASH' in res.stderr
