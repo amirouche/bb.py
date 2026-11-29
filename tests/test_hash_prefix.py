@@ -1,8 +1,10 @@
 """0x hashes and prefixes outside bb show."""
 import json
 import shutil
+import subprocess
+import sys
 
-from tests.test_import_by_name import Pool, hash_of
+from tests.test_import_by_name import BB, Pool, hash_of
 
 ECHO_CODE = 'def echo(a):\n    """Echo."""\n    return a\n'
 
@@ -77,3 +79,51 @@ def test_a_copied_directory_does_not_make_a_prefix_ambiguous(tmp_path):
     res = pool.bb('show', f'0x{full_hash[:12]}@eng')
     assert res.returncode == 0, res.stderr
     assert 'def echo(a):' in res.stdout
+
+
+def test_a_prefix_needs_6_characters_and_may_be_uppercase(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, _ = saved(pool.add('echo', ECHO_CODE))
+
+    res = pool.bb('show', f'0x{full_hash[:5]}')
+    assert res.returncode != 0
+    assert 'too short' in res.stderr
+    for prefix in (f'0x{full_hash[:6]}', f'0X{full_hash[:12].upper()}'):
+        res = pool.bb('show', f'{prefix}@eng')
+        assert res.returncode == 0, (prefix, res.stderr)
+    res = pool.bb('show', f'0x{full_hash}0')
+    assert res.returncode != 0
+    assert 'too long' in res.stderr
+
+
+def test_refactor_by_prefixes(tmp_path):
+    pool = Pool(tmp_path)
+    echo, _ = saved(pool.add('echo', ECHO_CODE))
+    app = hash_of(pool.add('app', 'import bb\necho = bb.resolve("echo")\n\n\ndef app(a):\n'
+                                  '    """App."""\n    return echo(a)\n'))
+    other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
+
+    res = pool.bb('refactor', f'0x{app[:12]}', f'0x{echo[:12]}', f'0x{other[:12]}', f'0x{app[:12]}', '-m', 'swap')
+    assert res.returncode == 0, res.stderr
+    assert pool.run(hash_of(res), 1) == '[1]'
+
+
+def test_review_by_prefix_approves_the_function(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, _ = saved(pool.add('echo', ECHO_CODE))
+
+    subprocess.run([sys.executable, str(BB), 'review', f'0x{full_hash[:12]}'], input='y\ny\ny\n', text=True,
+                   capture_output=True, env=pool.env, check=True)
+
+    assert 'You: approved' in pool.bb('reviews', full_hash).stdout
+
+
+def test_rm_by_prefix_removes_that_function_only(tmp_path):
+    pool = Pool(tmp_path)
+    echo, _ = saved(pool.add('echo', ECHO_CODE))
+    other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
+
+    res = pool.bb('rm', f'0x{echo[:12]}')
+    assert res.returncode == 0, res.stderr
+    assert pool.bb('show', echo).returncode != 0
+    assert pool.bb('show', other).returncode == 0
