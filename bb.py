@@ -8014,7 +8014,8 @@ def helper_resolve_mapping_prefix(func_hash: str, lang: str, prefix: str) -> str
         sys.exit(1)
     if len(raw) == 64:
         return raw
-    matches = [m for m, _ in mappings_list(func_hash, lang) if m.startswith(raw)]
+    # Hashes only, as for functions: a copied mapping file is not a candidate
+    matches = [m for m, _ in mappings_list(func_hash, lang) if m.startswith(raw) and _HASH_RE.fullmatch(m)]
     if not matches:
         print(f"Error: Mapping not found: {func_hash}@{lang} (mapping hash: {prefix})", file=sys.stderr)
         sys.exit(1)
