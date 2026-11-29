@@ -7547,22 +7547,7 @@ def code_show(identifier: str):
                 print(f"Error: Function not found: {hash_value}", file=sys.stderr)
                 sys.exit(1)
 
-        m_raw = raw_mapping[2:] if raw_mapping.startswith(('0x', '0X')) else raw_mapping
-        m_lower = m_raw.lower()
-        available_mappings = [m[0] for m in mappings_list(hash_value, lang)]
-        if len(m_lower) == 64:
-            mapping_hash = m_lower
-        else:
-            matches = [m for m in available_mappings if m.startswith(m_lower)]
-            if len(matches) == 1:
-                mapping_hash = matches[0]
-            elif len(matches) > 1:
-                print(f"Error: Several mappings match prefix: {raw_mapping}", file=sys.stderr)
-                for m in matches:
-                    print(f"  {m}", file=sys.stderr)
-                sys.exit(1)
-            else:
-                mapping_hash = m_lower
+        mapping_hash = helper_resolve_mapping_prefix(hash_value, lang, raw_mapping)
     else:
         # Use unified identifier parsing (hash, hash@lang, name, name@lang)
         mapping_hash = None
@@ -7998,6 +7983,32 @@ def helper_resolve_hash_prefix(prefix: str) -> str:
         print(f"Error: Several functions match hash prefix: {prefix}", file=sys.stderr)
         for m in matches:
             print(f"  0x{m}", file=sys.stderr)
+        sys.exit(1)
+    return matches[0]
+
+
+def helper_resolve_mapping_prefix(func_hash: str, lang: str, prefix: str) -> str:
+    """
+    Resolve a full mapping hash or unambiguous prefix of one, 0x optional.
+
+    Requires 6 to 64 hex characters, as for functions. A full hash is
+    returned whether or not the mapping exists: loading it says so.
+    Exits with error on anything else, or if no mapping or several match.
+    """
+    raw = (prefix[2:] if prefix.startswith(('0x', '0X')) else prefix).lower()
+    if not _HASH_PREFIX_RE.fullmatch(raw):
+        print(f"Error: Invalid mapping hash: '{prefix}' (expected 6 to 64 hex characters)", file=sys.stderr)
+        sys.exit(1)
+    if len(raw) == 64:
+        return raw
+    matches = [m for m, _ in mappings_list(func_hash, lang) if m.startswith(raw)]
+    if not matches:
+        print(f"Error: Mapping not found: {func_hash}@{lang} (mapping hash: {prefix})", file=sys.stderr)
+        sys.exit(1)
+    if len(matches) > 1:
+        print(f"Error: Several mappings match prefix: {prefix}", file=sys.stderr)
+        for m in matches:
+            print(f"  {m}", file=sys.stderr)
         sys.exit(1)
     return matches[0]
 
