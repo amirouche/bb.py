@@ -127,3 +127,14 @@ def test_rm_by_prefix_removes_that_function_only(tmp_path):
     assert res.returncode == 0, res.stderr
     assert pool.bb('show', echo).returncode != 0
     assert pool.bb('show', other).returncode == 0
+
+
+def test_a_copied_mapping_file_does_not_make_a_prefix_ambiguous(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, mapping = saved(pool.add('echo', ECHO_CODE))
+    lang_dir = tmp_path / 'bb' / 'pool' / 'mappings' / full_hash[:2] / full_hash[2:] / 'eng'
+    shutil.copy(lang_dir / f'{mapping}.json', lang_dir / f'{mapping} (copy).json')
+
+    res = pool.bb('show', f'{full_hash}@eng@{mapping[:12]}')
+    assert res.returncode == 0, res.stderr
+    assert 'def echo(a):' in res.stdout
