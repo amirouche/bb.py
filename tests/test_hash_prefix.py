@@ -1,0 +1,36 @@
+"""0x hashes and prefixes outside bb show."""
+import json
+
+from tests.test_import_by_name import Pool, hash_of
+
+ECHO_CODE = 'def echo(a):\n    """Echo."""\n    return a\n'
+
+
+def saved(result):
+    """(function hash, mapping hash) a bb add printed."""
+    return hash_of(result), result.stdout.split('Mapping hash:')[1].split()[0]
+
+
+def test_worklog_attaches_a_translation_given_by_prefixes(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, mapping = saved(pool.add('echo', ECHO_CODE))
+    references = [f'0x{full_hash[:12]}@eng@{mapping}', f'{full_hash}@eng@{mapping[:12]}',
+                  f'0x{full_hash[:12]}@eng@0x{mapping[:12]}']
+
+    for reference in references:
+        res = pool.bb('worklog', 'new', reference, '-m', 'note')
+        assert res.returncode == 0, res.stderr
+
+    # What is stored is the full translation, never the short form
+    stored = [json.loads(p.read_text(encoding='utf-8'))
+              for p in (tmp_path / 'bb' / 'worklog').glob('*/worklog.json')]
+    assert [w['references'] for w in stored] == [[f'{full_hash}@eng@{mapping}']] * 3
+
+
+def test_worklog_refuses_an_unknown_mapping(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, _ = saved(pool.add('echo', ECHO_CODE))
+
+    res = pool.bb('worklog', 'new', f'{full_hash}@eng@{"0" * 64}', '-m', 'note')
+    assert res.returncode != 0
+    assert 'Error: Translation not found' in res.stderr
