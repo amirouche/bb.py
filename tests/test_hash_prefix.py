@@ -1,5 +1,6 @@
 """0x hashes and prefixes outside bb show."""
 import json
+import shutil
 
 from tests.test_import_by_name import Pool, hash_of
 
@@ -65,3 +66,14 @@ def test_pick_takes_a_0x_prefix(tmp_path):
     res = pool.bb('add', f'{source}@eng', '--pick', 'echo=0x')
     assert res.returncode != 0
     assert 'expected NAME=HASH' in res.stderr
+
+
+def test_a_copied_directory_does_not_make_a_prefix_ambiguous(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, _ = saved(pool.add('echo', ECHO_CODE))
+    func_dir = tmp_path / 'bb' / 'pool' / 'functions' / full_hash[:2] / full_hash[2:]
+    shutil.copytree(func_dir, func_dir.with_name(func_dir.name + ' (copy)'))
+
+    res = pool.bb('show', f'0x{full_hash[:12]}@eng')
+    assert res.returncode == 0, res.stderr
+    assert 'def echo(a):' in res.stdout

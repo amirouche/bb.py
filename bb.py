@@ -7987,7 +7987,8 @@ def helper_resolve_hash_prefix(prefix: str) -> str:
         return raw_lower
 
     # Prefix lookup against functions in pool
-    matches = sorted(h for h in storage_list_functions() if h.startswith(raw_lower))
+    # The listing holds any directory with an object.json: a copy left in the pool is not a candidate
+    matches = sorted(h for h in storage_list_functions() if h.startswith(raw_lower) and _HASH_RE.fullmatch(h))
     if not matches:
         print(f"Error: No function matches hash prefix: {prefix}", file=sys.stderr)
         sys.exit(1)
