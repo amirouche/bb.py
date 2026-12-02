@@ -17,7 +17,7 @@ def saved(result):
 def test_worklog_attaches_a_translation_given_by_prefixes(tmp_path):
     pool = Pool(tmp_path)
     full_hash, mapping = saved(pool.add('echo', ECHO_CODE))
-    references = [f'0x{full_hash[:12]}@eng@{mapping}', f'{full_hash}@eng@{mapping[:12]}',
+    references = [f'0x{full_hash[:12]}@eng@0x{mapping}', f'0x{full_hash}@eng@0x{mapping[:12]}',
                   f'0x{full_hash[:12]}@eng@0x{mapping[:12]}']
 
     for reference in references:
@@ -34,12 +34,12 @@ def test_worklog_refuses_an_unknown_mapping(tmp_path):
     pool = Pool(tmp_path)
     full_hash, _ = saved(pool.add('echo', ECHO_CODE))
 
-    res = pool.bb('worklog', 'new', f'{full_hash}@eng@{"0" * 64}', '-m', 'note')
+    res = pool.bb('worklog', 'new', f'0x{full_hash}@eng@0x{"0" * 64}', '-m', 'note')
     assert res.returncode != 0
     assert 'Error: Translation not found' in res.stderr
 
 
-def test_a_full_hash_may_be_uppercase_without_0x(tmp_path):
+def test_a_full_hash_may_be_uppercase(tmp_path):
     pool = Pool(tmp_path)
     full_hash, mapping = saved(pool.add('echo', ECHO_CODE))
     upper = full_hash.upper()
@@ -47,9 +47,9 @@ def test_a_full_hash_may_be_uppercase_without_0x(tmp_path):
                                   '    """App."""\n    return echo(a)\n'))
     other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
 
-    for args in (('show', f'{upper}@eng'), ('show', f'{upper}@eng@{mapping}'),
-                 ('worklog', 'new', f'{upper}@eng@{mapping}', '-m', 'note'), ('log', upper),
-                 ('refactor', app.upper(), upper, other.upper(), app.upper(), '-m', 'swap')):
+    for args in (('show', f'0X{upper}@eng'), ('show', f'0x{upper}@eng@0x{mapping}'),
+                 ('worklog', 'new', f'0x{upper}@eng@0x{mapping}', '-m', 'note'), ('log', f'0x{upper}'),
+                 ('refactor', f'0x{app.upper()}', f'0x{upper}', f'0x{other.upper()}', f'0x{app.upper()}', '-m', 'swap')):
         res = pool.bb(*args)
         assert res.returncode == 0, (args, res.stderr)
 
@@ -61,7 +61,7 @@ def test_pick_takes_a_0x_prefix(tmp_path):
     source = tmp_path / 'app.py'
     source.write_text(app)
 
-    for pick in (f'0x{full_hash[:12]}', f'0X{full_hash[:12].upper()}', full_hash[:12]):
+    for pick in (f'0x{full_hash[:12]}', f'0X{full_hash[:12].upper()}'):
         res = pool.bb('add', f'{source}@eng', '--pick', f'echo={pick}')
         assert res.returncode == 0, (pick, res.stderr)
 
@@ -115,7 +115,7 @@ def test_review_by_prefix_approves_the_function(tmp_path):
     subprocess.run([sys.executable, str(BB), 'review', f'0x{full_hash[:12]}'], input='y\ny\ny\n', text=True,
                    capture_output=True, env=pool.env, check=True)
 
-    assert 'You: approved' in pool.bb('reviews', full_hash).stdout
+    assert 'You: approved' in pool.bb('reviews', f'0x{full_hash}').stdout
 
 
 def test_rm_by_prefix_removes_that_function_only(tmp_path):
@@ -125,8 +125,8 @@ def test_rm_by_prefix_removes_that_function_only(tmp_path):
 
     res = pool.bb('rm', f'0x{echo[:12]}')
     assert res.returncode == 0, res.stderr
-    assert pool.bb('show', echo).returncode != 0
-    assert pool.bb('show', other).returncode == 0
+    assert pool.bb('show', f'0x{echo}').returncode != 0
+    assert pool.bb('show', f'0x{other}').returncode == 0
 
 
 def test_a_copied_mapping_file_does_not_make_a_prefix_ambiguous(tmp_path):
@@ -135,6 +135,30 @@ def test_a_copied_mapping_file_does_not_make_a_prefix_ambiguous(tmp_path):
     lang_dir = tmp_path / 'bb' / 'pool' / 'mappings' / full_hash[:2] / full_hash[2:] / 'eng'
     shutil.copy(lang_dir / f'{mapping}.json', lang_dir / f'{mapping} (copy).json')
 
-    res = pool.bb('show', f'{full_hash}@eng@{mapping[:12]}')
+    res = pool.bb('show', f'0x{full_hash}@eng@0x{mapping[:12]}')
     assert res.returncode == 0, res.stderr
     assert 'def echo(a):' in res.stdout
+
+
+def test_a_hash_without_0x_is_refused_and_nothing_is_written(tmp_path):
+    pool = Pool(tmp_path)
+    result = pool.add('double', 'def double(x):\n    return x * 2\n')
+    func_hash, mapping_hash = saved(result)
+    full = f'0x{func_hash}'
+    for args in (['show', func_hash], ['show', f'{func_hash}@eng'], ['log', func_hash],
+                 ['edit', f'{func_hash}@eng', str(tmp_path / 'draft.md')],
+                 ['worklog', 'new', f'{func_hash}@eng', '-m', 'no'],
+                 ['worklog', 'new', f'{func_hash}@eng@0x{mapping_hash}', '-m', 'no'],
+                 ['refactor', func_hash, full, full], ['search', '--uses', func_hash], ['rm', func_hash],
+                 ['scratchpad', f'{func_hash}@eng', str(tmp_path / 'pad.md')]):
+        refused = pool.bb(*args)
+        assert refused.returncode == 1 and f'with 0x: {full}' in refused.stderr, (args, refused.stderr)
+    for args in (['show', f'{full}@eng@{mapping_hash}'], ['show', f'{full}@eng@{mapping_hash[:8]}']):
+        refused = pool.bb(*args)
+        assert refused.returncode == 1 and 'with 0x' in refused.stderr, (args, refused.stderr)
+    refused = pool.bb('add', f"{tmp_path / 'double_eng.py'}@eng", '--pick', f'double={func_hash[:12]}')
+    assert refused.returncode == 1 and f'double=0x{func_hash[:12]}' in refused.stderr
+    assert not (tmp_path / 'draft.md').exists() and not (tmp_path / 'pad.md').exists()
+    assert pool.bb('show', full + '@eng').returncode == 0
+    assert 'double' in pool.bb('latest', 'double@eng').stdout
+    assert 'Worklog' not in pool.bb('worklog', 'list').stdout

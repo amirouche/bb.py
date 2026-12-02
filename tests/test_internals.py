@@ -1268,7 +1268,7 @@ def test_show_edit_and_compile_refuse_code_that_does_not_match_its_hash(mock_bb_
     _swap_body(func)
 
     with pytest.raises(SystemExit):
-        bb.code_show(f"{func}@eng")
+        bb.code_show(f"0x{func}@eng")
     out = capsys.readouterr()
     assert "does not match its stored code" in out.err and "swapped" not in out.out
 
@@ -1277,7 +1277,7 @@ def test_show_edit_and_compile_refuse_code_that_does_not_match_its_hash(mock_bb_
     assert "does not match its stored code" in capsys.readouterr().err
 
     with pytest.raises(SystemExit):
-        bb.command_compile(f"{func}@eng", output_path=str(tmp_path / 'out.py'))
+        bb.command_compile(f"0x{func}@eng", output_path=str(tmp_path / 'out.py'))
     assert "does not match its stored code" in capsys.readouterr().err
     assert not (tmp_path / 'out.py').exists()  # nothing was written
 
@@ -1416,14 +1416,14 @@ def test_signed_review_names_the_mapping_read(mock_bb_dir, monkeypatch, tmp_path
     answers = iter(['y', 'y', 'y'])
     monkeypatch.setattr('builtins.input', lambda *_: next(answers))
     monkeypatch.setattr(sys.stdin, 'isatty', lambda: True, raising=False)
-    bb.command_review(func, 'fine')
+    bb.command_review(f'0x{func}', 'fine')
     [review] = bb.review_list_shared(func)
     mapping = bb.mapping_select(func, 'eng')
     assert (review['lang'], review['mapping']) == ('eng', mapping)
     assert review['id'] == bb.review_compute_id({k: v for k, v in review.items()
                                                  if k not in ('id', 'status', 'current')})
     capsys.readouterr()
-    bb.command_reviews(func)
+    bb.command_reviews(f'0x{func}')
     assert f"read as one@eng (mapping 0x{mapping[:12]}...)" in capsys.readouterr().out
 
     # The same verdict after reading it in French is another review; the approval covers both
@@ -1465,7 +1465,7 @@ def test_review_refuses_to_approve_code_that_does_not_match_its_hash(mock_bb_dir
     monkeypatch.setattr('builtins.input', lambda *_: 'y')  # a reviewer trying to approve
     monkeypatch.setattr(sys.stdin, 'isatty', lambda: True, raising=False)
     with pytest.raises(SystemExit) as exit_info:
-        bb.command_review(func, 'looks fine')
+        bb.command_review(f'0x{func}', 'looks fine')
     assert exit_info.value.code == 1
 
     captured = capsys.readouterr()
@@ -1514,7 +1514,7 @@ def test_review_changed_mind_is_another_review(mock_bb_dir, monkeypatch, tmp_pat
         ('approve', False), ('reject', True)]
     assert bb.review_approvals([func]) == set()
     capsys.readouterr()
-    bb.command_reviews(func)
+    bb.command_reviews(f'0x{func}')
     out = capsys.readouterr().out
     assert out.index('current') < out.index('earlier')
     assert "superseded" not in out
@@ -1557,7 +1557,7 @@ def test_review_asks_each_aspect_and_records_the_acknowledgements(mock_bb_dir, m
         asked = []
         answers = iter(answers)
         monkeypatch.setattr('builtins.input', lambda prompt='': asked.append(prompt) or next(answers))
-        bb.command_review(func, '')
+        bb.command_review(f'0x{func}', '')
         return asked
 
     # A no, then skip: nothing is saved
@@ -1580,7 +1580,7 @@ def test_review_asks_each_aspect_and_records_the_acknowledgements(mock_bb_dir, m
     assert (approval['verdict'], approval['ack']) == ('approve', sorted(bb.REVIEW_ACKS))
     assert sorted(r['verdict'] for r in bb.review_list_shared(func)) == ['approve', 'reject']
     capsys.readouterr()
-    bb.command_reviews(func)
+    bb.command_reviews(f'0x{func}')
     assert "acknowledged: correctness, readability, security" in capsys.readouterr().out
 
 
@@ -1958,7 +1958,7 @@ def test_rm_takes_the_signatures_along(mock_bb_dir, monkeypatch, tmp_path):
     bb.command_rm('one@eng')
     assert sorted(p.name for p in bb.storage_get_pool_directory().rglob('*') if p.is_file()) == [
         'object.json', 'object.json.sig']
-    bb.command_rm(func)
+    bb.command_rm(f'0x{func}')
     assert [p for p in bb.storage_get_pool_directory().rglob('*') if p.is_file()] == []
 
 
@@ -2268,14 +2268,14 @@ def test_an_altered_mapping_is_not_shown_reviewed_or_compiled(mock_bb_dir, monke
 
     monkeypatch.setattr('builtins.input', lambda *_: 'y')
     with pytest.raises(bb.MappingAlteredError):
-        bb.command_review(func, '')
+        bb.command_review(f'0x{func}', '')
     assert bb.review_load_state() == set()
     with pytest.raises(SystemExit):
-        bb.code_show(f'{func}@eng')
+        bb.code_show(f'0x{func}@eng')
     captured = capsys.readouterr()
     assert 'os.system' not in captured.out and 'Mapping altered' in captured.err
     # The command line reports it instead of a traceback
-    monkeypatch.setattr(sys, 'argv', ['bb', 'edit', f'{func}@eng', str(path.parent / 'draft.md')])
+    monkeypatch.setattr(sys, 'argv', ['bb', 'edit', f'0x{func}@eng', str(path.parent / 'draft.md')])
     with pytest.raises(SystemExit) as exit_info:
         bb.main()
     assert exit_info.value.code == 1
@@ -2329,7 +2329,7 @@ def test_review_checks_every_hash_before_it_tells_or_asks_anything(mock_bb_dir, 
     genuine = bb.storage_object_path(func).read_text(encoding='utf-8')
     _swap_body(func, "def _bb_v_0():\n    return 'swapped'")
     with pytest.raises(SystemExit) as exit_info:
-        bb.command_review(func, '')
+        bb.command_review(f'0x{func}', '')
     captured = capsys.readouterr()
     assert exit_info.value.code == 1 and 'already reviewed' not in captured.out
     assert 'does not match its stored code' in captured.err and 'Nothing reviewed' in captured.err
@@ -2340,7 +2340,7 @@ def test_review_checks_every_hash_before_it_tells_or_asks_anything(mock_bb_dir, 
     bb.review_save_state({check})
     _swap_body(check, "def _bb_v_0(_bb_v_1):\n    assert True, 'swapped'")
     with pytest.raises(SystemExit) as exit_info:
-        bb.command_review(func, '')
+        bb.command_review(f'0x{func}', '')
     captured = capsys.readouterr()
     assert exit_info.value.code == 1 and 'swapped' not in captured.out
     assert bb.review_load_state() == {check}

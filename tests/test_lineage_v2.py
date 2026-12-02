@@ -158,7 +158,7 @@ def test_caller_by_name_lists_only_the_callers_that_use_that_name(tmp_path):
     by_login = pool.bb('caller', 'login_page@eng').stdout
     by_register = pool.bb('caller', 'register_page@eng').stdout
     assert uses_login in by_login and uses_login not in by_register
-    assert uses_login in pool.bb('caller', shared).stdout  # by hash: every caller
+    assert uses_login in pool.bb('caller', f'0x{shared}').stdout  # by hash: every caller
 
 
 def test_caller_lists_current_callers_and_all_shows_old_ones(tmp_path):

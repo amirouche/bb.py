@@ -60,7 +60,7 @@ def test_refactoring_to_an_older_dependency_restores_the_caller(tmp_path):
     set_code(draft, QUX.format(2))
     v2 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '-m', 'v2', '--refactor', 'app@eng'))
     app2 = current(pool, 'app')
-    back = pool.bb('refactor', app2, v2, v1, '-m', 'use v1 again')
+    back = pool.bb('refactor', f'0x{app2}', f'0x{v2}', f'0x{v1}', '-m', 'use v1 again')
     assert f'restored: 0x{app1}' in back.stdout
     assert current(pool, 'app') == app1
     assert current(pool, 'qux') == v2  # the name qux itself still picks v2

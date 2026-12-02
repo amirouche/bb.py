@@ -37,11 +37,11 @@ def test_rm_refuses_a_function_still_in_use(tmp_path):
     pool = Pool(tmp_path)
     leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
     user = hash_of(pool.edit('user', 'import bb\nleaf = bb.latest("leaf")\n\n\ndef user(n):\n    """User."""\n    return leaf(n)\n'))
-    refused = pool.bb('rm', leaf)
+    refused = pool.bb('rm', f'0x{leaf}')
     assert refused.returncode == 1 and f'used by user 0x{user}' in refused.stderr
     assert pool.bb('latest', 'leaf@eng').returncode == 0  # still there
-    assert pool.bb('rm', user).returncode == 0  # nothing uses user
-    assert pool.bb('rm', leaf).returncode == 0  # and now nothing uses leaf
+    assert pool.bb('rm', f'0x{user}').returncode == 0  # nothing uses user
+    assert pool.bb('rm', f'0x{leaf}').returncode == 0  # and now nothing uses leaf
     assert pool.bb('rm', '--force', 'x' * 64).returncode == 1  # a missing function is still an error
 
 
@@ -55,9 +55,9 @@ def test_bb_refactor_builds_on_the_lineage_the_root_follows_not_on_a_fork_with_t
                              '    return mid(n)\n'))
     mid2 = hash_of(pool.edit('mid', mid_code.format(k=3)))
     # A fork of the new mid goes back to the first mid's code: that code is current again, in another lineage
-    back = fork(pool, tmp_path, f'{mid2}@eng', mid_code.format(k=2), 'times two after all')
+    back = fork(pool, tmp_path, f'0x{mid2}@eng', mid_code.format(k=2), 'times two after all')
     assert back.returncode == 0 and hash_of(back) == mid1
-    done = pool.bb('refactor', main, leaf, other, '-m', 'other leaf')
+    done = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '-m', 'other leaf')
     assert done.returncode == 0, done.stderr
     # main followed mid's own lineage, which is at mid2: the rewrite builds on it
     assert f'using its current version 0x{mid2[:12]}' in done.stdout

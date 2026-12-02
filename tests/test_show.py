@@ -56,7 +56,7 @@ def test_show_with_full_0x_hash(tmp_path):
     assert 'def echo(args):' in show_res_lang.stdout
 
 
-def test_show_backward_compatibility_without_0x(tmp_path):
+def test_show_by_name_or_full_hash(tmp_path):
     pool = Pool(tmp_path)
     res = pool.add('echo', ECHO_CODE)
     assert res.returncode == 0, res.stderr
@@ -68,7 +68,7 @@ def test_show_backward_compatibility_without_0x(tmp_path):
     assert 'def echo(args):' in show_by_name.stdout
 
     # By full 64-char hash
-    show_by_hash = pool.bb('show', f'{full_hash}@eng')
+    show_by_hash = pool.bb('show', f'0x{full_hash}@eng')
     assert show_by_hash.returncode == 0, show_by_hash.stderr
     assert 'def echo(args):' in show_by_hash.stdout
 
@@ -155,7 +155,7 @@ def test_show_triple_at_with_mapping_prefix(tmp_path):
     mapping_hash = mapping_files[0].stem
 
     # Test with 8-character prefix of mapping hash
-    show_res = pool.bb('show', f'0x{full_hash[:12]}@eng@{mapping_hash[:8]}')
+    show_res = pool.bb('show', f'0x{full_hash[:12]}@eng@0x{mapping_hash[:8]}')
     assert show_res.returncode == 0, show_res.stderr
     assert 'def echo(args):' in show_res.stdout
 
@@ -167,13 +167,13 @@ def test_show_triple_at_refuses_a_bad_mapping_prefix(tmp_path):
     mapping = res.stdout.split('Mapping hash:')[1].split()[0].removeprefix('0x')
 
     for bad in ('', '0x', mapping[:1], mapping[:5], 'zzzzzz', f'../eng/{mapping}'):
-        show_res = pool.bb('show', f'{full_hash}@eng@{bad}')
+        show_res = pool.bb('show', f'0x{full_hash}@eng@{bad}')
         assert show_res.returncode != 0, bad
         assert 'Error: Invalid mapping hash' in show_res.stderr, bad
         assert show_res.stdout == '', bad
 
-    for good in (mapping[:6], f'0x{mapping[:6]}', mapping.upper()):
-        show_res = pool.bb('show', f'{full_hash}@eng@{good}')
+    for good in (f'0x{mapping[:6]}', f'0X{mapping.upper()}'):
+        show_res = pool.bb('show', f'0x{full_hash}@eng@{good}')
         assert show_res.returncode == 0, show_res.stderr
         assert 'def echo(args):' in show_res.stdout
 
@@ -187,11 +187,11 @@ def test_show_triple_at_ambiguous_and_unknown_mapping_prefix(tmp_path):
     for twin in twins:
         (lang_dir / f'{twin}.json').write_text(existing, encoding='utf-8')
 
-    show_res = pool.bb('show', f'{full_hash}@eng@abcdef')
+    show_res = pool.bb('show', f'0x{full_hash}@eng@0xabcdef')
     assert show_res.returncode != 0
-    assert 'Error: Several mappings match prefix: abcdef' in show_res.stderr
+    assert 'Error: Several mappings match prefix: 0xabcdef' in show_res.stderr
     assert all(twin in show_res.stderr for twin in twins)
 
-    show_res = pool.bb('show', f'{full_hash}@eng@fedcba987654')
+    show_res = pool.bb('show', f'0x{full_hash}@eng@0xfedcba987654')
     assert show_res.returncode != 0
     assert 'Error: Mapping not found' in show_res.stderr
