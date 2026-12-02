@@ -324,6 +324,8 @@ def helper_full_hash(s: str) -> Optional[str]:
 
 def helper_show_reference(reference: str) -> str:
     """A stored hash@lang@mapping reference as typed to bb: both hashes with 0x."""
+    if reference.count('@') != 2:
+        return reference
     func_hash, lang, mapping_hash = reference.split('@')
     return f'0x{func_hash}@{lang}@0x{mapping_hash}'
 
@@ -1542,7 +1544,7 @@ def code_check_mapping_names(name_mapping: Dict[str, str], alias_mapping: Dict[s
             raise MappingAlteredError(f"Mapping altered: its {kind} mapping is not an object")
         for key, name in mapping.items():
             if not (isinstance(name, str) and name.isidentifier() and not keyword.iskeyword(name)):
-                raise MappingAlteredError(f"Mapping altered: {kind} {name!r} (for {str(key)[:12]}) "
+                raise MappingAlteredError(f"Mapping altered: {kind} {name!r} (for {'0x' if kind == 'alias' else ''}{str(key)[:12]}) "
                                           f"is not an identifier; refusing to show or use it")
 
 
@@ -1733,7 +1735,7 @@ def code_resolve_dependencies(func_hash: str) -> List[str]:
         # Detect version and load function data
         version = code_detect_schema(hash_value)
         if version is None:
-            raise ValueError(f"Function not found: {hash_value}")
+            raise ValueError(f"Function not found: 0x{hash_value}")
 
         # Load function to get its code (v1 only)
         func_data = object_load(hash_value)
@@ -1772,7 +1774,7 @@ def code_bundle_dependencies(hashes: List[str], output_dir: Path) -> Path:
 
     for func_hash in hashes:
         if code_detect_schema(func_hash) is None:
-            raise ValueError(f"Function not found: {func_hash}")
+            raise ValueError(f"Function not found: 0x{func_hash}")
         for src_dir, kind in ((storage_object_path(func_hash).parent, 'functions'),
                               (storage_mapping_directory(func_hash), 'mappings')):
             if src_dir.exists():
@@ -3813,7 +3815,7 @@ def helper_resolve_translation(identifier: str) -> str:
 
     func_hash, lang = helper_parse_identifier(identifier)
     if lang is None:
-        print(f"Error: Missing language suffix: {identifier} (use name@lang or hash@lang)", file=sys.stderr)
+        print(f"Error: Missing language suffix: {identifier} (use name@lang or 0x<hash>@lang)", file=sys.stderr)
         sys.exit(1)
     mapping_hash = mapping_select(func_hash, lang)
     if mapping_hash is None:
@@ -5860,7 +5862,7 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
                 print(f"Error: {file}: {e}\nNothing saved.", file=sys.stderr)
                 sys.exit(1)
         mapping_hash = translate_save_parsed(hash_value, source_lang, target_lang, parsed, comment)
-        print(f"Translation: 0x{hash_value}@{target_lang}@{mapping_hash}")
+        print(f"Translation: 0x{hash_value}@{target_lang}@0x{mapping_hash}")
         print(f"Name: {parsed['name_mapping'].get('_bb_v_0')}@{target_lang}")
         return
 
@@ -6014,7 +6016,7 @@ def command_rm(identifier: str, force: bool = False):
             # The name's previous version is current again: say so, an author removing a duplicate expects it gone
             back = helper_find_heads_by_name(name, lang)[0]
             for head in back:
-                print(f"{name}@{lang} is current again at its previous version {head} "
+                print(f"{name}@{lang} is current again at its previous version 0x{head} "
                       f"(bb rm {name}@{lang} again removes that one too)")
     else:
         if code_detect_schema(hash_value) is None:
@@ -7673,7 +7675,7 @@ def schema_validate(func_hash: str) -> tuple:
     object_json = storage_object_path(func_hash)
 
     if not object_json.exists():
-        errors.append(f"object.json not found for function {func_hash}")
+        errors.append(f"object.json not found for function 0x{func_hash}")
         return False, errors
 
     try:
@@ -10891,7 +10893,7 @@ def _build_parser():
     worklog_new_parser = worklog_subparsers.add_parser('new', help='Create a worklog in your preferred language')
     worklog_new_parser.add_argument('references', nargs='*',
                                     help='Translations to attach: name@lang, hash@lang or hash@lang@mapping_hash; '
-                                         'a hash or prefix may be 0x..., a mapping a prefix')
+                                         'hashes are written 0x..., in full or as a prefix')
     worklog_new_parser.add_argument('--message', '-m', default=None, help='Message (asked in $EDITOR when omitted)')
 
     worklog_translate_parser = worklog_subparsers.add_parser('translate', help='Translate a worklog message')
@@ -10929,7 +10931,7 @@ def _build_parser():
 
     # Refactor command
     update_parser = subparsers.add_parser('update', help='Bring a function and everything it uses up to date')
-    update_parser.add_argument('identifier', help='Function to update (name@lang, hash, or 0x prefix)')
+    update_parser.add_argument('identifier', help='Function to update (name@lang, or a hash or prefix 0x...)')
     update_parser.add_argument('--comment', '-m', default=None, help='Comment for the new versions (asked when omitted)')
     update_parser.add_argument('--dangerously-unreviewed', action='store_true',
                                help='Run checks even on unreviewed functions they import')

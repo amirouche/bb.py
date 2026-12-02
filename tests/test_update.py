@@ -93,7 +93,7 @@ def test_rm_name_says_when_its_previous_version_is_current_again(tmp_path):
     pool.edit('card', 'def card():\n    """Second."""\n    return 2\n')
     removed = pool.bb('rm', 'card@eng')
     assert removed.returncode == 0, removed.stderr
-    assert f'card@eng is current again at its previous version {first}' in removed.stdout
+    assert f'card@eng is current again at its previous version 0x{first}' in removed.stdout
     assert 'Warning' not in removed.stdout and 'has no name left' in removed.stdout
     again = pool.bb('rm', 'card@eng')
     assert again.returncode == 0 and 'current again' not in again.stdout
