@@ -88,7 +88,7 @@ Store in $HOME/.local/bb/pool/ (or $BB_DIRECTORY/pool/) with:
 4. **Imports sorted**: Lexicographically by module name; a source whose top level binds one name to two things (two imports, an import and a pool function, an import and the function) is refused (`code_check_bindings`), and so is a scratchpad whose sections give a top-level name two meanings (`scratchpad_clashes`)
 5. **Hash on logic only**: Docstrings and documentation excluded from hash computation; attached checks included
 6. **Language codes**: Always 3 characters (ISO 639-3: eng, fra, spa, etc.)
-7. **Hash format**: 64 lowercase hex characters (SHA256). Identifiers may also use unambiguous `0x`-prefixed hashes or prefixes (minimum 6 hex characters, e.g. `0x1a994e...`). A function prefix needs the `0x`; the mapping part of `hash@lang@mapping` is a hash or unambiguous prefix of 6 characters or more, `0x` optional, as is `--pick NAME=HASH`
+7. **Hash format**: 64 lowercase hex characters (SHA256). Every hash typed on the command line is written with `0x`, in full or as an unambiguous prefix (minimum 6 hex characters, e.g. `0x1a994e...`): functions, the mapping part of `hash@lang@mapping` and `--pick NAME=HASH` alike; a bare hash is refused (`helper_refuse_bare_hash`). What bb prints carries `0x`; stored records, `bb.ref("<hash>")`, the `bb:parent` and `bb:translate` markers, translation alias lines and `--json` output stay bare (`latest --hash` prints `0x`)
 
 ## Testing Strategy
 

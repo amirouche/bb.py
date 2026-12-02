@@ -13,13 +13,13 @@ Typical single-user workflow:
 
     bb init                         # initialize a new pool
     bb add myfunction.py@eng        # add a function (English naming)
-    bb show <hash>@eng              # retrieve and display it
+    bb show 0x<hash>@eng              # retrieve and display it
     bb run myfunction 3 5           # execute it with arguments
     bb edit myfunction@eng          # edit it with its checks, save a new version
     bb review myfunction@eng        # read it, approve it, run its checks
     bb validate --checks            # run the checks of reviewed functions
-    bb refactor <what> <from> <to>  # swap a dependency for a new version
-    bb compile <hash> -o main.py    # flatten into a standalone script
+    bb refactor 0x<what> 0x<from> 0x<to>  # swap a dependency for a new version
+    bb compile 0x<hash> -o main.py    # flatten into a standalone script
 
 Writing functions for the pool:
 
@@ -52,7 +52,7 @@ Writing functions for the pool:
     or output redirected: a pipe, a capture), or
     with --no-ask (agents and scripts: use it, a terminal may be there
     without anyone at it), nothing is saved, exit status 1, and stderr
-    lists a `--pick name=HASH` per candidate (the first characters of
+    lists a `--pick name=0xHASH` per candidate (the first characters of
     the hash are enough; a fork says what it left and why). `bb add`,
     `bb edit` and `bb scratchpad` take --pick; bb scratchpad never asks.
     To choose before saving, `bb scratchpad FILE --show` (or `bb edit
@@ -63,7 +63,7 @@ Writing functions for the pool:
     function each reference follows, so later saves ask nothing: the
     code keeps saying bb.resolve("name") and goes on along that
     function's lineage, through its edits and renames. `bb edit
-    app@lang --pick name=HASH` moves app to another one; without
+    app@lang --pick name=0xHASH` moves app to another one; without
     --pick a save never moves it. The reference is still shown as
     bb.resolve("name"), never as bb.ref: choosing is not pinning, and
     bb search --outdated goes on following the chosen function.
@@ -5970,10 +5970,10 @@ def command_rm(identifier: str, force: bool = False):
     Accepts a hash or function name (with optional @lang suffix).
 
     - bb rm NAME@lang - Remove that name: the function's mappings in lang
-      that call it NAME (with HASH@lang: all its mappings in lang), and
+      that call it NAME (with 0xHASH@lang: all its mappings in lang), and
       their lineage steps. The name's previous version, if it had one,
       is current again; the function and its other names stay.
-    - bb rm NAME or bb rm HASH - Remove the entire function: its object,
+    - bb rm NAME or bb rm 0xHASH - Remove the entire function: its object,
       all its mappings and its lineage steps.
 
     Steps that later steps come after are kept, so the history of what
@@ -8758,7 +8758,7 @@ def helper_report_show(report: Dict[str, Any], what: str, stale: Dict[str, str] 
     stale = stale if stale is not None else ({what: report['stale']} if report.get('stale') else {})
     for where, why in stale.items():
         print(f"Stale: {why}. Saving is refused: write a new draft and make the change there.", file=sys.stderr)
-    told = {'several': "several functions answer: add --pick {name}=HASH, from the # bb: lines above it",
+    told = {'several': "several functions answer: add --pick {name}=0xHASH, from the # bb: lines above it",
             'none': "no function is called so",
             'bad pick': "its --pick names none, or several, of the functions called so"}
     refused = {name: why for name, why in sorted(report['searched'].items()) if why in told}
@@ -9373,7 +9373,7 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
 
     ```
     bb scratchpad pages.md --show                         # what saving pages.md would do
-    bb scratchpad pages.md --show --pick money=3c26fcb1   # and with that choice
+    bb scratchpad pages.md --show --pick money=0x3c26fcb1   # and with that choice
     bb scratchpad login_page@eng register_page@eng pages.md   # writes pages.md
     bb scratchpad login_page@eng register_page@eng pages.md -m "sign-up pages"   # saves it
     bb scratchpad --tree checkout_page@eng checkout.md   # a page and all it uses
@@ -10747,16 +10747,16 @@ def _build_parser():
     add_parser.add_argument('--comment', default='', help='Optional comment explaining this mapping variant')
     add_parser.add_argument('--no-ask', dest='no_ask', action='store_true',
                             help='Never ask which function a name means, even at a terminal: refuse and list the --pick for each')
-    add_parser.add_argument('--pick', metavar='NAME=HASH', action='append', default=[],
+    add_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
                             help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
 
     # Show command
     show_parser = subparsers.add_parser('show', help='Show a function from the pool')
-    show_parser.add_argument('identifier', help='Hash (0x... or 64 hex), hash prefix (0x...), or name, with optional @lang (e.g., compute_pi@eng, 0x1a994e...@eng, abc123...@eng@mapping)')
+    show_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang (e.g., compute_pi@eng, 0x1a994e...@eng, 0x1a994e...@eng@0x3c26fc...)')
 
     # Translate command
     translate_parser = subparsers.add_parser('translate', help='Add translation for existing function')
-    translate_parser.add_argument('identifier', help='Hash (0x... or 64 hex), hash prefix (0x...), or name with @lang suffix (e.g., compute_pi@eng)')
+    translate_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name with @lang suffix (e.g., compute_pi@eng)')
     translate_parser.add_argument('target_lang', help='Target language code (e.g., fra, spa)')
     translate_parser.add_argument('file', nargs='?', default=None,
                                   help='Translation file instead of prompts: written when missing, saved from when present')
@@ -10767,13 +10767,13 @@ def _build_parser():
 
     # Rm command
     rm_parser = subparsers.add_parser('rm', help='Remove function or language mapping')
-    rm_parser.add_argument('identifier', help='Hash (0x... or 64 hex), hash prefix (0x...), or name, with optional @lang to remove only that language')
+    rm_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang to remove only that language')
     rm_parser.add_argument('--force', action='store_true',
                            help='Remove a function even though other functions still use it')
 
     # Run command
     run_parser = subparsers.add_parser('run', help='Execute a function from the pool')
-    run_parser.add_argument('identifier', help='Hash (0x... or 64 hex), hash prefix (0x...), or name, with optional @lang (e.g., compute_pi@eng)')
+    run_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang (e.g., compute_pi@eng)')
     run_parser.add_argument('func_args', nargs='*', help='Arguments to pass to function')
 
     # Edit command
@@ -10785,7 +10785,7 @@ def _build_parser():
     scratchpad_parser.add_argument('--comment', '-m', default=None, help='Comment for every version saved')
     scratchpad_parser.add_argument('--refactor', metavar='ROOT', default=None,
                                    help='After saving, bring ROOT (e.g. app@eng) and everything it uses up to date')
-    scratchpad_parser.add_argument('--pick', metavar='NAME=HASH', action='append', default=[],
+    scratchpad_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
                                    help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
     scratchpad_parser.add_argument('--show', action='store_true',
                                    help='Save nothing: print the scratchpad as a save would read it, each name with the function it means and the --pick for the others')
@@ -10793,7 +10793,7 @@ def _build_parser():
                                    help='Run checks even on unreviewed functions they import')
 
     edit_parser = subparsers.add_parser('edit', help='Edit a function and its checks, then save a new version')
-    edit_parser.add_argument('identifier', help='Hash (0x... or 64 hex), hash prefix (0x...), or name, with optional @lang (e.g., compute_pi@eng)')
+    edit_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang (e.g., compute_pi@eng)')
     edit_parser.add_argument('file', nargs='?', default=None,
                              help='Edit file instead of $EDITOR: written when missing, saved from when present')
     edit_parser.add_argument('--comment', '-m', default=None, help='Comment for the new version (asked when omitted)')
@@ -10803,7 +10803,7 @@ def _build_parser():
                              help='Save another function on purpose: the edited one stays current')
     edit_parser.add_argument('--no-ask', dest='no_ask', action='store_true',
                              help='Never ask which function a name means, even at a terminal: refuse and list the --pick for each')
-    edit_parser.add_argument('--pick', metavar='NAME=HASH', action='append', default=[],
+    edit_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
                              help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
     edit_parser.add_argument('--show', action='store_true',
                              help='Save nothing: print the draft as a save would read it, each name with the function it means and the --pick for the others')
@@ -10815,7 +10815,7 @@ def _build_parser():
 
     # Review command
     review_parser = subparsers.add_parser('review', help='Read, run the checks of, and approve or reject functions')
-    review_parser.add_argument('identifier', help='Hash (0x... or 64 hex), hash prefix (0x...), or name, with optional @lang')
+    review_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang')
     review_parser.add_argument('--comment', '-m', default="", help='Comment stored in your signed reviews')
 
     # Reviews command
@@ -10823,7 +10823,7 @@ def _build_parser():
         'anchor', help='Anchor the records in Bitcoin with OpenTimestamps (FILE.pending.ots, then FILE.anchored.ots)',
         description="Stamp every JSON file of the pool, the worklogs and the reviews that has no proof yet. "
                     "Runs the OpenTimestamps client: ots, or the command in $BB_OTS.")
-    anchor_parser.add_argument('identifier', nargs='?', help='Only this function: hash (0x... or 64 hex), hash prefix (0x...), or name, with optional @lang')
+    anchor_parser.add_argument('identifier', nargs='?', help='Only this function: hash (0x...), hash prefix (0x...), or name, with optional @lang')
     anchor_mode = anchor_parser.add_mutually_exclusive_group()
     anchor_mode.add_argument('--upgrade', action='store_true', help='Complete the pending proofs')
     anchor_mode.add_argument('--status', action='store_true', help='Count what is anchored, without the network')
@@ -10833,7 +10833,7 @@ def _build_parser():
                              help='List every snapshot of the pool and what each removed')
 
     reviews_parser = subparsers.add_parser('reviews', help='Show who reviewed a function, with signature status')
-    reviews_parser.add_argument('identifier', help='Hash (0x... or 64 hex), hash prefix (0x...), or name, with optional @lang')
+    reviews_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang')
     reviews_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
 
     # Trust command with subcommands
@@ -10851,7 +10851,7 @@ def _build_parser():
     # Log command
     log_parser = subparsers.add_parser('log', help='Show functions and worklogs, newest first')
     log_parser.add_argument('identifier', nargs='?', help="Only this name's history (NAME or NAME@lang), or a hash's "
-                                                    "(0x... or 64 hex, hash prefix 0x...)")
+                                                    "(hash or prefix, 0x...)")
 
     # Search command
     search_parser = subparsers.add_parser('search', help='Search functions by words, status and architecture')
@@ -10906,7 +10906,7 @@ def _build_parser():
 
     # Validate command
     validate_parser = subparsers.add_parser('validate', help='Validate function or entire bb directory')
-    validate_parser.add_argument('identifier', nargs='?', help='Hash (0x... or 64 hex), hash prefix (0x...), or name to validate (omit for whole directory)')
+    validate_parser.add_argument('identifier', nargs='?', help='Hash or hash prefix (0x...), or name to validate (omit for whole directory)')
     validate_parser.add_argument('--checks', action='store_true',
                                  help='Run the checks of functions you approved with bb review')
     validate_parser.add_argument('--dangerously-unreviewed', action='store_true',
@@ -10917,14 +10917,14 @@ def _build_parser():
 
     # Caller command
     caller_parser = subparsers.add_parser('caller', help='Find functions that depend on a given function')
-    caller_parser.add_argument('identifier', help='Hash (0x... or 64 hex), hash prefix (0x...), or name, with optional @lang')
+    caller_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang')
     caller_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
     caller_parser.add_argument('--all', dest='every', action='store_true',
                                help='Also list callers replaced by a later version, marked "not current"')
 
     # Tree command
     tree_parser = subparsers.add_parser('tree', help='Display dependency tree of a function')
-    tree_parser.add_argument('identifier', help='Hash (0x... or 64 hex), hash prefix (0x...), or name, with optional @lang')
+    tree_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang')
     tree_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
 
     # Refactor command
@@ -10935,15 +10935,15 @@ def _build_parser():
                                help='Run checks even on unreviewed functions they import')
 
     refactor_parser = subparsers.add_parser('refactor', help='Replace a dependency in a function')
-    refactor_parser.add_argument('what', help='Function hash (0x... or 64 hex) to modify')
-    refactor_parser.add_argument('from_hash', metavar='from', help='Dependency hash (0x... or 64 hex) to replace')
-    refactor_parser.add_argument('to_hash', metavar='to', help='New dependency hash (0x... or 64 hex)')
-    refactor_parser.add_argument('at_hash', metavar='at', nargs='?', help='Optional: Limit refactor to path from AT to WHAT (0x... or 64 hex)')
+    refactor_parser.add_argument('what', help='Function hash (0x...) to modify')
+    refactor_parser.add_argument('from_hash', metavar='from', help='Dependency hash (0x...) to replace')
+    refactor_parser.add_argument('to_hash', metavar='to', help='New dependency hash (0x...)')
+    refactor_parser.add_argument('at_hash', metavar='at', nargs='?', help='Optional: Limit refactor to path from AT to WHAT (0x...)')
     refactor_parser.add_argument('--comment', '-m', default=None, help='Comment for the new versions (asked when omitted)')
 
     # Compile command
     compile_parser = subparsers.add_parser('compile', help='Compile function to standalone Python file')
-    compile_parser.add_argument('identifier', help='Hash (0x... or 64 hex), hash prefix (0x...), or name, with optional @lang. @lang required with --debug')
+    compile_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang. @lang required with --debug')
     compile_parser.add_argument('--output', '-o', default=None,
                                 help='Output file path (default: main.py)')
     compile_parser.add_argument('--debug', action='store_true',
