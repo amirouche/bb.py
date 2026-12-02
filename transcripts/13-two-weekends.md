@@ -51,9 +51,9 @@ One function is called `est_weekend`, so the name finds it.
 ```bash
 $ DAKAR=$(bb add est_weekend_fra.py@fra | grep '^Hash:' | awk '{print $2}')
 $ echo $DAKAR
-258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
+0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
 $ bb add ouvert_fra.py@fra | grep '^Import'
-Import: est_weekend -> 258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
+Import: est_weekend -> 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
 ```
 
 ### Step 2: Open on Friday, closed on Sunday
@@ -81,8 +81,8 @@ Wrote alger.md. Change it, then run the same command again to save it.
 $ sed -i 's/(5, 6)/(4, 5)/' alger.md
 $ bb edit est_weekend@fra alger.md --fork -m "Vendredi et samedi, comme en Algérie"
 No checks.
-Forked from: 258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469 (still current)
-Hash: 6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
+Forked from: 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469 (still current)
+Hash: 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
 ```
 
 ### Step 4: Both are current, and nothing is out of date
@@ -90,8 +90,8 @@ An edit would have replaced the Dakar function and left `ouvert` behind. A fork 
 
 ```bash
 $ bb latest est_weekend@fra --hash | sort
-258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
-6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
+0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
+0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
 $ bb search --outdated | tail -1
 No matches found: nothing outdated
 $ bb search --diverged | tail -1
@@ -103,11 +103,11 @@ Each function lists the others that answer to its name: which one forked from wh
 
 ```bash
 $ bb search est_weekend | grep '^Also' | sort
-Also est_weekend: 258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469, this one forked from it (Vendredi et samedi, comme en Algérie), code 69% alike
-Also est_weekend: 6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963, forked from this one (Vendredi et samedi, comme en Algérie), code 69% alike
+Also est_weekend: 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469, this one forked from it (Vendredi et samedi, comme en Algérie), code 69% alike
+Also est_weekend: 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963, forked from this one (Vendredi et samedi, comme en Algérie), code 69% alike
 $ bb log est_weekend@fra | grep -A1 '^Fork:'
-Fork: est_weekend@fra 6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
-From: est_weekend@fra 258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
+Fork: est_weekend@fra 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
+From: est_weekend@fra 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
 ```
 
 ---
@@ -136,7 +136,7 @@ def ouvert_alger(jour):
 ```bash
 $ (bb show est_weekend@fra 2>&1 || true) | head -1
 Error: 2 functions answer to 'est_weekend@fra'. Name one by its hash (bb search est_weekend tells them apart):
-$ bb show 6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963@fra
+$ bb show 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963@fra
 def est_weekend(jour):
     """Vrai quand jour (0 pour lundi) est un jour de repos."""
     return int(jour) in (4, 5)
@@ -146,19 +146,19 @@ def est_weekend(jour):
 At a terminal, bb lists the candidates and asks. With nobody to answer (a script, an agent), saving is refused with a `--pick` for each candidate; a fork says what it left and why.
 
 ```bash
-$ (bb add ouvert_alger_fra.py@fra 2>&1 < /dev/null || true) | grep -o -- '--pick est_weekend=[0-9a-f]*' | sort
---pick est_weekend=258117aefda8
---pick est_weekend=6968570ec4b3
+$ (bb add ouvert_alger_fra.py@fra 2>&1 < /dev/null || true) | grep -o -- '--pick est_weekend=0x[0-9a-f]*' | sort
+--pick est_weekend=0x258117aefda8
+--pick est_weekend=0x6968570ec4b3
 $ (bb add ouvert_alger_fra.py@fra 2>&1 < /dev/null || true) | grep -o 'a fork of.*'
-a fork of 258117aefda8... (Vendredi et samedi, comme en Algérie)
+a fork of 0x258117aefda8... (Vendredi et samedi, comme en Algérie)
 ```
 
 ### Step 8: Pick the one you mean
 The first characters of the hash are enough. The stored code holds the hash, and the shop's lineage step records which function it follows.
 
 ```bash
-$ bb add ouvert_alger_fra.py@fra --pick est_weekend=6968570ec4b3 | grep '^Import'
-Import: est_weekend -> 6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
+$ bb add ouvert_alger_fra.py@fra --pick est_weekend=0x6968570ec4b3 | grep '^Import'
+Import: est_weekend -> 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
 $ yes | bb review ouvert_alger@fra > /dev/null
 $ bb run ouvert_alger@fra 4
 fermé
@@ -180,9 +180,9 @@ The notes are `# bb:` comment lines in the draft: the function followed, and for
 ```bash
 $ bb show ouvert@fra | head -5 | sed 's/^# //; s/followed: .*/followed/'
 import bb
-bb: 2 functions are called est_weekend: this follows 258117aefda8... and saving keeps to it (--pick follows another)
-bb:   258117aefda8...  followed
-bb:   6968570ec4b3...  --pick est_weekend=6968570ec4b3: a fork of 258117aefda8... (Vendredi et samedi, comme en Algérie)
+bb: 2 functions are called est_weekend: this follows 0x258117aefda8... and saving keeps to it (--pick follows another)
+bb:   0x258117aefda8...  followed
+bb:   0x6968570ec4b3...  --pick est_weekend=0x6968570ec4b3: a fork of 0x258117aefda8... (Vendredi et samedi, comme en Algérie)
 est_weekend = bb.resolve('est_weekend')
 ```
 
@@ -195,8 +195,8 @@ Wrote dakar.md. Change it, then run the same command again to save it.
 $ sed -i 's/in (5, 6)/>= 5/' dakar.md
 $ bb edit $DAKAR@fra dakar.md -m "Plus court"
 No checks.
-Parent: 258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
-Hash: d53984577b6d626ecfe381ae2d29a49d1b769a081a707854d2cac56219dc1d1f
+Parent: 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
+Hash: 0xd53984577b6d626ecfe381ae2d29a49d1b769a081a707854d2cac56219dc1d1f
 ```
 
 ### Step 11: Only the shop in Dakar is behind
@@ -214,7 +214,7 @@ ouvert_alger — Dit si la boutique d'Alger ouvre ce jour (0 pour lundi).
 └── est_weekend — Vrai quand jour (0 pour lundi) est un jour de repos.
 $ bb show ouvert@fra | head -2 | sed 's/^# //'
 import bb
-bb: out of date: uses 258117aefda8..., saving picks d53984577b6d...
+bb: out of date: uses 0x258117aefda8..., saving picks 0xd53984577b6d...
 ```
 
 ### Step 12: Updating goes to the new Dakar weekend, never to the fork
@@ -225,7 +225,7 @@ $ bb search --outdated | tail -1
 No matches found: nothing outdated
 $ bb show ouvert@fra | head -2 | sed 's/^# //; s/ and saving.*//'
 import bb
-bb: 2 functions are called est_weekend: this follows d53984577b6d...
+bb: 2 functions are called est_weekend: this follows 0xd53984577b6d...
 ```
 
 ### Step 13: Two shops, two weekends, one name

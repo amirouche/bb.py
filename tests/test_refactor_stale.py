@@ -6,7 +6,7 @@ from tests.test_import_by_name import Pool, hash_of
 def current(pool, name):
     out = pool.bb('latest', f'{name}@eng').stdout
     assert f"Current versions of '{name}@eng': 1" in out, out
-    return out.split('Hash:')[1].split()[0]
+    return out.split('Hash:')[1].split()[0].removeprefix('0x')
 
 
 def test_a_refactor_composes_with_an_edit_the_root_does_not_use_yet(tmp_path):
@@ -38,7 +38,7 @@ def test_rm_refuses_a_function_still_in_use(tmp_path):
     leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
     user = hash_of(pool.edit('user', 'import bb\nleaf = bb.latest("leaf")\n\n\ndef user(n):\n    """User."""\n    return leaf(n)\n'))
     refused = pool.bb('rm', leaf)
-    assert refused.returncode == 1 and f'used by user {user}' in refused.stderr
+    assert refused.returncode == 1 and f'used by user 0x{user}' in refused.stderr
     assert pool.bb('latest', 'leaf@eng').returncode == 0  # still there
     assert pool.bb('rm', user).returncode == 0  # nothing uses user
     assert pool.bb('rm', leaf).returncode == 0  # and now nothing uses leaf
@@ -60,7 +60,7 @@ def test_bb_refactor_builds_on_the_lineage_the_root_follows_not_on_a_fork_with_t
     done = pool.bb('refactor', main, leaf, other, '-m', 'other leaf')
     assert done.returncode == 0, done.stderr
     # main followed mid's own lineage, which is at mid2: the rewrite builds on it
-    assert f'using its current version {mid2[:12]}' in done.stdout
-    new_main = done.stdout.split('new hash:')[1].split()[0] if 'new hash:' in done.stdout else hash_of(done)
+    assert f'using its current version 0x{mid2[:12]}' in done.stdout
+    new_main = done.stdout.split('new hash:')[1].split()[0].removeprefix('0x') if 'new hash:' in done.stdout else hash_of(done)
     assert pool.run(new_main, 1) == '33'  # (1 + 10) * 3
     assert 'No matches found' in pool.bb('search', '--diverged').stdout

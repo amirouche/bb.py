@@ -42,7 +42,7 @@ def test_saving_from_the_file_keeps_it_as_the_saved_version(tmp_path):
     set_code(draft, 'def double(n):\n    """Twice n."""\n    return n + n\n')
     second = pool.bb('edit', 'double@eng', str(draft), '-m', 'sum')
     assert second.returncode == 0, second.stderr
-    assert f'Parent: {first_hash}' in second.stdout
+    assert f'Parent: 0x{first_hash}' in second.stdout
     assert pool.bb('edit', 'double@eng', str(draft), '-m', 'again').stdout.strip().endswith('No changes.')
 
 
@@ -77,8 +77,8 @@ def test_a_new_name_may_share_code_already_in_the_pool(tmp_path):
     assert same.returncode == 0, same.stderr
     assert hash_of(same) == double
     # Each name has its own mapping and its own lineage
-    assert pool.bb('latest', 'twice@eng', '--hash').stdout.split() == [double]
-    assert pool.bb('latest', 'double@eng', '--hash').stdout.split() == [double]
+    assert pool.bb('latest', 'twice@eng', '--hash').stdout.replace('0x', '').split() == [double]
+    assert pool.bb('latest', 'double@eng', '--hash').stdout.replace('0x', '').split() == [double]
     assert 'def twice(n):' in pool.bb('show', 'twice@eng').stdout
     assert 'def double(n):' in pool.bb('show', 'double@eng').stdout
 
@@ -131,10 +131,10 @@ def test_a_fork_leaves_its_origin_current_and_nothing_out_of_date(tmp_path):
     forked = fork(pool, tmp_path, 'is_weekend@eng', 'def is_weekend(day):\n    """A day of rest (0 is Monday)."""\n'
                   '    return day in (4, 5)\n', 'Friday and Saturday, as in Algeria')
     assert forked.returncode == 0, forked.stderr
-    assert f'Forked from: {origin} (still current)' in forked.stdout
+    assert f'Forked from: 0x{origin} (still current)' in forked.stdout
     other = hash_of(forked)
     # Both answer to the name; neither is a newer version of the other
-    assert sorted(pool.bb('latest', 'is_weekend@eng', '--hash').stdout.split()) == sorted([origin, other])
+    assert sorted(pool.bb('latest', 'is_weekend@eng', '--hash').stdout.replace('0x', '').split()) == sorted([origin, other])
     assert 'nothing outdated' in pool.bb('search', '--outdated').stdout
     assert 'No matches found' in pool.bb('search', '--diverged').stdout
     found = json.loads(pool.bb('search', 'is_weekend', '--json').stdout)
@@ -143,8 +143,8 @@ def test_a_fork_leaves_its_origin_current_and_nothing_out_of_date(tmp_path):
         [(origin, 'fork', 'Friday and Saturday, as in Algeria')]
     assert [(r['hash'], r['relation']) for r in relatives[origin]] == [(other, 'forked')]
     shown = pool.bb('search', 'is_weekend').stdout
-    assert f'Also is_weekend: {origin}, this one forked from it (Friday and Saturday, as in Algeria)' in shown
-    assert f'Also is_weekend: {other}, forked from this one (Friday and Saturday, as in Algeria)' in shown
+    assert f'Also is_weekend: 0x{origin}, this one forked from it (Friday and Saturday, as in Algeria)' in shown
+    assert f'Also is_weekend: 0x{other}, forked from this one (Friday and Saturday, as in Algeria)' in shown
     # The name is not guessed; a hash picks one, and each goes on along its own lineage
     refused = pool.bb('show', 'is_weekend@eng')
     assert refused.returncode == 1 and "2 functions answer to 'is_weekend@eng'" in refused.stderr
@@ -152,8 +152,8 @@ def test_a_fork_leaves_its_origin_current_and_nothing_out_of_date(tmp_path):
     pool.bb('edit', f'{other}@eng', str(draft))
     set_code(draft, 'def is_weekend(day):\n    """A day of rest (0 is Monday)."""\n    return 4 <= day <= 5\n')
     later = pool.bb('edit', f'{other}@eng', str(draft), '-m', 'a range')
-    assert later.returncode == 0 and f'Parent: {other}' in later.stdout
-    assert sorted(pool.bb('latest', 'is_weekend@eng', '--hash').stdout.split()) == sorted([origin, hash_of(later)])
+    assert later.returncode == 0 and f'Parent: 0x{other}' in later.stdout
+    assert sorted(pool.bb('latest', 'is_weekend@eng', '--hash').stdout.replace('0x', '').split()) == sorted([origin, hash_of(later)])
     assert 'No matches found' in pool.bb('search', '--diverged').stdout
 
 
@@ -171,8 +171,8 @@ def test_a_fork_under_a_new_name_keeps_the_old_name(tmp_path):
     origin = hash_of(pool.edit('double', 'def double(n):\n    """Twice n."""\n    return 2 * n\n'))
     forked = fork(pool, tmp_path, 'double@eng', 'def triple(n):\n    """Thrice n."""\n    return 3 * n\n', 'thrice')
     assert forked.returncode == 0 and 'Renamed' not in forked.stdout
-    assert pool.bb('latest', 'double@eng', '--hash').stdout.split() == [origin]
-    assert pool.bb('latest', 'triple@eng', '--hash').stdout.split() == [hash_of(forked)]
+    assert pool.bb('latest', 'double@eng', '--hash').stdout.replace('0x', '').split() == [origin]
+    assert pool.bb('latest', 'triple@eng', '--hash').stdout.replace('0x', '').split() == [hash_of(forked)]
 
 
 def test_two_forks_of_one_function_are_kin(tmp_path):
@@ -196,14 +196,14 @@ def test_a_fork_that_changes_a_check_leaves_the_origin_its_check(tmp_path):
                      '    """Saturday rests."""\n    assert f(5)\n```\n')
     origin = pool.bb('edit', 'is_weekend@eng', str(draft), '-m', 'with a check')
     assert origin.returncode == 0, origin.stderr
-    check = pool.bb('latest', 'saturday@eng', '--hash').stdout.split()
+    check = pool.bb('latest', 'saturday@eng', '--hash').stdout.replace('0x', '').split()
     stricter = tmp_path / 'stricter.md'
     pool.bb('edit', 'is_weekend@eng', str(stricter))
     stricter.write_text(stricter.read_text().replace('assert f(5)', 'assert f(5) is True'))
     forked = pool.bb('edit', 'is_weekend@eng', str(stricter), '--fork', '-m', 'a stricter check')
     assert forked.returncode == 0, forked.stderr
     # The origin's check is still current beside the fork's, and neither is an undeclared split
-    both = pool.bb('latest', 'saturday@eng', '--hash').stdout.split()
+    both = pool.bb('latest', 'saturday@eng', '--hash').stdout.replace('0x', '').split()
     assert len(both) == 2 and check[0] in both
     assert 'No matches found' in pool.bb('search', '--diverged').stdout
     # The origin goes on editing its check along its own lineage
@@ -212,7 +212,7 @@ def test_a_fork_that_changes_a_check_leaves_the_origin_its_check(tmp_path):
     again.write_text(again.read_text().replace('assert f(5)', 'assert f(5) and f(6)'))
     later = pool.bb('edit', f'{hash_of(origin)}@eng', str(again), '-m', 'Sunday too')
     assert later.returncode == 0, later.stderr
-    assert len(pool.bb('latest', 'saturday@eng', '--hash').stdout.split()) == 2
+    assert len(pool.bb('latest', 'saturday@eng', '--hash').stdout.replace('0x', '').split()) == 2
     assert 'No matches found' in pool.bb('search', '--diverged').stdout
 
 
@@ -227,20 +227,20 @@ def test_a_fork_edited_to_its_origins_code_is_refused_and_to_an_older_version_re
     # One name, one code is one function: the fork would be its origin, and nothing could follow one of them
     back = pool.bb('edit', f'{other}@eng', str(draft), '-m', 'the same days after all')
     assert back.returncode == 1 and 'Nothing saved' in back.stderr
-    assert f'is_weekend@eng is already this code: {origin} (this one forked from it)' in back.stderr
+    assert f'is_weekend@eng is already this code: 0x{origin} (this one forked from it)' in back.stderr
     # Nor the origin its fork: the other way round is refused as well
     forth = tmp_path / 'forth.md'
     pool.bb('edit', f'{origin}@eng', str(forth))
     set_code(forth, code.format(days='(4, 5)'))
     refused = pool.bb('edit', f'{origin}@eng', str(forth), '-m', 'Friday too')
-    assert refused.returncode == 1 and f'is already this code: {other} (forked from this one)' in refused.stderr
-    assert sorted(pool.bb('latest', 'is_weekend@eng', '--hash').stdout.split()) == sorted([origin, other])
+    assert refused.returncode == 1 and f'is already this code: 0x{other} (forked from this one)' in refused.stderr
+    assert sorted(pool.bb('latest', 'is_weekend@eng', '--hash').stdout.replace('0x', '').split()) == sorted([origin, other])
     # The origin moves on: its old code is nobody's now, and the fork may take it.
     # Its own lineage never held that code: an edit, not a restore
     set_code(forth, code.format(days='(6,)'))
     assert pool.bb('edit', f'{origin}@eng', str(forth), '-m', 'Sunday').returncode == 0
     back = pool.bb('edit', f'{other}@eng', str(draft), '-m', 'the days the origin left')
-    assert back.returncode == 0 and 'Restored' not in back.stdout and f'Parent: {other}' in back.stdout
+    assert back.returncode == 0 and 'Restored' not in back.stdout and f'Parent: 0x{other}' in back.stdout
     assert hash_of(back) == origin
     assert 'is valid' in pool.bb('validate').stdout
 
@@ -253,27 +253,27 @@ def test_a_fork_that_renames_a_check_leaves_the_origin_its_name(tmp_path):
     draft.write_text(draft.read_text() + '\n### saturday\n\n```python def\ndef saturday(f):\n'
                      '    """Saturday rests."""\n    assert f(5)\n```\n')
     assert pool.bb('edit', 'is_weekend@eng', str(draft), '-m', 'with a check').returncode == 0
-    check = pool.bb('latest', 'saturday@eng', '--hash').stdout.split()
+    check = pool.bb('latest', 'saturday@eng', '--hash').stdout.replace('0x', '').split()
     # The fork renames the check and keeps its code: one code, two names, each with its lineage
     renamed = tmp_path / 'renamed.md'
     pool.bb('edit', 'is_weekend@eng', str(renamed))
     renamed.write_text(renamed.read_text().replace('(5, 6)', '(4, 5)').replace('saturday', 'samedi'))
     forked = pool.bb('edit', 'is_weekend@eng', str(renamed), '--fork', '-m', 'Friday and Saturday')
     assert forked.returncode == 0, forked.stderr
-    assert pool.bb('latest', 'saturday@eng', '--hash').stdout.split() == check
-    assert pool.bb('latest', 'samedi@eng', '--hash').stdout.split() == check
+    assert pool.bb('latest', 'saturday@eng', '--hash').stdout.replace('0x', '').split() == check
+    assert pool.bb('latest', 'samedi@eng', '--hash').stdout.replace('0x', '').split() == check
     assert 'Fork: samedi@eng' in pool.bb('log').stdout
     assert 'is valid' in pool.bb('validate').stdout
     # A check that keeps its code and its name cannot be two functions: it remains the origin's
     reworded = tmp_path / 'reworded.md'
-    origin = pool.bb('latest', 'is_weekend@eng', '--hash').stdout.split()
+    origin = pool.bb('latest', 'is_weekend@eng', '--hash').stdout.replace('0x', '').split()
     origin.remove(hash_of(forked))
     pool.bb('edit', f'{origin[0]}@eng', str(reworded))
     reworded.write_text(reworded.read_text().replace('(5, 6)', '(5,)').replace('Saturday rests.', 'Rest on day 5.'))
     again = pool.bb('edit', f'{origin[0]}@eng', str(reworded), '--fork', '-m', 'Saturday only')
     assert again.returncode == 0, again.stderr
     assert "check 'saturday' keeps its code and its name: it remains the origin's" in again.stderr
-    assert pool.bb('latest', 'saturday@eng', '--hash').stdout.split() == check
+    assert pool.bb('latest', 'saturday@eng', '--hash').stdout.replace('0x', '').split() == check
     assert 'Saturday rests.' in pool.bb('show', 'saturday@eng').stdout
     assert 'is valid' in pool.bb('validate').stdout
 

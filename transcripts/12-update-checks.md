@@ -156,7 +156,7 @@ Name: top (eng)
 
 ### Step 5: Update, and see what could not be
 ```bash
-$ (bb update dashboard@eng -m "follow the fix" 2>&1 || true) | sed 's/[0-9a-f]\{64\}/HASH/; s/[0-9a-f]\{12\}\.\.\./HASH.../g'
+$ (bb update dashboard@eng -m "follow the fix" 2>&1 || true) | sed 's/0x[0-9a-f]\{64\}/HASH/; s/0x[0-9a-f]\{12\}\.\.\./HASH.../g'
 Updated 2 function(s), deepest first:
   top: HASH... -> HASH...
   dashboard: HASH... -> HASH...

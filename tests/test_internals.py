@@ -1291,7 +1291,7 @@ def test_edit_runs_nothing_without_checks_and_checks_need_reviewed_imports(mock_
 
     with_check = implementation + ("\n## Checks\n\n### check_twelve\n\n```python def\n"
                                    "def check_twelve(twelve):\n    assert twelve() == 12\n```\n")
-    with pytest.raises(ValueError, match=f"bb review {helper}"):
+    with pytest.raises(ValueError, match=f"bb review 0x{helper}"):
         bb.edit_prepare(with_check, 'eng')
 
     bb.review_save_state({helper})
@@ -1321,7 +1321,7 @@ def test_review_require_refuses_unreviewed_code(mock_bb_dir, capsys):
     bb.review_save_state({func})
     with pytest.raises(SystemExit):
         bb.review_require(func, "run")
-    assert f"bb review {func}" in capsys.readouterr().err
+    assert f"bb review 0x{func}" in capsys.readouterr().err
 
     bb.review_save_state({func, leaf})
     bb.review_require(func, "run")  # no exit
@@ -1337,7 +1337,7 @@ def test_validate_dangerously_unreviewed_runs_everything(mock_bb_dir, capsys):
 
     bb.command_validate_checks(unreviewed=True)
     out = capsys.readouterr()
-    assert f"one {func}" in out.out and "PASS check_one" in out.out
+    assert f"one 0x{func}" in out.out and "PASS check_one" in out.out
     assert "dangerously-unreviewed" in out.err
     assert bb.review_load_state() == set()
 
@@ -1424,7 +1424,7 @@ def test_signed_review_names_the_mapping_read(mock_bb_dir, monkeypatch, tmp_path
                                                  if k not in ('id', 'status', 'current')})
     capsys.readouterr()
     bb.command_reviews(func)
-    assert f"read as one@eng (mapping {mapping[:12]}...)" in capsys.readouterr().out
+    assert f"read as one@eng (mapping 0x{mapping[:12]}...)" in capsys.readouterr().out
 
     # The same verdict after reading it in French is another review; the approval covers both
     french = bb.mapping_select(func, 'fra')
@@ -2240,7 +2240,7 @@ def test_search_compare_tells_namesakes_apart_by_their_checks(mock_bb_dir, capsy
     capsys.readouterr()
     bb.command_search(['double'], compare=True)
     shown = capsys.readouterr().out
-    assert f"Also double: {added}, another origin" in shown
+    assert f"Also double: 0x{added}, another origin" in shown
     assert "interchangeable (each passes the other's checks)" in shown
     assert "incompatible (each fails a check of the other)" in shown
 

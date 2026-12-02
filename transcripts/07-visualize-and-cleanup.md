@@ -229,7 +229,7 @@ Only 3 functions remain: calculator_main, add_numbers, and multiply_numbers.
 ```bash
 $ (bb tree $ADD_HASH 2>&1 || true) | tail -2
 add_numbers — Add two numbers and a constant pi.
-└── 110c5390f421... (not found)
+└── 0x110c5390f421... (not found)
 ```
 
 The tree shows that `add_numbers` depends on a missing function (hash shown, marked "not found"). This demonstrates that `bb rm` doesn't prevent you from breaking dependency chains—it's your responsibility to check callers first.

@@ -139,7 +139,7 @@ def test_log_with_0x_hash_prefix(tmp_path):
     prefix = full_hash[:12]
     log_res = pool.bb('log', f'0x{prefix}')
     assert log_res.returncode == 0, log_res.stderr
-    assert f'Hash: {full_hash}' in log_res.stdout
+    assert f'Hash: 0x{full_hash}' in log_res.stdout
 
 
 def test_show_triple_at_with_mapping_prefix(tmp_path):
@@ -164,7 +164,7 @@ def test_show_triple_at_refuses_a_bad_mapping_prefix(tmp_path):
     pool = Pool(tmp_path)
     res = pool.add('echo', ECHO_CODE)
     full_hash = hash_of(res)
-    mapping = res.stdout.split('Mapping hash:')[1].split()[0]
+    mapping = res.stdout.split('Mapping hash:')[1].split()[0].removeprefix('0x')
 
     for bad in ('', '0x', mapping[:1], mapping[:5], 'zzzzzz', f'../eng/{mapping}'):
         show_res = pool.bb('show', f'{full_hash}@eng@{bad}')

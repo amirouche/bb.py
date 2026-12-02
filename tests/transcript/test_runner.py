@@ -97,8 +97,8 @@ def test_runner_captures_variable_from_output(tmp_path):
 
     # Verify variable was captured
     assert "HASH" in runner.variables
-    assert len(runner.variables["HASH"]) == 64  # SHA256 hex digest
-    assert all(c in '0123456789abcdef' for c in runner.variables["HASH"])
+    assert len(runner.variables["HASH"]) == 66  # 0x and the SHA256 hex digest
+    assert all(c in '0123456789abcdef' for c in runner.variables["HASH"][2:])
 
 
 def test_runner_verifies_output_match(tmp_path):

@@ -29,14 +29,14 @@ def test_a_new_function_then_a_change_keep_one_current_version(tmp_path):
     write = editor_env(tmp_path, f'cp {draft}')
     first = bb(write, 'edit', 'slugify@eng', '--comment', 'first version')
     assert first.returncode == 0, first.stderr
-    first_hash = first.stdout.split('Hash:')[1].split()[0]
+    first_hash = first.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
     assert 'Parent:' not in first.stdout
 
     bb(read, 'edit', 'slugify@eng')
     draft.write_text(draft.read_text().replace("'-'.join", "'_'.join"))
     second = bb(write, 'edit', 'slugify@eng', '--comment', 'underscores')
     assert second.returncode == 0, second.stderr
-    assert f'Parent: {first_hash}' in second.stdout
+    assert f'Parent: 0x{first_hash}' in second.stdout
 
     latest = bb(read, 'latest', 'slugify', 'eng')
     assert "Current versions of 'slugify@eng': 1" in latest.stdout  # no ambiguity
@@ -58,7 +58,7 @@ def test_saving_runs_nothing_without_checks_and_checks_need_reviewed_imports(tmp
     draft.write_text(draft.read_text().replace(
         'def double():\n    """Say what double does."""\n    raise NotImplementedError',
         'def double(n):\n    """Twice n."""\n    return 2 * n'))
-    helper = bb(write, 'edit', 'double@eng', '-m', 'new').stdout.split('Hash:')[1].split()[0]
+    helper = bb(write, 'edit', 'double@eng', '-m', 'new').stdout.split('Hash:')[1].split()[0].removeprefix('0x')
 
     # No checks: saved without running it, though double was never reviewed
     bb(read, 'edit', 'quadruple@eng')
@@ -102,10 +102,10 @@ def test_search_alone_lists_functions_log_names_them_latest_hash_prints_hashes(t
     bb(read, 'edit', 'slugify@eng')
     draft.write_text(draft.read_text().replace('raise NotImplementedError', 'return 1'))
     saved = bb(editor_env(tmp_path, f'cp {draft}'), 'edit', 'slugify@eng', '-m', 'new')
-    func_hash = saved.stdout.split('Hash:')[1].split()[0]
+    func_hash = saved.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
 
     listed = bb(read, 'search')
     assert listed.returncode == 0 and 'Functions (1 current versions)' in listed.stdout
     assert 'Name: slugify (eng)' in listed.stdout
     assert 'Names: slugify@eng' in bb(read, 'log').stdout
-    assert bb(read, 'latest', 'slugify@eng', '--hash').stdout == func_hash + '\n'
+    assert bb(read, 'latest', 'slugify@eng', '--hash').stdout == '0x' + func_hash + '\n'

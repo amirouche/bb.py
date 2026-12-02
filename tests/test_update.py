@@ -162,7 +162,7 @@ def test_update_runs_no_check_on_a_body_nobody_approved(tmp_path):
         subprocess.run([sys.executable, str(BB), 'review', f'{name}@eng'], input='y\n' * 9, text=True,
                        capture_output=True, env=other.env, check=True)
     refused = other.bb('update', 'spy@eng', '-m', 'catch up')
-    assert refused.returncode == 1 and f'not run, review first: bb review {spy}' in refused.stderr, refused.stderr
+    assert refused.returncode == 1 and f'not run, review first: bb review 0x{spy}' in refused.stderr, refused.stderr
     assert not marker.exists()
     assert current(other, 'spy') == spy
 

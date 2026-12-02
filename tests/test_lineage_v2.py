@@ -10,7 +10,7 @@ USES = 'import bb\n{dep} = bb.resolve("{dep}")\n\n\ndef {name}():\n    """Use {d
 
 def heads(pool, name):
     """The current versions of name, as bb latest --hash prints them."""
-    return pool.bb('latest', name, '--hash').stdout.split()
+    return pool.bb('latest', name, '--hash').stdout.replace('0x', '').split()
 
 
 def test_two_names_share_one_code_and_each_follows_its_own_edits(tmp_path):
@@ -27,9 +27,9 @@ def test_two_names_share_one_code_and_each_follows_its_own_edits(tmp_path):
 
     # A caller may use one of them, another caller the other
     uses_login = pool.edit('show_login', USES.format(name='show_login', dep='login_page'))
-    assert f'Import: login_page -> {shared}' in uses_login.stdout
+    assert f'Import: login_page -> 0x{shared}' in uses_login.stdout
     uses_register = pool.edit('show_register', USES.format(name='show_register', dep='register_page'))
-    assert f'Import: register_page -> {shared}' in uses_register.stdout
+    assert f'Import: register_page -> 0x{shared}' in uses_register.stdout
 
     # Editing one name moves that name only
     login = hash_of(pool.edit('login_page', 'def login_page():\n    """Log in."""\n    return "login"\n'))
@@ -40,14 +40,14 @@ def test_two_names_share_one_code_and_each_follows_its_own_edits(tmp_path):
 
     # bb.resolve picks each name's own current version, and the outdated callers are told apart
     again = pool.edit('show_login2', USES.format(name='show_login2', dep='login_page'))
-    assert f'Import: login_page -> {login}' in again.stdout
+    assert f'Import: login_page -> 0x{login}' in again.stdout
     # show_login and show_register have one code too (they used one function), and each
     # name is out of date by its own lineage
     callers = heads(pool, 'show_login@eng')
     assert callers == heads(pool, 'show_register@eng')
     assert 'uses 1 out-of-date version(s)' in pool.bb('search', '--outdated').stdout
-    assert f'saving picks {login[:12]}' in pool.bb('show', 'show_login@eng').stdout
-    assert f'saving picks {register[:12]}' in pool.bb('show', 'show_register@eng').stdout
+    assert f'saving picks 0x{login[:12]}' in pool.bb('show', 'show_login@eng').stdout
+    assert f'saving picks 0x{register[:12]}' in pool.bb('show', 'show_register@eng').stdout
 
     # Updating one name brings that name along, not the other one
     assert pool.bb('update', 'show_register@eng', '-m', 'catch up').returncode == 0
@@ -56,7 +56,7 @@ def test_two_names_share_one_code_and_each_follows_its_own_edits(tmp_path):
     assert f"bb.ref('{register}')" in json.dumps(pool.bb('show', 'show_register@eng').stdout) or \
         "register_page = bb.resolve('register_page')" in pool.bb('show', 'show_register@eng').stdout
     assert 'out of date' not in pool.bb('show', 'show_register@eng').stdout
-    assert f'saving picks {login[:12]}' in pool.bb('show', 'show_login@eng').stdout
+    assert f'saving picks 0x{login[:12]}' in pool.bb('show', 'show_login@eng').stdout
 
 
 def test_a_rename_supersedes_the_old_name(tmp_path):
@@ -65,7 +65,7 @@ def test_a_rename_supersedes_the_old_name(tmp_path):
     renamed = pool.edit('login_page', 'def sign_in():\n    """A page, for now."""\n    return "sign in"\n')
     assert renamed.returncode == 0, renamed.stderr
     assert 'Renamed: login_page -> sign_in' in renamed.stdout
-    assert f'Parent: {first}' in renamed.stdout
+    assert f'Parent: 0x{first}' in renamed.stdout
     assert heads(pool, 'sign_in@eng') == [hash_of(renamed)]
     gone = pool.bb('latest', 'login_page@eng')
     assert gone.returncode == 1 and 'No function found with name: login_page@eng' in gone.stderr
@@ -130,12 +130,12 @@ def test_resolve_falls_back_through_your_languages(tmp_path):
     pool.bb('whoami', 'language', 'fra', 'eng', 'kab')
     saved = pool.bb('add', f'{user}@fra')
     assert saved.returncode == 0, saved.stderr
-    assert f'Import: helper -> {english}' in saved.stdout
+    assert f'Import: helper -> 0x{english}' in saved.stdout
     pool.bb('whoami', 'language', 'fra', 'kab', 'eng')
-    assert f'Import: helper -> {kabyle}' in pool.bb('add', f'{user}@fra').stdout
+    assert f'Import: helper -> 0x{kabyle}' in pool.bb('add', f'{user}@fra').stdout
     # bb.latest is the same as bb.resolve
     user.write_text(user.read_text().replace('bb.resolve', 'bb.latest'))
-    assert f'Import: helper -> {kabyle}' in pool.bb('add', f'{user}@fra').stdout
+    assert f'Import: helper -> 0x{kabyle}' in pool.bb('add', f'{user}@fra').stdout
 
 
 def test_outdated_names_each_dependency_by_the_callers_own_name(tmp_path):
@@ -170,7 +170,7 @@ def test_caller_lists_current_callers_and_all_shows_old_ones(tmp_path):
     # page's current version no longer uses helper: nothing does
     assert pool.bb('caller', 'helper@eng').stdout.strip() == ''
     every = pool.bb('caller', 'helper@eng', '--all').stdout
-    assert f'bb show {old}  # not current' in every
+    assert f'bb show 0x{old}  # not current' in every
 
 
 def test_caller_follows_a_switch_between_two_names_of_one_code(tmp_path):

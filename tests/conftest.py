@@ -120,7 +120,7 @@ class CLIRunner:
         # Extract hash from output
         for line in result.stdout.split('\n'):
             if 'Hash:' in line:
-                return line.split('Hash:')[1].strip()
+                return line.split('Hash:')[1].strip().removeprefix('0x')
         raise RuntimeError(f"Could not find hash in output: {result.stdout}")
 
     def show(self, hash_lang: str) -> str:

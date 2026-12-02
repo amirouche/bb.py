@@ -56,7 +56,7 @@ def test_positional_calls_to_an_inner_function_run(tmp_path):
                        '    return inner(text, 3)\n', encoding='utf-8')
     result = subprocess.run([sys.executable, str(BB), 'add', f'{keyword}@eng'], capture_output=True, text=True, env=env)
     assert result.returncode == 0, result.stderr
-    func_hash = result.stdout.split('Hash:')[1].split()[0]
+    func_hash = result.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
     run = subprocess.run([sys.executable, '-c', f'import bb; print(bb.code_load_normalized("{func_hash}")("ab"))'],
                          capture_output=True, text=True, env=env, cwd=str(BB.parent))
     assert run.stdout.strip() == 'ababab', run.stderr
@@ -70,7 +70,7 @@ def test_a_dotted_import_keeps_its_top_level_name_and_runs(tmp_path):
     prepared = bb.code_prepare_source(source.read_text(), 'eng')
     assert 'urllib.parse.quote' in prepared['normalized_code']
     result = subprocess.run([sys.executable, str(BB), 'add', f'{source}@eng'], capture_output=True, text=True, env=env)
-    func_hash = result.stdout.split('Hash:')[1].split()[0]
+    func_hash = result.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
     run = subprocess.run([sys.executable, '-c', f'import bb; print(bb.code_load_normalized("{func_hash}")("a b"))'],
                          capture_output=True, text=True, env=env, cwd=str(BB.parent))
     assert run.stdout.strip() == 'a%20b', run.stderr
