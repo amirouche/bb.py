@@ -322,6 +322,12 @@ def helper_full_hash(s: str) -> Optional[str]:
     return lowered if _HASH_RE.fullmatch(lowered) else None
 
 
+def helper_show_reference(reference: str) -> str:
+    """A stored hash@lang@mapping reference as typed to bb: both hashes with 0x."""
+    func_hash, lang, mapping_hash = reference.split('@')
+    return f'0x{func_hash}@{lang}@0x{mapping_hash}'
+
+
 def helper_is_hash(s: str) -> bool:
     """True if s is a 64-char hex hash or a 0x-prefixed hash/prefix (6 to 64 hex chars)."""
     if s.startswith(('0x', '0X')):
@@ -645,10 +651,10 @@ def code_collect_pool_refs(tree: ast.Module) -> Tuple[ast.Module, Dict[str, str]
 
     def bind(func_hash, alias):
         if alias and alias_mapping.get(func_hash, alias) != alias:
-            raise ValueError(f"{func_hash[:12]}... is imported twice, as {alias_mapping[func_hash]} and {alias}")
+            raise ValueError(f"0x{func_hash[:12]}... is imported twice, as {alias_mapping[func_hash]} and {alias}")
         if alias and bound.get(alias, func_hash) != func_hash:
             # The second binding would win without a word: what is saved must be what is read
-            raise ValueError(f"{alias} is bound twice, to {bound[alias][:12]}... and {func_hash[:12]}...: "
+            raise ValueError(f"{alias} is bound twice, to 0x{bound[alias][:12]}... and 0x{func_hash[:12]}...: "
                              f"keep one binding")
         if alias:
             alias_mapping[func_hash] = alias
@@ -882,7 +888,7 @@ def object_check_hash(func_hash: str):
         ValueError: when the stored code does not match func_hash
     """
     if not object_hash_matches(func_hash, object_load(func_hash)):
-        raise ValueError(f"{func_hash[:12]}... does not match its stored code "
+        raise ValueError(f"0x{func_hash[:12]}... does not match its stored code "
                          f"(the object was altered)")
 
 
@@ -1308,7 +1314,7 @@ def object_save(hash_value: str, normalized_code: str, metadata: Dict[str, any],
     object_json.parent.mkdir(parents=True, exist_ok=True)
 
     if object_json.exists():
-        print(f"Hash: {hash_value}")
+        print(f"Hash: 0x{hash_value}")
         return False
 
     data = {
@@ -1327,7 +1333,7 @@ def object_save(hash_value: str, normalized_code: str, metadata: Dict[str, any],
                            sign=bool(yours) and (metadata or {}).get('email') == yours)
     storage_cache_clear()
 
-    print(f"Hash: {hash_value}")
+    print(f"Hash: 0x{hash_value}")
     return True
 
 
@@ -1385,7 +1391,7 @@ def mapping_save(func_hash: str, lang: str, docstring: str,
             signature_sign(mapping_json, MAPPING_SIGNATURE_NAMESPACE, identity[0])
         storage_cache_clear()
 
-    print(f"Mapping hash: {mapping_hash}")
+    print(f"Mapping hash: 0x{mapping_hash}")
 
     return mapping_hash
 
@@ -2525,7 +2531,7 @@ def command_reviews(identifier: str, as_json: bool = False):
     if as_json:
         print(json.dumps({'function': func_hash, 'you': yours, 'reviews': reviews}, indent=2, ensure_ascii=False))
         return
-    print(f"Function: {func_hash}")
+    print(f"Function: 0x{func_hash}")
     print(f"You: {yours}")
     if not reviews:
         print("No shared reviews.")
@@ -2541,7 +2547,7 @@ def command_reviews(identifier: str, as_json: bool = False):
         if isinstance(record.get('lang'), str) and isinstance(record.get('mapping'), str):
             name = mapping_name(func_hash, record['lang'], record['mapping'])
             print(f"    read as {name or '(a mapping no longer in the pool)'}@{record['lang']} "
-                  f"(mapping {record['mapping'][:12]}...)")
+                  f"(mapping 0x{record['mapping'][:12]}...)")
 
 
 def command_trust_add(email: str, key: str):
@@ -2674,7 +2680,7 @@ def review_order(func_hash: str) -> List[List[str]]:
         level = sorted(h for h, needed in requires.items() if h not in done and needed <= done)
         if not level:
             raise ValueError("Dependency cycle between functions and their checks: "
-                             + ', '.join(sorted(h[:12] for h in requires if h not in done)))
+                             + ', '.join(sorted('0x' + h[:12] for h in requires if h not in done)))
         levels.append(level)
         done.update(level)
     return levels
@@ -2730,7 +2736,7 @@ def review_require(func_hash: str, action: str):
     if missing:
         print(f"Error: Refusing to {action} code you have not reviewed "
               f"({len(missing)} function(s) to approve).", file=sys.stderr)
-        print(f"Review it first: bb review {func_hash}", file=sys.stderr)
+        print(f"Review it first: bb review 0x{func_hash}", file=sys.stderr)
         sys.exit(1)
 
 
@@ -2773,7 +2779,7 @@ def command_review(identifier: str, comment: str = ""):
     altered = [h for h in order if not object_hash_matches(h, object_load(h))]
     if altered:
         for current_hash in altered:
-            print(f"Error: {current_hash[:12]}... does not match its stored code "
+            print(f"Error: 0x{current_hash[:12]}... does not match its stored code "
                   f"(the object was altered); refusing to show or approve it.", file=sys.stderr)
         print(f"Nothing reviewed: {len(altered)} of {len(order)} function(s) here altered. "
               f"Restore them (git), then review again.", file=sys.stderr)
@@ -2813,13 +2819,13 @@ def command_review(identifier: str, comment: str = ""):
     for i, current_hash in enumerate(to_review):
         rendered = review_render(current_hash, preferred_langs)
         if rendered is None:
-            print(f"Warning: {current_hash} has no language mapping to show; skipped.", file=sys.stderr)
+            print(f"Warning: 0x{current_hash} has no language mapping to show; skipped.", file=sys.stderr)
             print()
             continue
         name, lang, source, mapping_read = rendered
 
         print(f"[{i+1}/{len(to_review)}] Function: {name} ({lang})")
-        print(f"Hash: {current_hash}")
+        print(f"Hash: 0x{current_hash}")
         print("-" * 80)
         print(source)
         print("-" * 80)
@@ -2830,7 +2836,7 @@ def command_review(identifier: str, comment: str = ""):
             print(f"Dependencies: {len(deps)}")
             for dep in deps:
                 status = "✓" if dep in reviewed else "not approved"
-                print(f"  - {dep[:12]}... [{status}]")
+                print(f"  - 0x{dep[:12]}... [{status}]")
         else:
             print("Dependencies: None")
 
@@ -2840,7 +2846,7 @@ def command_review(identifier: str, comment: str = ""):
             for check_hash in checks:
                 status = "✓" if check_hash in reviewed else "not approved"
                 check_rendered = review_render(check_hash, preferred_langs)
-                print(f"  - {check_hash[:12]}... [{status}]")
+                print(f"  - 0x{check_hash[:12]}... [{status}]")
                 if check_rendered:
                     print('\n'.join(f"      {line}".rstrip() for line in check_rendered[2].split('\n')))
 
@@ -3306,7 +3312,7 @@ def snapshot_report(every: bool = False) -> bool:
     def describe(snapshot_id: str) -> str:
         record = snapshots[snapshot_id]
         anchored = anchor_describe(snapshot_path(snapshot_id)) or "not anchored"
-        return (f"{snapshot_id[:12]}... of {record.get('count')} file{'' if record.get('count') == 1 else 's'} "
+        return (f"0x{snapshot_id[:12]}... of {record.get('count')} file{'' if record.get('count') == 1 else 's'} "
                 f"(+{len(record['added'])} -{len(record['removed'])}), {anchored}")
 
     if every:
@@ -3327,10 +3333,10 @@ def snapshot_report(every: bool = False) -> bool:
     else:
         print(f"Snapshot: {describe(heads[0])}")
     if len(heads) > 1:
-        print(f"Snapshots to join: {len(heads)} (the next bb anchor continues {heads[0][:12]}... and names them all)")
+        print(f"Snapshots to join: {len(heads)} (the next bb anchor continues 0x{heads[0][:12]}... and names them all)")
     before = snapshot_listing(snapshots, heads[0])
     if before is None:
-        print(f"Error: the list of files at snapshot {heads[0][:12]}... cannot be told: "
+        print(f"Error: the list of files at snapshot 0x{heads[0][:12]}... cannot be told: "
               f"a snapshot before it is missing or was altered", file=sys.stderr)
         return False
     added, changed, removed = snapshot_compare(before, snapshot_current_listing())
@@ -3519,7 +3525,7 @@ def command_log(identifier: str = None):
         steps = {i: r for i, r in steps.items() if i in keep_steps}
     for func_hash, function in functions.items():
         metadata = function['metadata']
-        lines = [f"Hash: {func_hash}"]
+        lines = [f"Hash: 0x{func_hash}"]
         if function['names']:
             lines.append(f"Names: {', '.join(f'{name}@{lang}' for lang, name in sorted(function['names'].items()))}")
         lines += [f"Date: {metadata.get('created', 'unknown')}",
@@ -3533,14 +3539,14 @@ def command_log(identifier: str = None):
     all_steps = lineage_index()['steps']
     for step_id, record in steps.items():
         metadata = record.get('metadata', {})
-        lines = [f"Step: {step_id}",
-                 f"{record['relation'].capitalize()}: {record['name']}@{record['lang']} {record['function']}"]
+        lines = [f"Step: 0x{step_id}",
+                 f"{record['relation'].capitalize()}: {record['name']}@{record['lang']} 0x{record['function']}"]
         previous = all_steps.get(record.get('from') or '')
         if previous:
-            lines.append(f"From: {previous['name']}@{previous['lang']} {previous['function']}")
+            lines.append(f"From: {previous['name']}@{previous['lang']} 0x{previous['function']}")
         translated = all_steps.get(record.get('translates') or '')
         if translated:
-            lines.append(f"Translates: {translated['name']}@{translated['lang']} {translated['function']}")
+            lines.append(f"Translates: {translated['name']}@{translated['lang']} 0x{translated['function']}")
         lines += [f"Date: {metadata.get('created', 'unknown')}",
                   *anchor_log_lines(storage_step_path(step_id)),
                   f"Author: {helper_format_author(metadata)}"]
@@ -3562,7 +3568,7 @@ def command_log(identifier: str = None):
                  f"Author: {helper_format_author(metadata)}",
                  *signature_log_lines(worklog_signature_status(worklog)[0]),
                  f"Languages: {', '.join(sorted(worklog['messages']))}"]
-        lines += [f"Attached: {reference}" for reference in worklog['references']]
+        lines += [f"Attached: {helper_show_reference(reference)}" for reference in worklog['references']]
         lines.append('')
         lines += [f"    {line}".rstrip() for line in message.split('\n')]
         entries.append((metadata.get('created', ''), worklog['uuid'], lines))
@@ -3805,7 +3811,7 @@ def helper_resolve_translation(identifier: str) -> str:
         sys.exit(1)
     mapping_hash = mapping_select(func_hash, lang)
     if mapping_hash is None:
-        print(f"Error: {func_hash[:12]}... has no '{lang}' translation", file=sys.stderr)
+        print(f"Error: 0x{func_hash[:12]}... has no '{lang}' translation", file=sys.stderr)
         sys.exit(1)
     return f"{func_hash}@{lang}@{mapping_hash}"
 
@@ -3865,7 +3871,7 @@ def command_worklog_new(references: List[str], message: str = None):
 
     worklog_id, message_hash = worklog_save(lang, message, resolved)
     print(f"Worklog: {worklog_id}")
-    print(f"Message hash: {message_hash}")
+    print(f"Message hash: 0x{message_hash}")
 
 
 def command_worklog_translate(identifier: str, lang: str, message: str = None):
@@ -3885,7 +3891,7 @@ def command_worklog_translate(identifier: str, lang: str, message: str = None):
         print("Error: Empty worklog message, nothing saved", file=sys.stderr)
         sys.exit(1)
 
-    print(f"Message hash: {worklog_save_message(worklog_id, lang, message)}")
+    print(f"Message hash: 0x{worklog_save_message(worklog_id, lang, message)}")
 
 
 def command_worklog_list():
@@ -3908,7 +3914,7 @@ def command_worklog_list():
         print(f"Author: {helper_format_author(metadata)}")
         print(f"Languages: {', '.join(sorted(worklog['messages']))}")
         for reference in worklog['references']:
-            print(f"Attached: {reference}")
+            print(f"Attached: {helper_show_reference(reference)}")
         print()
         for line in message.split('\n'):
             print(f"    {line}".rstrip())
@@ -3931,7 +3937,7 @@ def command_worklog_show(identifier: str):
     shown_lang, message = worklog_pick_message(worklog, lang or None)
     print(f"Worklog: {worklog['uuid']}@{shown_lang}")
     for reference in worklog['references']:
-        print(f"Attached: {reference}")
+        print(f"Attached: {helper_show_reference(reference)}")
     for line in anchor_log_lines(storage_get_worklog_directory() / worklog['uuid'] / 'worklog.json'):
         print(line)
     for line in signature_log_lines(worklog_signature_status(worklog)[0]):
@@ -4523,7 +4529,7 @@ def lineage_newer_version(func_hash: str, lang: str = None, name: str = None, st
         return None
     if len(heads) > 1:
         print(f"Warning: {helper_function_label(func_hash)} has {len(heads)} current versions; "
-              f"keeping the one in use ({func_hash[:12]}...)", file=sys.stderr)
+              f"keeping the one in use (0x{func_hash[:12]}...)", file=sys.stderr)
         return None
     return heads[0]
 
@@ -4688,7 +4694,7 @@ def helper_resolve_heads(name: str, lang: str) -> Tuple[List[str], Dict[str, Dic
 def helper_describe_function(function: Dict[str, Any], lang: str = None) -> str:
     """One line describing a function: hash, date, author, languages and comment."""
     comment = function['comments'].get(lang) or next((c for c in function['comments'].values() if c), '')
-    parts = [function['hash'], function['metadata'].get('created', 'unknown'),
+    parts = ['0x' + function['hash'], function['metadata'].get('created', 'unknown'),
              helper_format_author(function['metadata']), ', '.join(sorted(function['names']))]
     if comment:
         parts.append(comment)
@@ -4757,7 +4763,7 @@ def command_latest(name: str, lang: str = None, as_json: bool = False, hash_only
 
     if hash_only:
         for func_hash in heads:
-            print(func_hash)
+            print(f'0x{func_hash}')
         return
 
     def waiting(func_hash):
@@ -4780,12 +4786,12 @@ def command_latest(name: str, lang: str = None, as_json: bool = False, hash_only
     for func_hash in heads:
         function = functions[func_hash]
         metadata = function['metadata']
-        print(f"Hash: {func_hash}")
+        print(f"Hash: 0x{func_hash}")
         print(f"Date: {metadata.get('created', 'unknown')}")
         print(f"Author: {helper_format_author(metadata)}")
         parent = helper_previous_version(func_hash, lang, name)
         if parent:
-            print(f"Parent: {parent}")
+            print(f"Parent: 0x{parent}")
         print(f"Languages: {', '.join(sorted(function['names']))}")
         for other, here in waiting(func_hash):
             print(f"Note: newer version in {other}, not yet translated to {here}")
@@ -5337,7 +5343,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
 
     for r in results:
         print(f"Name: {r['name']} ({r['lang']})")
-        print(f"Hash: {r['hash']}")
+        print(f"Hash: 0x{r['hash']}")
         print(f"Created: {r['created']}")
         print(f"Languages: {', '.join(r['languages'])}")
         status = [f"{r['checks']} checks" if r['checks'] else ("is a check" if r['is_check'] else "no checks"),
@@ -5366,8 +5372,8 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
         print(f"Status: {', '.join(status)}")
         for pin in r['pins']:
             moved = [h for h in pin['now'] if h != pin['hash']]
-            print(f"Pinned: {pin['alias'] or helper_function_label(pin['hash'])} {pin['hash']}, "
-                  + (f"its lineage went on to {', '.join(h[:12] + '...' for h in moved)}" if moved
+            print(f"Pinned: {pin['alias'] or helper_function_label(pin['hash'])} 0x{pin['hash']}, "
+                  + (f"its lineage went on to {', '.join('0x' + h[:12] + '...' for h in moved)}" if moved
                      else "still current")
                   + (f", as {', '.join(pin['as'])}" if pin['as'] else ''))
         for other in r['relatives']:
@@ -5381,12 +5387,12 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
                 told.append(f"not compared ({other['missing']} to approve)")
             elif compare:
                 told.append("not compared (no checks)")
-            print(f"Also {r['name']}: {other['hash']}, {', '.join(told)}")
+            print(f"Also {r['name']}: 0x{other['hash']}, {', '.join(told)}")
         if r['match']:
             print(f"Match: {', '.join(r['match'])}")
         if r['description']:
             print(f"Description: {r['description']}")
-        print(f"View: bb show {r['hash']}@{r['lang']}")
+        print(f"View: bb show 0x{r['hash']}@{r['lang']}")
         print()
 
     if outdated:
@@ -5398,7 +5404,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
         if tops:
             print("To bring them all up to date in one step:")
             for r in tops:
-                print(f"  bb update {r['name']}@{r['lang']}" if r['name'] else f"  bb update {r['hash']}")
+                print(f"  bb update {r['name']}@{r['lang']}" if r['name'] else f"  bb update 0x{r['hash']}")
 
 
 def code_strip_bb_imports(code: str) -> str:
@@ -5528,7 +5534,7 @@ def translate_parse_file(text: str, hash_value: str, source_lang: str, target_la
     if marker is None:
         raise ValueError("no <!-- bb:translate ... --> line: start from the file bb translate writes")
     if (marker.group(1), marker.group(2), marker.group(4)) != (hash_value, source_lang, target_lang):
-        raise ValueError(f"the file translates {marker.group(1)[:12]}...@{marker.group(2)} into "
+        raise ValueError(f"the file translates 0x{marker.group(1)[:12]}...@{marker.group(2)} into "
                          f"{marker.group(4)}, not this function and these languages")
     if marker.group(3) != mapping_select(hash_value, source_lang, name):
         raise ValueError(f"the {source_lang} translation changed since the file was written: write a new file")
@@ -5665,7 +5671,7 @@ def translate_tree_plan(identifier: str, target_lang: str) -> Dict[str, Any]:
             known[h] = current[target_lang][0]
     if missing:
         print(f"Error: these functions have no '{lang}' name: "
-              + ', '.join(f"{helper_function_label(h)} ({h[:12]}...)" for h in missing), file=sys.stderr)
+              + ', '.join(f"{helper_function_label(h)} (0x{h[:12]}...)" for h in missing), file=sys.stderr)
         sys.exit(1)
     return {'lang': lang, 'order': order, 'source_names': source_names, 'known': known}
 
@@ -5848,7 +5854,7 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
                 print(f"Error: {file}: {e}\nNothing saved.", file=sys.stderr)
                 sys.exit(1)
         mapping_hash = translate_save_parsed(hash_value, source_lang, target_lang, parsed, comment)
-        print(f"Translation: {hash_value}@{target_lang}@{mapping_hash}")
+        print(f"Translation: 0x{hash_value}@{target_lang}@{mapping_hash}")
         print(f"Name: {parsed['name_mapping'].get('_bb_v_0')}@{target_lang}")
         return
 
@@ -5858,7 +5864,7 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
         normalized_code, name_mapping_source, alias_mapping_source, docstring_source = \
             code_load(hash_value, source_lang, source_mapping)
     except SystemExit:
-        print(f"Error: Could not load function {hash_value}@{source_lang}", file=sys.stderr)
+        print(f"Error: Could not load function 0x{hash_value}@{source_lang}", file=sys.stderr)
         sys.exit(1)
 
     # Show source code for reference
@@ -5905,10 +5911,10 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
     # The translation is a lineage step: the target name follows on to this version
     translate_save_step(hash_value, source_lang, source_mapping, target_lang, mapping_hash, comment)
 
-    print(f"Mapping hash: {mapping_hash}")
+    print(f"Mapping hash: 0x{mapping_hash}")
     print()
     print(f"Translation saved successfully!")
-    print(f"View with: bb show {hash_value}@{target_lang}")
+    print(f"View with: bb show 0x{hash_value}@{target_lang}")
 
     # Recursively translate dependencies if requested
     if recursive:
@@ -5930,7 +5936,7 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
             # Check if target language already exists
             try:
                 code_load(dep_hash, target_lang)
-                print(f"✓ {dep_hash}@{target_lang} already exists")
+                print(f"✓ 0x{dep_hash}@{target_lang} already exists")
                 continue
             except SystemExit:
                 # Target language doesn't exist, translate it
@@ -5940,11 +5946,11 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
             try:
                 code_load(dep_hash, source_lang)
             except SystemExit:
-                print(f"⚠ Warning: {dep_hash}@{source_lang} not found, skipping")
+                print(f"⚠ Warning: 0x{dep_hash}@{source_lang} not found, skipping")
                 continue
 
             print()
-            print(f"→ Translating dependency: {dep_hash}")
+            print(f"→ Translating dependency: 0x{dep_hash}")
             print()
 
             # Recursively translate
@@ -5981,7 +5987,7 @@ def command_rm(identifier: str, force: bool = False):
         mappings = [m for m, _ in mappings_list(hash_value, lang)
                     if name is None or mapping_name(hash_value, lang, m) == name]
         if not mappings:
-            print(f"Error: Language mapping not found: {hash_value}@{lang}", file=sys.stderr)
+            print(f"Error: Language mapping not found: 0x{hash_value}@{lang}", file=sys.stderr)
             sys.exit(1)
         for mapping_hash in mappings:
             storage_unlink(storage_mapping_path(hash_value, lang, mapping_hash))
@@ -5989,14 +5995,14 @@ def command_rm(identifier: str, force: bool = False):
         if lang_dir.is_dir() and not any(lang_dir.iterdir()):
             lang_dir.rmdir()
         lineage_prune()
-        print(f"Removed language mapping: {hash_value}@{lang}" + (f" ({name})" if name else ""))
+        print(f"Removed language mapping: 0x{hash_value}@{lang}" + (f" ({name})" if name else ""))
 
         remaining_langs = storage_list_languages(hash_value)
         if remaining_langs:
             print(f"Remaining languages: {', '.join(remaining_langs)}")
         else:
-            print(f"Note: {hash_value[:12]} has no name left; it stays in the pool "
-                  f"(bb rm {hash_value} removes it)")
+            print(f"Note: 0x{hash_value[:12]} has no name left; it stays in the pool "
+                  f"(bb rm 0x{hash_value} removes it)")
         storage_cache_clear()
         if name:
             # The name's previous version is current again: say so, an author removing a duplicate expects it gone
@@ -6006,16 +6012,16 @@ def command_rm(identifier: str, force: bool = False):
                       f"(bb rm {name}@{lang} again removes that one too)")
     else:
         if code_detect_schema(hash_value) is None:
-            print(f"Error: Function not found: {hash_value}", file=sys.stderr)
+            print(f"Error: Function not found: 0x{hash_value}", file=sys.stderr)
             sys.exit(1)
         index = storage_pool_index()
         users = sorted(set(index['importers'].get(hash_value, [])) | set(index['checked_by'].get(hash_value, [])))
         if users and not force:
-            print(f"Error: {helper_function_label(hash_value)} ({hash_value}) is still in use; nothing removed:",
+            print(f"Error: {helper_function_label(hash_value)} (0x{hash_value}) is still in use; nothing removed:",
                   file=sys.stderr)
             for user in users:
                 state = "current" if user in index['current'] else "older version"
-                print(f"  used by {helper_function_label(user)} {user} ({state})", file=sys.stderr)
+                print(f"  used by {helper_function_label(user)} 0x{user} ({state})", file=sys.stderr)
             print("Remove those first, or use --force to leave them referring to nothing.", file=sys.stderr)
             sys.exit(1)
 
@@ -6024,7 +6030,7 @@ def command_rm(identifier: str, force: bool = False):
         if storage_mapping_directory(hash_value).exists():
             shutil.rmtree(storage_mapping_directory(hash_value))
         lineage_prune()
-        print(f"Removed function: {hash_value}")
+        print(f"Removed function: 0x{hash_value}")
         if languages:
             print(f"Deleted {len(languages)} language mapping(s): {', '.join(languages)}")
 
@@ -6074,7 +6080,7 @@ def code_add(file_path_with_lang: str, comment: str = "", picks: Dict[str, str] 
     review_approve_own([prepared['hash']])
 
     for name, func_hash in sorted(resolved.items()):
-        print(f"Import: {name} -> {func_hash}")
+        print(f"Import: {name} -> 0x{func_hash}")
     helper_report_similar(prepared['hash'])
 
 
@@ -6195,7 +6201,7 @@ def helper_report_similar(func_hash: str, exclude: Set[str] = None):
     for score, other_hash in similar:
         label = helper_function_label(other_hash)
         same = "  (another function with the same name)" if label == mine else ""
-        print(f"  {score:.0%} like {label} ({other_hash}){same}", file=sys.stderr)
+        print(f"  {score:.0%} like {label} (0x{other_hash}){same}", file=sys.stderr)
 
 
 def helper_lineage(func_hash: str) -> Set[str]:
@@ -6250,14 +6256,14 @@ def resolve_describe_candidates(name: str, lang: str, candidates: List[str], fol
         on = [s for s in on if steps[s]['lang'] == lang] or on
         root = steps[lineage_root_step(on[0])] if on else {}
         if root.get('relation') == 'fork' and root.get('from') in steps:
-            told = f"a fork of {steps[root['from']]['function'][:12]}..."
+            told = f"a fork of 0x{steps[root['from']]['function'][:12]}..."
             told += f" ({root['comment']})" if root.get('comment') else ""
         elif func_hash in functions:
             told = helper_describe_function(functions[func_hash], lang).split('  ', 1)[1]
         else:
             told = ""
-        said = mark if func_hash == followed else f"--pick {name}={func_hash[:12]}"
-        lines.append(f"{func_hash[:12]}...  {said}" + (f": {helper_one_line(told)}" if told else ""))
+        said = mark if func_hash == followed else f"--pick {name}=0x{func_hash[:12]}"
+        lines.append(f"0x{func_hash[:12]}...  {said}" + (f": {helper_one_line(told)}" if told else ""))
     return lines
 
 
@@ -6318,7 +6324,7 @@ def helper_refuse_unused_picks(picks: Optional[Dict[str, str]], searched: Set[st
     """
     unused = sorted(set(picks or {}) - searched)
     if unused:
-        print(f"Error: --pick {', '.join(f'{name}={picks[name]}' for name in unused)}: nothing in {where} is "
+        print(f"Error: --pick {', '.join(f'{name}=0x{picks[name]}' for name in unused)}: nothing in {where} is "
               f"written bb.resolve(\"{unused[0]}\")"
               + (f" (it names: {', '.join(sorted(searched))})" if searched else "") + ". Nothing saved.",
               file=sys.stderr)
@@ -6398,7 +6404,7 @@ def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tup
         choice = resolve_choose(name, node.targets[0].id, lang, earlier, picks)
         if choice['chosen']:
             how = {'pick': '--pick', 'followed': 'the one it follows', 'only': 'the only one'}[choice['how']]
-            notes = [f"{name}: saved on {choice['chosen'][:12]}... ({how})"]
+            notes = [f"{name}: saved on 0x{choice['chosen'][:12]}... ({how})"]
             if len(choice['heads']) > 1:
                 notes += [f"  {line}" for line in resolve_describe_candidates(name, lang, choice['heads'],
                                                                            choice['chosen'], mark="this one")]
@@ -6410,7 +6416,7 @@ def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tup
             notes = [f"no function called {name} in {lang} (nor in your other languages): saving is refused"]
             searched[name] = 'none'
         elif choice['how'] == 'bad pick':
-            notes = [f"--pick {name}={picks[name]} names {'several' if choice['matching'] else 'none'} of the "
+            notes = [f"--pick {name}=0x{picks[name]} names {'several' if choice['matching'] else 'none'} of the "
                      f"functions called {name}: saving is refused"]
             notes += [f"  {line}" for line in resolve_describe_candidates(name, lang, choice['heads'],
                                                                        choice['followed'])]
@@ -6503,7 +6509,7 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
         choice = resolve_choose(name, aliases.get(id(node)), lang, earlier, picks)
         heads, candidates, chosen, followed = (choice[key] for key in ('heads', 'candidates', 'chosen', 'followed'))
         if choice['how'] == 'bad pick':
-            problems.append(f"  line {node.lineno}: --pick {name}={picks[name]} names "
+            problems.append(f"  line {node.lineno}: --pick {name}=0x{picks[name]} names "
                             f"{'several' if choice['matching'] else 'none'} of the functions called '{name}':")
             problems += [f"    {line}" for line in resolve_describe_candidates(name, lang, heads, followed)]
             continue
@@ -6529,7 +6535,7 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
     for func_hash, names in sorted(by_hash.items()):
         if len(names) > 1:
             raise ValueError(f"{where}: {' and '.join(names)} are the same function here (same code, "
-                             f"{func_hash[:12]}...): use one name, or give them different code")
+                             f"0x{func_hash[:12]}...): use one name, or give them different code")
     if problems:
         raise ValueError(f"{where}: pool functions must be named by bb.resolve(\"NAME\"), naming one function, "
                          f"or by bb.ref(\"<hash>\"):\n" + '\n'.join(problems))
@@ -6737,7 +6743,7 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
                     break
         heads = helper_resolve_heads(name, lang)[0] if name else []
         if func_hash in pinned:
-            note = (f"# bb: pinned; the current {name} is {heads[0][:12]}...\n"
+            note = (f"# bb: pinned; the current {name} is 0x{heads[0][:12]}...\n"
                     if len(heads) == 1 and heads[0] != func_hash else "")
             return f"{note}{alias} = bb.ref({func_hash!r})"
         end_steps = lineage_end_steps(func_hash, lang, alias, (follows or {}).get(func_hash))
@@ -6745,16 +6751,16 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
         if not ends:
             return f"# bb: no current version is called {name}\n{alias} = bb.ref({func_hash!r})"
         if len(ends) > 1:
-            lines = [f"# bb: the lineage of {func_hash[:12]}... has {len(ends)} ends: saving asks which (or --pick)"]
+            lines = [f"# bb: the lineage of 0x{func_hash[:12]}... has {len(ends)} ends: saving asks which (or --pick)"]
             lines += [f"# bb:   {line}" for line in resolve_describe_candidates(name, lang, ends)]
             return '\n'.join(lines) + f"\n{alias} = bb.resolve({name!r})"
         # The name its lineage goes by now (it may have been renamed)
         name = steps[end_steps[0]]['name'] or name
         heads = helper_resolve_heads(name, lang)[0]
-        note = (f"# bb: out of date: uses {func_hash[:12]}..., saving picks {ends[0][:12]}...\n"
+        note = (f"# bb: out of date: uses 0x{func_hash[:12]}..., saving picks 0x{ends[0][:12]}...\n"
                 if ends[0] != func_hash else "")
         if len(heads) > 1:
-            note += (f"# bb: {len(heads)} functions are called {name}: this follows {ends[0][:12]}... "
+            note += (f"# bb: {len(heads)} functions are called {name}: this follows 0x{ends[0][:12]}... "
                      f"and saving keeps to it (--pick follows another)\n")
             note += ''.join(f"# bb:   {line}\n" for line in resolve_describe_candidates(name, lang, heads, ends[0]))
         return f"{note}{alias} = bb.resolve({name!r})"
@@ -7015,7 +7021,7 @@ def code_prepare_source(source_code: str, lang: str, where: str = None) -> Dict[
                     if code_detect_schema(dep_hash) is None]
     if missing_deps:
         lines = ["The following bb imports do not exist in the local pool:"]
-        lines += [f"  - {alias} (hash: {dep_hash[:12]}...)" for dep_hash, alias in missing_deps]
+        lines += [f"  - {alias} (hash: 0x{dep_hash[:12]}...)" for dep_hash, alias in missing_deps]
         lines += ["", "Please add these functions to the pool first, or fetch them with git."]
         raise ValueError('\n'.join(lines))
 
@@ -7324,7 +7330,7 @@ def object_load(hash_value: str) -> Dict[str, any]:
     object_json = storage_object_path(hash_value)
 
     if not object_json.exists():
-        print(f"Error: Function not found: {hash_value}", file=sys.stderr)
+        print(f"Error: Function not found: 0x{hash_value}", file=sys.stderr)
         sys.exit(1)
 
     try:
@@ -7373,7 +7379,7 @@ def mapping_load(func_hash: str, lang: str, mapping_hash: str) -> Tuple[str, Dic
     """
     mapping_json = storage_mapping_path(func_hash, lang, mapping_hash)
     if not mapping_json.exists():
-        print(f"Error: Mapping not found: {func_hash}@{lang} (mapping hash: {mapping_hash})", file=sys.stderr)
+        print(f"Error: Mapping not found: 0x{func_hash}@{lang} (mapping hash: 0x{mapping_hash})", file=sys.stderr)
         sys.exit(1)
     try:
         with open(mapping_json, 'r', encoding='utf-8') as f:
@@ -7487,7 +7493,7 @@ def code_load(hash_value: str, lang: str, mapping_hash: str = None) -> Tuple[str
     version = code_detect_schema(hash_value)
 
     if version is None:
-        print(f"Error: Function not found: {hash_value}", file=sys.stderr)
+        print(f"Error: Function not found: 0x{hash_value}", file=sys.stderr)
         sys.exit(1)
 
     # Load v1 format
@@ -7556,7 +7562,7 @@ def code_show(identifier: str):
                 sys.exit(1)
             version = code_detect_schema(hash_value)
             if version is None:
-                print(f"Error: Function not found: {hash_value}", file=sys.stderr)
+                print(f"Error: Function not found: 0x{hash_value}", file=sys.stderr)
                 sys.exit(1)
 
         mapping_hash = helper_resolve_mapping_prefix(hash_value, lang, raw_mapping)
@@ -7570,7 +7576,7 @@ def code_show(identifier: str):
             # No language — list available languages
             languages = storage_list_languages(hash_value)
             if not languages:
-                print(f"No languages found for {hash_value}", file=sys.stderr)
+                print(f"No languages found for 0x{hash_value}", file=sys.stderr)
                 sys.exit(1)
 
             print(f"Available languages for 0x{hash_value}:")
@@ -7611,7 +7617,7 @@ def code_show(identifier: str):
         print(f"Multiple mappings found for '{lang}'. Please choose one:\n")
         for m_hash, comment in sorted(m for m in mappings if m[0] in leaves):
             comment_suffix = f"  # {comment}" if comment else ""
-            print(f"bb show {hash_value}@{lang}@{m_hash}{comment_suffix}")
+            print(f"bb show 0x{hash_value}@{lang}@0x{m_hash}{comment_suffix}")
         return
 
     # Load the selected mapping
@@ -7630,12 +7636,12 @@ def code_show(identifier: str):
         sys.exit(1)
 
     # What vouches for what is shown: comments, so the output is still the function's source
-    notes = [helper_record_note(f"function {hash_value[:12]}...", storage_object_path(hash_value),
+    notes = [helper_record_note(f"function 0x{hash_value[:12]}...", storage_object_path(hash_value),
                                 object_signature_status(hash_value)),
-             helper_record_note(f"mapping {selected_hash[:12]}...", storage_mapping_path(hash_value, lang, selected_hash),
+             helper_record_note(f"mapping 0x{selected_hash[:12]}...", storage_mapping_path(hash_value, lang, selected_hash),
                                 mapping_signature_status(hash_value, lang, selected_hash))]
     if step:
-        notes.append(helper_record_note(f"step {step[:12]}...", storage_step_path(step),
+        notes.append(helper_record_note(f"step 0x{step[:12]}...", storage_step_path(step),
                                         (lineage_signature_status(step), '')))
     for note in notes:
         if note:
@@ -7764,14 +7770,14 @@ def schema_validate_directory() -> tuple:
         else:
             stats['functions_invalid'] += 1
             for err in func_errors:
-                errors.append(f"[{func_hash[:12]}...] {err}")
+                errors.append(f"[0x{func_hash[:12]}...] {err}")
 
     for func_hash in sorted(valid):
         try:
             for dep in code_extract_dependencies(object_load(func_hash)['normalized_code']):
                 if dep not in all_hashes:
                     stats['dependencies_missing'].append((func_hash, dep))
-                    errors.append(f"[{func_hash[:12]}...] Missing dependency: {dep[:12]}...")
+                    errors.append(f"[0x{func_hash[:12]}...] Missing dependency: 0x{dep[:12]}...")
         except (Exception, SystemExit):
             pass
 
@@ -7780,9 +7786,9 @@ def schema_validate_directory() -> tuple:
         missing = record.get('from') and record['from'] not in steps
         if not storage_mapping_path(record['function'], record['lang'], record['mapping']).exists() and \
                 step_id not in lineage_index()['successors'] and step_id not in lineage_index()['forks']:
-            errors.append(f"[step {step_id[:12]}...] its mapping is not in the pool")
+            errors.append(f"[step 0x{step_id[:12]}...] its mapping is not in the pool")
         if missing:
-            errors.append(f"[step {step_id[:12]}...] comes after a step not in the pool: {record['from'][:12]}...")
+            errors.append(f"[step 0x{step_id[:12]}...] comes after a step not in the pool: 0x{record['from'][:12]}...")
 
     stats['languages_total'] = len(stats['languages_total'])
 
@@ -7829,7 +7835,7 @@ def command_caller(identifier: str, as_json: bool = False, every: bool = False):
         notes = [] if functions[caller_hash]['current'] else ["not current"]
         if caller_hash in pins:
             notes.append("pinned" + (f" as {', '.join(pins[caller_hash])}" if pins[caller_hash] else ""))
-        print(f"bb show {caller_hash}" + (f"  # {', '.join(notes)}" if notes else ""))
+        print(f"bb show 0x{caller_hash}" + (f"  # {', '.join(notes)}" if notes else ""))
 
 
 def command_tree(identifier: str, as_json: bool = False):
@@ -7900,9 +7906,9 @@ def _tree_marks(index: Dict[str, Any], func_hash: str, lang: str, caller: Option
 def _tree_print(node: Dict[str, Any], prefix: str, is_last: bool, is_root: bool):
     """Print a node of _tree_build and its dependencies, like the Unix tree command."""
     if not node['found']:
-        label = f"{node['hash'][:12]}... (not found)"
+        label = f"0x{node['hash'][:12]}... (not found)"
     else:
-        label = node['name'] or node['hash'][:12]
+        label = node['name'] or '0x' + node['hash'][:12]
         if node['description']:
             label += f" — {node['description'].strip()}"
         if node['marks']:
@@ -8017,12 +8023,12 @@ def helper_resolve_mapping_prefix(func_hash: str, lang: str, prefix: str) -> str
     # Hashes only, as for functions: a copied mapping file is not a candidate
     matches = [m for m, _ in mappings_list(func_hash, lang) if m.startswith(raw) and _HASH_RE.fullmatch(m)]
     if not matches:
-        print(f"Error: Mapping not found: {func_hash}@{lang} (mapping hash: {prefix})", file=sys.stderr)
+        print(f"Error: Mapping not found: 0x{func_hash}@{lang} (mapping hash: {prefix})", file=sys.stderr)
         sys.exit(1)
     if len(matches) > 1:
         print(f"Error: Several mappings match prefix: {prefix}", file=sys.stderr)
         for m in matches:
-            print(f"  {m}", file=sys.stderr)
+            print(f"  0x{m}", file=sys.stderr)
         sys.exit(1)
     return matches[0]
 
@@ -8326,12 +8332,12 @@ def code_load_normalized(func_hash: str, cache: Dict[str, Callable] = None,
 
     if source is None:
         if code_detect_schema(func_hash) is None:
-            raise ValueError(f"Function not in the local pool: {func_hash}")
+            raise ValueError(f"Function not in the local pool: 0x{func_hash}")
         data = object_load(func_hash)
         # Run only the code the hash names: a git-shared object.json can be
         # swapped under a hash you already approved (object_hash_matches).
         if not object_hash_matches(func_hash, data):
-            raise ValueError(f"{func_hash[:12]}... does not match its stored code "
+            raise ValueError(f"0x{func_hash[:12]}... does not match its stored code "
                              f"(the object was altered); refusing to run it")
         source = data['normalized_code']
     else:
@@ -8356,7 +8362,7 @@ def code_load_normalized(func_hash: str, cache: Dict[str, Callable] = None,
     try:
         exec(compile(tree, f'<bb {func_hash[:12]}>', 'exec', optimize=0), namespace)
     except Exception as e:
-        raise ValueError(f"{func_hash[:12]}... failed to load: {type(e).__name__}: {e}")
+        raise ValueError(f"0x{func_hash[:12]}... failed to load: {type(e).__name__}: {e}")
 
     cache[func_hash] = namespace['_bb_v_0']
     return cache[func_hash]
@@ -8366,9 +8372,9 @@ def helper_function_label(func_hash: str) -> str:
     """A function's name in your preferred language, or a short hash."""
     lang = helper_pick_language(func_hash)
     if lang is None:
-        return f"{func_hash[:12]}..."
+        return f"0x{func_hash[:12]}..."
     mapping = mapping_load_json(func_hash, lang, mapping_select(func_hash, lang))
-    return mapping.get('name_mapping', {}).get('_bb_v_0') or f"{func_hash[:12]}..."
+    return mapping.get('name_mapping', {}).get('_bb_v_0') or f"0x{func_hash[:12]}..."
 
 
 def check_run_reviewed(func_hash: str, reviewed: set) -> Tuple[Optional[List[Tuple[str, str, str]]], List[str]]:
@@ -8463,7 +8469,7 @@ def command_validate_checks(identifier: str = None, unreviewed: bool = False):
         if missing:
             not_reviewed.append((func_hash, len(missing)))
             continue
-        print(f"{helper_function_label(func_hash)} {func_hash}")
+        print(f"{helper_function_label(func_hash)} 0x{func_hash}")
         if not check_report(results, indent="  "):
             failed = True
         print()
@@ -8471,8 +8477,8 @@ def command_validate_checks(identifier: str = None, unreviewed: bool = False):
     if not_reviewed:
         print("Not reviewed, checks not run:")
         for func_hash, count in not_reviewed:
-            print(f"  {helper_function_label(func_hash)} {func_hash} "
-                  f"({count} to approve: bb review {func_hash})")
+            print(f"  {helper_function_label(func_hash)} 0x{func_hash} "
+                  f"({count} to approve: bb review 0x{func_hash})")
 
     if failed or (identifier and not_reviewed):
         sys.exit(1)
@@ -8495,7 +8501,7 @@ def edit_load_section(func_hash: str, lang: str, name: str = None) -> Dict[str, 
     """
     section_lang = helper_pick_language(func_hash, lang)
     if section_lang is None:
-        print(f"Error: Function not found in the local pool: {func_hash}", file=sys.stderr)
+        print(f"Error: Function not found in the local pool: 0x{func_hash}", file=sys.stderr)
         sys.exit(1)
 
     # Edit the code the hash names: a draft opens on the reviewed bytes, not
@@ -8557,7 +8563,7 @@ def edit_describe_step(step_id: Optional[str]) -> str:
     record = lineage_index()['steps'].get(step_id or '')
     if record is None:
         return step_id or 'nothing'
-    return f"{record['function']} (step {step_id[:12]}...)"
+    return f"0x{record['function']} (step 0x{step_id[:12]}...)"
 
 
 def edit_assign_parents(checks: List[Tuple[str, Optional[str]]], originals: List[Tuple[str, str]]) -> List[Optional[str]]:
@@ -8647,7 +8653,7 @@ def edit_prepare(text: str, lang: str, unreviewed: bool = False, picks: Dict[str
               "(--dangerously-unreviewed).", file=sys.stderr)
     elif missing:
         raise ValueError("The edit imports functions you have not reviewed, so nothing was run:\n"
-                         + '\n'.join(f"  bb review {h}" for h in missing))
+                         + '\n'.join(f"  bb review 0x{h}" for h in missing))
 
     function = code_execute_source(implementation['source'], lang)
 
@@ -8910,7 +8916,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
         hash_value, lang = helper_parse_identifier(identifier)
         lang = lang or helper_pick_language(hash_value)
         if lang not in storage_list_languages(hash_value):
-            print(f"Error: {hash_value[:12]}... has no '{lang}' mapping. Translate it first with bb translate.",
+            print(f"Error: 0x{hash_value[:12]}... has no '{lang}' mapping. Translate it first with bb translate.",
                   file=sys.stderr)
             sys.exit(1)
         # Load the function (by name: the mapping calling it so) and the checks attached to it;
@@ -8937,7 +8943,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
         sys.exit(1)
     for check_hash in (object_load_checks(hash_value) if hash_value else []):
         if code_detect_schema(check_hash) is None:
-            print(f"Error: Check {check_hash[:12]}... is attached to this function "
+            print(f"Error: Check 0x{check_hash[:12]}... is attached to this function "
                   f"but missing from the local pool. Fetch it with git first.", file=sys.stderr)
             sys.exit(1)
         original_checks.append(edit_load_section(check_hash, lang))
@@ -9116,7 +9122,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
         taken = [s for s in lineage_current_steps(lang, called, prep['hash']) if s != sec['parent']]
         if taken:
             relation = SEARCH_RELATIONS[lineage_relation(sec['parent'], taken[0])[0]]
-            print(f"Error: {called}@{lang} is already this code: {prep['hash']} ({relation}). Two functions "
+            print(f"Error: {called}@{lang} is already this code: 0x{prep['hash']} ({relation}). Two functions "
                   f"called {called} cannot be one code: use that one, or give this one other code or another "
                   f"name. Nothing saved" + (f"; your edit is kept in {path}" if file is None else "") + ".",
                   file=sys.stderr)
@@ -9160,15 +9166,15 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
 
     if relation == 'restore':
         # Same code as an older version: that version is current again
-        print(f"Restored: {prepared['hash']}")
-        print(f"Supersedes: {previous_step['function']}")
+        print(f"Restored: 0x{prepared['hash']}")
+        print(f"Supersedes: 0x{previous_step['function']}")
         if refactor_root:
             print(f"Updating {refactor} to it:")
             command_refactor(refactor_root, hash_value, prepared['hash'], refactor_at, comment=comment)
         return
 
     for name, check_hash in new_checks:
-        print(f"Check: {check_hash} {name}")
+        print(f"Check: 0x{check_hash} {name}")
     was = {}
     if hash_value:
         # The version of each name the edited function used, to show what saving changed
@@ -9179,21 +9185,21 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
                 was.setdefault(old_name, old_hash)
     for name, func_hash in sorted(plan.get('resolved', {}).items()):
         changed = was.get(name) and was[name] != func_hash
-        print(f"Import: {name} -> {func_hash}" + (f" (was {was[name]})" if changed else ""))
+        print(f"Import: {name} -> 0x{func_hash}" + (f" (was 0x{was[name]})" if changed else ""))
     # The saved hash last, where a reader (or `tail -1`) looks for it
     if relation == 'rename' and previous_step:
         print(f"Renamed: {previous_step['name']} -> {edit_section_name(section, prepared)} "
               f"(the old name is superseded)")
     if relation == 'fork':
-        print(f"Forked from: {previous_step['function']} (still current)")
+        print(f"Forked from: 0x{previous_step['function']} (still current)")
     elif hash_value and prepared['hash'] != hash_value:
-        print(f"Parent: {previous_step['function'] if previous_step else hash_value}")
+        print(f"Parent: 0x{previous_step['function'] if previous_step else hash_value}")
     elif relation == 'follow':
         for dep in sorted(moves[id(section)]):
-            print(f"Follows: {prepared['alias_mapping'][dep]} {dep} (the same code, in another lineage)")
+            print(f"Follows: {prepared['alias_mapping'][dep]} 0x{dep} (the same code, in another lineage)")
     elif hash_value:
         print("Documentation saved: the code did not change, so the hash stays the same.")
-    print(f"Hash: {prepared['hash']}")
+    print(f"Hash: 0x{prepared['hash']}")
 
     if refactor_root and prepared['hash'] != hash_value:
         print(f"Updating {refactor} to it:")
@@ -9201,9 +9207,9 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
             command_refactor(refactor_root, hash_value, prepared['hash'], refactor_at, comment=comment)
         except SystemExit as stop:
             if stop.code:
-                print(f"The edit is saved as {prepared['hash']}, but {refactor} was not updated. To retry:\n"
-                      f"  bb refactor {refactor_root} {hash_value} {prepared['hash']}"
-                      + (f" {refactor_at}" if refactor_at else ""), file=sys.stderr)
+                print(f"The edit is saved as 0x{prepared['hash']}, but {refactor} was not updated. To retry:\n"
+                      f"  bb refactor 0x{refactor_root} 0x{hash_value} 0x{prepared['hash']}"
+                      + (f" 0x{refactor_at}" if refactor_at else ""), file=sys.stderr)
             raise
 
     if prepared['hash'] != hash_value:
@@ -9290,7 +9296,7 @@ def scratchpad_tree_names(identifier: str) -> List[str]:
         seen.add(h)
         name = functions[h]['names'].get(lang)
         if name is None:
-            print(f"Error: {helper_function_label(h)} ({h[:12]}...) has no '{lang}' name: translate it "
+            print(f"Error: {helper_function_label(h)} (0x{h[:12]}...) has no '{lang}' name: translate it "
                   f"first with bb translate", file=sys.stderr)
             sys.exit(1)
         if name not in order:
@@ -9310,10 +9316,10 @@ def scratchpad_compact_report(report: str) -> str:
     """
     lines, imports = [], []
     for line in report.splitlines(True):
-        found = re.match(r'Import: (\S+) -> ([0-9a-f]{64})(?: \(was ([0-9a-f]{64})\))?\s*$', line)
+        found = re.match(r'Import: (\S+) -> 0x([0-9a-f]{64})(?: \(was 0x([0-9a-f]{64})\))?\s*$', line)
         if found:
-            was = f" (was {found.group(3)[:12]})" if found.group(3) else ""
-            imports.append(f"{found.group(1)} -> {found.group(2)[:12]}{was}")
+            was = f" (was 0x{found.group(3)[:12]})" if found.group(3) else ""
+            imports.append(f"{found.group(1)} -> 0x{found.group(2)[:12]}{was}")
         elif line.strip() != 'No checks.':
             lines.append(line)
     if imports:
@@ -9631,7 +9637,7 @@ def update_check_rewritten(base: str, new_hash: str, new_code: str, checks: List
         needed.update(code_resolve_dependencies(check_hash))
     missing = sorted(needed - review_approvals(list(needed)) - review_load_authored())
     if missing and not unreviewed:
-        return ["not run, review first: " + ', '.join(f"bb review {h}" for h in missing)]
+        return ["not run, review first: " + ', '.join(f"bb review 0x{h}" for h in missing)]
     results = check_run_all(new_hash, checks, source=new_code, like=base)
     return [f"{status} {name}: {detail}" if detail else f"{status} {name}"
             for status, name, detail in results if status != 'PASS']
@@ -9689,7 +9695,7 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
         heads = sorted({steps[s]['function'] for s in reached})
         if len(heads) > 1:
             print(f"Warning: {helper_function_label(func_hash)} has {len(heads)} current versions; "
-                  f"keeping the one in use ({func_hash[:12]}...)", file=sys.stderr)
+                  f"keeping the one in use (0x{func_hash[:12]}...)", file=sys.stderr)
         return reached[0] if len(heads) == 1 else None
 
     def update(step_id: str, stack: Tuple[str, ...] = ()) -> str:
@@ -9770,16 +9776,16 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
     if rewritten:
         print(f"Updated {len(rewritten)} function(s), deepest first:")
         for old, new in rewritten:
-            print(f"  {helper_function_label(new)}: {old[:12]}... -> {new[:12]}...")
+            print(f"  {helper_function_label(new)}: 0x{old[:12]}... -> 0x{new[:12]}...")
         print("Drafts open on these functions are now stale: write them again.")
     else:
         print("Nothing updated.")
-    print(f"Hash: {new_root}")
+    print(f"Hash: 0x{new_root}")
     if failed:
         sys.stdout.flush()  # what was updated comes before what was not
         print(f"Not updated, a check failed ({len(failed)}):", file=sys.stderr)
         for old, new, problems in failed:
-            print(f"  {helper_function_label(old)}: {old[:12]}... stays; its update would be {new[:12]}...",
+            print(f"  {helper_function_label(old)}: 0x{old[:12]}... stays; its update would be 0x{new[:12]}...",
                   file=sys.stderr)
             for problem in problems:
                 print(f"    {problem}", file=sys.stderr)
@@ -9828,13 +9834,13 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     # Check if what function exists
     what_version = code_detect_schema(what_hash)
     if what_version is None:
-        print(f"Error: Function not found: {what_hash}", file=sys.stderr)
+        print(f"Error: Function not found: 0x{what_hash}", file=sys.stderr)
         sys.exit(1)
 
     # Check if to function exists
     to_version = code_detect_schema(to_hash)
     if to_version is None:
-        print(f"Error: Target function not found: {to_hash}", file=sys.stderr)
+        print(f"Error: Target function not found: 0x{to_hash}", file=sys.stderr)
         sys.exit(1)
 
     # Load the function's normalized code (v1 only)
@@ -9844,7 +9850,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     # Check that the function actually depends on from_hash (direct or transitive)
     all_deps = code_resolve_dependencies(what_hash)
     if from_hash not in all_deps:
-        print(f"Error: Function {what_hash} does not depend on {from_hash}", file=sys.stderr)
+        print(f"Error: Function 0x{what_hash} does not depend on 0x{from_hash}", file=sys.stderr)
         sys.exit(1)
 
     # Surgical refactor mode: if at_hash is provided
@@ -9860,12 +9866,12 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
         # Check if at function exists
         at_version = code_detect_schema(at_hash)
         if at_version is None:
-            print(f"Error: AT function not found: {at_hash}", file=sys.stderr)
+            print(f"Error: AT function not found: 0x{at_hash}", file=sys.stderr)
             sys.exit(1)
 
         # Verify AT is in transitive dependencies of WHAT
         if at_hash not in all_deps and at_hash != what_hash:
-            print(f"Error: AT function {at_hash} is not in the dependency graph of {what_hash}", file=sys.stderr)
+            print(f"Error: AT function 0x{at_hash} is not in the dependency graph of 0x{what_hash}", file=sys.stderr)
             sys.exit(1)
 
         # Verify FROM is in transitive dependencies of AT (or AT itself)
@@ -9876,7 +9882,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
             at_deps = code_resolve_dependencies(at_hash)
 
         if from_hash not in at_deps and from_hash != at_hash:
-            print(f"Error: FROM function {from_hash} is not in the dependency graph of AT {at_hash}", file=sys.stderr)
+            print(f"Error: FROM function 0x{from_hash} is not in the dependency graph of AT 0x{at_hash}", file=sys.stderr)
             sys.exit(1)
 
         # Build the "affected set" - all functions from AT to WHAT
@@ -9944,8 +9950,8 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
         needs_refactor = any(d in hash_map for d in direct_deps)
 
         if base != dep_hash:
-            print(f"  {helper_function_label(dep_hash)}: using its current version {base[:12]}... "
-                  f"(the root used {dep_hash[:12]}...)")
+            print(f"  {helper_function_label(dep_hash)}: using its current version 0x{base[:12]}... "
+                  f"(the root used 0x{dep_hash[:12]}...)")
             if not needs_refactor:
                 hash_map[dep_hash] = base
                 continue
@@ -9981,12 +9987,12 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     if rewritten:
         print(f"Rewrote {len(rewritten)} function(s) on the way, deepest first:")
         for old, new in rewritten:
-            print(f"  {helper_function_label(new)}: {old[:12]}... -> {new[:12]}...")
+            print(f"  {helper_function_label(new)}: 0x{old[:12]}... -> 0x{new[:12]}...")
         print("Drafts open on these functions are now stale: write them again.")
     if saved == 'restored':
-        print(f'restored: {new_hash}')
+        print(f'restored: 0x{new_hash}')
     else:
-        print(f'new hash: {new_hash}')
+        print(f'new hash: 0x{new_hash}')
 
 
 # =============================================================================
@@ -10037,7 +10043,7 @@ def object_load(hash_value: str):
     object_path = func_dir / 'object.json'
 
     if not object_path.exists():
-        raise FileNotFoundError(f"Function not found: {hash_value}")
+        raise FileNotFoundError(f"Function not found: 0x{hash_value}")
 
     with open(object_path, 'r', encoding='utf-8') as f:
         return json.load(f)
@@ -10257,14 +10263,14 @@ def compile_generate_python(func_hash: str, lang: str = None, debug_mode: bool =
             error_lines = [f"The following functions are not available in '{lang}':"]
             for dep_hash, available in missing_lang:
                 if available:
-                    error_lines.append(f"  - {dep_hash[:16]}... (available: {', '.join(available)})")
+                    error_lines.append(f"  - 0x{dep_hash[:16]}... (available: {', '.join(available)})")
                 else:
-                    error_lines.append(f"  - {dep_hash[:16]}... (no languages available)")
+                    error_lines.append(f"  - 0x{dep_hash[:16]}... (no languages available)")
             error_lines.append("")
             error_lines.append("Please add translations for these functions first:")
             for dep_hash, available in missing_lang:
                 if available:
-                    error_lines.append(f"  bb translate {dep_hash}@{available[0]} {lang}")
+                    error_lines.append(f"  bb translate 0x{dep_hash}@{available[0]} {lang}")
             raise ValueError("\n".join(error_lines))
 
     # Load all functions
@@ -10388,7 +10394,7 @@ def compile_generate_python(func_hash: str, lang: str = None, debug_mode: bool =
         })
 
     # Build the Python file
-    lines = ['#!/usr/bin/env python3', '"""', f'Compiled bb function: {func_hash}', '"""', '']
+    lines = ['#!/usr/bin/env python3', '"""', f'Compiled bb function: 0x{func_hash}', '"""', '']
 
     # Collect all standard imports from all functions
     all_imports = set()
@@ -10459,9 +10465,9 @@ def command_compile(identifier: str, debug_mode: bool = False, output_path: Opti
         sys.exit(1)
 
     if lang:
-        print(f"Compiling function {func_hash[:8]}...@{lang}")
+        print(f"Compiling function 0x{func_hash[:8]}...@{lang}")
     else:
-        print(f"Compiling function {func_hash[:8]}...")
+        print(f"Compiling function 0x{func_hash[:8]}...")
 
     # Resolve dependencies
     print("Resolving dependencies...")
@@ -11066,9 +11072,9 @@ def main_dispatch():
             func_hash = helper_resolve_to_hash(args.identifier)
             is_valid, errors = schema_validate(func_hash)
             if is_valid:
-                print(f"✓ Function {func_hash} is valid")
+                print(f"✓ Function 0x{func_hash} is valid")
             else:
-                print(f"✗ Function {func_hash} is invalid:", file=sys.stderr)
+                print(f"✗ Function 0x{func_hash} is invalid:", file=sys.stderr)
                 for error in errors:
                     print(f"  - {error}", file=sys.stderr)
                 sys.exit(1)

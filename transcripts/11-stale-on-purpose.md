@@ -77,7 +77,7 @@ $ bb add median_eng.py@eng > /dev/null
 $ bb add top_eng.py@eng > /dev/null
 $ OLD_REPORT=$(bb add report_eng.py@eng | grep '^Hash:' | awk '{print $2}')
 $ echo $OLD_SORT
-abf0b9b3f5ca7f1d720c40937ec805492a8a0ddcc5235c0abb12177e56701921
+0xabf0b9b3f5ca7f1d720c40937ec805492a8a0ddcc5235c0abb12177e56701921
 ```
 
 ### Step 2: Run it

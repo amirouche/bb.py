@@ -11,7 +11,7 @@ ECHO_CODE = 'def echo(a):\n    """Echo."""\n    return a\n'
 
 def saved(result):
     """(function hash, mapping hash) a bb add printed."""
-    return hash_of(result), result.stdout.split('Mapping hash:')[1].split()[0]
+    return hash_of(result), result.stdout.split('Mapping hash:')[1].split()[0].removeprefix('0x')
 
 
 def test_worklog_attaches_a_translation_given_by_prefixes(tmp_path):

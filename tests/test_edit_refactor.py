@@ -19,8 +19,8 @@ def test_refactor_updates_everything_between_the_root_and_the_edited_function(tm
     assert changed.returncode == 0, changed.stderr
     assert 'Updating app@eng to it:' in changed.stdout
     latest = pool.bb('latest', 'app@eng')
-    assert "Current versions of 'app@eng': 1" in latest.stdout and old_app not in latest.stdout.split('Hash:')[1].split()[0]
-    new_app = latest.stdout.split('Hash:')[1].split()[0]
+    assert "Current versions of 'app@eng': 1" in latest.stdout and old_app not in latest.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
+    new_app = latest.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
     # double(1) = 12, double(12) = 34, + 1
     assert pool.run(new_app, 1) == '35'
     assert pool.run(old_app, 1) == '5'  # the old app keeps its versions

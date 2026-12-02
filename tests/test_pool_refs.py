@@ -44,7 +44,7 @@ def test_a_function_named_object_something_imports_by_name(tmp_path):
     saved = pool.edit('app', 'import bb\nobject_page = bb.latest("object_page")\n\n\ndef app(n):\n    """The app."""\n'
                       '    return object_page(n)\n')
     assert saved.returncode == 0, saved.stderr
-    assert f'Import: object_page -> {page}' in saved.stdout
+    assert f'Import: object_page -> 0x{page}' in saved.stdout
     assert pool.run(hash_of(saved), 1) == '2'
 
 
