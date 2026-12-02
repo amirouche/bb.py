@@ -509,7 +509,7 @@ line, so a draft made before another save is refused as stale.
 $ bb latest check_pi_n8 eng | grep -E '^(Hash|Parent):'
 Hash: 0x8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865
 Parent: 0x5f8de2e0762a54b00e9c4147e65a2a18ec640bcf9bb8bd42a9dc8ec1c7e7bd48
-$ EDITOR=cat bb edit 8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865@eng | grep -c 'bb:parent'
+$ EDITOR=cat bb edit 0x8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865@eng | grep -c 'bb:parent'
 1
 ```
 

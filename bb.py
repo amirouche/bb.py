@@ -328,11 +328,17 @@ def helper_show_reference(reference: str) -> str:
     return f'0x{func_hash}@{lang}@0x{mapping_hash}'
 
 
+def helper_refuse_bare_hash(s: str):
+    """Refuse (exit status 1) a hash typed without 0x: s is a full hash as the pool spells it."""
+    if helper_full_hash(s):
+        print(f"Error: write a hash with 0x: 0x{s}", file=sys.stderr)
+        sys.exit(1)
+
+
 def helper_is_hash(s: str) -> bool:
-    """True if s is a 64-char hex hash or a 0x-prefixed hash/prefix (6 to 64 hex chars)."""
-    if s.startswith(('0x', '0X')):
-        return bool(_HASH_PREFIX_RE.fullmatch(s[2:].lower()))
-    return helper_full_hash(s) is not None
+    """True if s is a 0x-prefixed hash or prefix (6 to 64 hex chars); a bare full hash is refused."""
+    helper_refuse_bare_hash(s)
+    return s.startswith(('0x', '0X')) and bool(_HASH_PREFIX_RE.fullmatch(s[2:].lower()))
 
 
 BB_POOL_IMPORT_HINT = ("`from bb.pool import ...` is gone: write `import bb`, then "
@@ -3509,10 +3515,10 @@ def command_log(identifier: str = None):
     keep_steps = keep_functions = None
     if identifier:
         name, _, lang = identifier.partition('@')
+        helper_refuse_bare_hash(name)
         if name.startswith(('0x', '0X')):
             name = helper_resolve_hash_prefix(name)
-        if helper_full_hash(name):
-            name = helper_full_hash(name)
+        if _HASH_RE.fullmatch(name):
             keep_steps = {i for i, r in steps.items() if r['function'] == name}
             keep_functions = {name}
         else:
@@ -5954,7 +5960,7 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
             print()
 
             # Recursively translate
-            command_translate(f"{dep_hash}@{source_lang}", target_lang, recursive=True)
+            command_translate(f"0x{dep_hash}@{source_lang}", target_lang, recursive=True)
 
 
 def command_rm(identifier: str, force: bool = False):
@@ -6301,12 +6307,16 @@ def helper_ask_choice(question: str, options: List[str]) -> Optional[int]:
 
 
 def helper_parse_picks(picks: List[str] = None) -> Dict[str, str]:
-    """{name: hash prefix} from --pick NAME=HASH arguments, HASH with or without 0x."""
+    """{name: hash prefix, without 0x} from --pick NAME=HASH arguments, HASH written 0x..."""
     parsed = {}
     for pick in picks or []:
         name, _, func_hash = pick.partition('=')
-        func_hash = func_hash.lower().removeprefix('0x')
-        if not name.isidentifier() or not _HASH_PREFIX_RE.fullmatch(func_hash):
+        func_hash = func_hash.lower()
+        if _HASH_PREFIX_RE.fullmatch(func_hash):
+            print(f"Error: --pick {pick}: write the hash with 0x: {name}=0x{func_hash}", file=sys.stderr)
+            sys.exit(1)
+        prefixed, func_hash = func_hash.startswith('0x'), func_hash.removeprefix('0x')
+        if not name.isidentifier() or not prefixed or not _HASH_PREFIX_RE.fullmatch(func_hash):
             print(f"Error: --pick {pick}: expected NAME=HASH (a function's hash, or its first characters)",
                   file=sys.stderr)
             sys.exit(1)
@@ -7552,18 +7562,10 @@ def code_show(identifier: str):
     parts = identifier.split('@')
     if len(parts) == 3:
         raw_hash, lang, raw_mapping = parts
-        if raw_hash.startswith(('0x', '0X')):
-            hash_value = helper_resolve_hash_prefix(raw_hash)
-        else:
-            # Validate hash format for triple-@ (must be a real hash)
-            hash_value = helper_full_hash(raw_hash)
-            if hash_value is None:
-                print(f"Error: Invalid hash format in triple-@ notation. Got: {raw_hash}", file=sys.stderr)
-                sys.exit(1)
-            version = code_detect_schema(hash_value)
-            if version is None:
-                print(f"Error: Function not found: 0x{hash_value}", file=sys.stderr)
-                sys.exit(1)
+        if not helper_is_hash(raw_hash):
+            print(f"Error: Invalid hash format in triple-@ notation. Got: {raw_hash}", file=sys.stderr)
+            sys.exit(1)
+        hash_value = helper_resolve_hash_prefix(raw_hash)
 
         mapping_hash = helper_resolve_mapping_prefix(hash_value, lang, raw_mapping)
     else:
@@ -8008,15 +8010,19 @@ def helper_resolve_hash_prefix(prefix: str) -> str:
 
 def helper_resolve_mapping_prefix(func_hash: str, lang: str, prefix: str) -> str:
     """
-    Resolve a full mapping hash or unambiguous prefix of one, 0x optional.
+    Resolve a full mapping hash or unambiguous prefix of one, written 0x...
 
     Requires 6 to 64 hex characters, as for functions. A full hash is
     returned whether or not the mapping exists: loading it says so.
     Exits with error on anything else, or if no mapping or several match.
     """
-    raw = (prefix[2:] if prefix.startswith(('0x', '0X')) else prefix).lower()
-    if not _HASH_PREFIX_RE.fullmatch(raw):
-        print(f"Error: Invalid mapping hash: '{prefix}' (expected 6 to 64 hex characters)", file=sys.stderr)
+    lowered = prefix.lower()
+    if _HASH_PREFIX_RE.fullmatch(lowered):
+        print(f"Error: write a mapping hash with 0x: 0x{prefix}", file=sys.stderr)
+        sys.exit(1)
+    raw = lowered.removeprefix('0x')
+    if not lowered.startswith('0x') or not _HASH_PREFIX_RE.fullmatch(raw):
+        print(f"Error: Invalid mapping hash: '{prefix}' (expected 0x and 6 to 64 hex characters)", file=sys.stderr)
         sys.exit(1)
     if len(raw) == 64:
         return raw
@@ -8037,11 +8043,11 @@ def helper_parse_identifier(identifier: str) -> Tuple[str, Optional[str]]:
     """
     Parse a function identifier into (hash, lang).
 
-    Accepts: hash, hash@lang, name, name@lang, 0x<hash-or-prefix>, 0x<hash-or-prefix>@lang.
+    Accepts: name, name@lang, 0x<hash-or-prefix>, 0x<hash-or-prefix>@lang.
+    A hash without 0x is refused.
     Resolves names to their single current version (see helper_resolve_name).
 
     Examples:
-        helper_parse_identifier("abc123...")        → ("abc123...", None)
         helper_parse_identifier("0xabc123...")      → ("abc123...", None)
         helper_parse_identifier("0xabc123...@eng")  → ("abc123...", "eng")
         helper_parse_identifier("compute_pi")       → ("abc123...", "eng")
@@ -8056,13 +8062,7 @@ def helper_parse_identifier(identifier: str) -> Tuple[str, Optional[str]]:
     if part.startswith(('0x', '0X')):
         return helper_resolve_hash_prefix(part), lang
 
-    if helper_full_hash(part):
-        # It's a hash — verify it exists
-        version = code_detect_schema(helper_full_hash(part))
-        if version is None:
-            print(f"Error: Function not found: {part}", file=sys.stderr)
-            sys.exit(1)
-        return helper_full_hash(part), lang
+    helper_refuse_bare_hash(part)
 
     # It's a name — resolve it to its single current version
     return helper_resolve_name(part, lang)
@@ -9170,7 +9170,8 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
         print(f"Supersedes: 0x{previous_step['function']}")
         if refactor_root:
             print(f"Updating {refactor} to it:")
-            command_refactor(refactor_root, hash_value, prepared['hash'], refactor_at, comment=comment)
+            command_refactor(f'0x{refactor_root}', f'0x{hash_value}', f"0x{prepared['hash']}",
+                             refactor_at and f'0x{refactor_at}', comment=comment)
         return
 
     for name, check_hash in new_checks:
@@ -9204,7 +9205,8 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     if refactor_root and prepared['hash'] != hash_value:
         print(f"Updating {refactor} to it:")
         try:
-            command_refactor(refactor_root, hash_value, prepared['hash'], refactor_at, comment=comment)
+            command_refactor(f'0x{refactor_root}', f'0x{hash_value}', f"0x{prepared['hash']}",
+                             refactor_at and f'0x{refactor_at}', comment=comment)
         except SystemExit as stop:
             if stop.code:
                 print(f"The edit is saved as 0x{prepared['hash']}, but {refactor} was not updated. To retry:\n"
@@ -9378,6 +9380,8 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
     ```
     """
     names = list(identifiers)
+    for identifier in names:
+        helper_refuse_bare_hash(identifier.split('@')[0])
     if tree:
         names = scratchpad_tree_names(tree) + [n for n in names if n not in scratchpad_tree_names(tree)]
     langs = {n.rsplit('@', 1)[1] for n in names if '@' in n}
@@ -9821,13 +9825,11 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     # Validate hash formats
     resolved_hashes = []
     for name, h in [('what', what_hash), ('from', from_hash), ('to', to_hash)]:
-        if h.startswith(('0x', '0X')):
-            h = helper_resolve_hash_prefix(h)
-        elif helper_full_hash(h):
-            h = helper_full_hash(h)
-        else:
-            print(f"Error: Invalid {name} hash format. Expected 64 hex characters. Got: {h}", file=sys.stderr)
+        helper_refuse_bare_hash(h)
+        if not h.startswith(('0x', '0X')):
+            print(f"Error: Invalid {name} hash format. Expected 0x and hex characters. Got: {h}", file=sys.stderr)
             sys.exit(1)
+        h = helper_resolve_hash_prefix(h)
         resolved_hashes.append(h)
     what_hash, from_hash, to_hash = resolved_hashes
 
@@ -9855,13 +9857,11 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
 
     # Surgical refactor mode: if at_hash is provided
     if at_hash is not None:
-        if at_hash.startswith(('0x', '0X')):
-            at_hash = helper_resolve_hash_prefix(at_hash)
-        elif helper_full_hash(at_hash):
-            at_hash = helper_full_hash(at_hash)
-        else:
-            print(f"Error: Invalid at hash format. Expected 64 hex characters. Got: {at_hash}", file=sys.stderr)
+        helper_refuse_bare_hash(at_hash)
+        if not at_hash.startswith(('0x', '0X')):
+            print(f"Error: Invalid at hash format. Expected 0x and hex characters. Got: {at_hash}", file=sys.stderr)
             sys.exit(1)
+        at_hash = helper_resolve_hash_prefix(at_hash)
 
         # Check if at function exists
         at_version = code_detect_schema(at_hash)

@@ -188,7 +188,7 @@ def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_p
     refused = pool.bb('update', 'mid@eng', '-m', 'catch up')
     assert refused.returncode == 1, refused.stdout
     assert 'does not match its stored code' in refused.stderr and 'refusing to update it' in refused.stderr
-    refused = pool.bb('refactor', mid, v1, v2, '-m', 'by hand')
+    refused = pool.bb('refactor', f'0x{mid}', f'0x{v1}', f'0x{v2}', '-m', 'by hand')
     assert refused.returncode == 1, refused.stdout
     assert 'refusing to refactor it' in refused.stderr
     # ... also when it is on the way up to the function asked for
