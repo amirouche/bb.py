@@ -229,7 +229,7 @@ The test output shows:
 - Expected output vs actual output
 
 Common pitfalls:
-- `bb show HASH@eng` prints import lines before the function def for functions with bb imports — use `| grep '^def '` instead of `| head -1`
+- `bb show $HASH@eng` prints import lines before the function def for functions with bb imports — use `| grep '^def '` instead of `| head -1`
 - String literals (`'Untitled'`, `'Home'`) are part of the logic, not identifiers — they must be identical across language versions or hashes will differ
 - `bb translate` is interactive (uses `input()`) — use `bb add file@lang` instead in transcripts
 
@@ -318,7 +318,7 @@ HASH
 - **Skip a step**: Add `# SKIP-TEST: reason` as the first line of a bash block to exclude it from test execution. Use for heredocs, diff demonstrations, or anything the runner can't handle.
 - **Expected failure**: Set `Status: xfail` in metadata. The transcript runs but failures don't break CI.
 - **Hashes are known at write time**: Compute hashes by running `bb add` before writing the transcript. Embed them directly in source files — no placeholders or sed substitution.
-- **bb compile in tests**: Use `bb compile --output file.py HASH@eng` instead of shell redirection (`>`), since the test runner doesn't interpret shell redirection.
+- **bb compile in tests**: Use `bb compile --output file.py $HASH@eng` instead of shell redirection (`>`), since the test runner doesn't interpret shell redirection.
 - **Multilingual functions**: Only identifiers and docstrings differ between language versions. String literals are part of the logic and must be identical across translations to produce the same hash.
 
 ### Narrative Style - Tell Stories, Not Test Scripts
