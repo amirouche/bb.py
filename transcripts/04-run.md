@@ -111,6 +111,6 @@ $ bb run compute_pi@eng 3 | wc -c
 
 ## Key Insights
 
-1. **`bb run` accepts hash or name**: Both `bb run print_pi@eng 3` and `bb run HASH@eng 3` work. String arguments pass through to the function unchanged, and the return value is not printed.
+1. **`bb run` accepts hash or name**: Both `bb run print_pi@eng 3` and `bb run 0xHASH@eng 3` work. String arguments pass through to the function unchanged, and the return value is not printed.
 
 2. **Output is the function's job**: Keep computations returning values so they stay easy to test, and add a small entry point when you want to print.

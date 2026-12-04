@@ -182,7 +182,7 @@ def _bb_v_0(_bb_v_1):
 - The name shown is the one the followed lineage goes by now (it may have been renamed). When several functions answer to it, `# bb:` comment lines list them, the one followed first, then each other with its `--pick NAME=0xHASH` and where it comes from (a fork: what it left and its comment), so humans and agents can choose from `bb show` alone; saving keeps to the one the step follows, and `--pick` moves to another. A lineage with several ends is listed the same way and asked about when saving (refused without a terminal or a `--pick`)
 - References the author wrote as `bb.ref("0x<hash>")` are recorded in the mapping's `pinned` list (not in the hash) and stay pinned in drafts; a pin belongs to a name (two names of one code may differ: reports ask each current step, `search_uses`), is not debt (`bb search --outdated` leaves it out), and is found with `bb search --pinned` (`Pinned:` lines) and the `pinned` mark of `bb caller X`
 
-Objects stored before normalization 5 that refer to pool functions no longer load.
+Objects stored before normalization 5 that refer to pool functions no longer run (`code_load_refs` refuses them), and their dependencies are not recognised (`tree`, `caller`, `rm`): add them again.
 
 ### Why This Design?
 

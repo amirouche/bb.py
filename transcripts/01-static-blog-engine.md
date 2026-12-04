@@ -769,6 +769,6 @@ No differences. The logic is the same - only the source code names differ.
 
 3. **Translation is metadata, not logic**: Adding French versions with `bb add` stores the French names as an additional mapping. The hash doesn't change because the hash captures logic, not presentation.
 
-4. **Multilingual collaboration**: A French developer can `bb show HASH@fra` to read the blog engine in French, modify it with French variable names, and `bb add modified.py@fra` to contribute back. An English developer sees none of the French names unless they ask for them.
+4. **Multilingual collaboration**: A French developer can `bb show 0xHASH@fra` to read the blog engine in French, modify it with French variable names, and `bb add modified.py@fra` to contribute back. An English developer sees none of the French names unless they ask for them.
 
-5. **Identical output guarantee**: Since both language versions compile from the same normalized logic, `bb compile HASH@eng` and `bb compile HASH@fra` produce functionally identical programs. The only difference is identifier names in the source code - the runtime behavior is the same.
+5. **Identical output guarantee**: Since both language versions compile from the same normalized logic, `bb compile 0xHASH@eng` and `bb compile 0xHASH@fra` produce functionally identical programs. The only difference is identifier names in the source code - the runtime behavior is the same.
