@@ -76,14 +76,15 @@ FIND = ('def {name}(records, key, value):\n    """Find a record."""\n    found =
         '    found.sort(key=lambda r: r.get("created", ""))\n    return found[0] if found else None\n')
 
 
-def test_search_similar_lists_functions_whose_code_looks_alike(tmp_path):
+def test_audit_lists_functions_whose_code_looks_alike(tmp_path):
     pool = Pool(tmp_path)
     pool.edit('order_find', FIND.format(name='order_find', flag='paid'))
     pool.edit('product_find', FIND.format(name='product_find', flag='listed'))
     pool.edit('lonely', 'def lonely():\n    """L."""\n    return 7\n')
-    out = pool.bb('search', '--similar').stdout
-    assert 'matches for: --similar' in out
-    assert 'Name: order_find (eng)' in out and 'looks like product_find' in out
+    pool.bb('whoami', 'language', 'eng')
+    out = pool.bb('audit').stdout
+    assert '1 near duplicate pairs' in out
+    assert 'Name: order_find (eng)' in out and 'Name: product_find (eng)' in out
     assert 'lonely' not in out
 
 

@@ -5366,7 +5366,7 @@ def search_describe(index: Dict[str, Any], func_hash: str, approved: Set[str],
 
 def command_search(query: List[str], all_versions: bool = False, as_json: bool = False,
                    untested: bool = False, unreviewed: bool = False, diverged: bool = False,
-                   unused: bool = False, uses: str = None, outdated: bool = False, similar: bool = False,
+                   unused: bool = False, uses: str = None, outdated: bool = False,
                    pinned: bool = False, compare: bool = False):
     """
     Search the pool by words, by status, and by architecture.
@@ -5417,10 +5417,6 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
                   in another language, not yet translated to this one,
                   and what uses them, at any depth (waits)
     --uses X      functions that import X directly
-    --similar     functions whose code looks like another current function,
-                  or that one code carries under several names
-                  (the comparison behind the note after a save): to read
-                  side by side, then share, fork or leave apart
     --compare     run functions sharing a name against each other's checks
                   (approved code only) and say what it shows
     --near X      the current functions closest to X (name@lang, 0x<hash>
@@ -5496,16 +5492,6 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
     if uses_hash:
         results = [r for r in results if r['hash'] in index['importers'].get(uses_hash, [])
                    and search_uses_under_name(index['functions'][r['hash']], uses_hash, uses)]
-    if similar:
-        for r in results:
-            r['similar'] = [(round(score, 2), other) for score, other in
-                            code_find_similar(r['hash'], helper_lineage(r['hash']) | set(
-                                index['functions'][r['hash']]['checks']))]
-            # The plainest duplicate: one code saved under several names (same hash, so no score)
-            names = index['functions'][r['hash']]['current_names'].get(r['lang'], [])
-            r['same_code'] = names if len(names) > 1 else []
-        results = [r for r in results if r['similar'] or r['same_code']]
-
     results.sort(key=lambda r: (r['created'], r['hash']), reverse=True)
     # Functions answering to one name stand together, where the newest of them is
     first = {}
@@ -5519,7 +5505,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
 
     asked = ' '.join(query + [flag for flag, on in (('--untested', untested), ('--unreviewed', unreviewed),
                                                     ('--diverged', diverged), ('--unused', unused),
-                                                    ('--outdated', outdated), ('--similar', similar),
+                                                    ('--outdated', outdated),
                                                     ('--pinned', pinned), ('--compare', compare)) if on]
                      + ([f"--uses {uses}"] if uses else []))
     if asked:
@@ -5561,11 +5547,6 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
             status.append(f"waits: uses {helper_describe_wait(wait['name'], wait['newer'], wait['lang'])}")
         if r['pinned']:
             status.append(f"{len(r['pinned'])} pinned")
-        if r.get('same_code'):
-            status.append("same code under the names " + ', '.join(r['same_code']))
-        if r.get('similar'):
-            status.append("looks like " + ', '.join(f"{helper_function_label(other)} {score:.0%}"
-                                                    for score, other in r['similar']))
         print(f"Status: {', '.join(status)}")
         for pin in r['pins']:
             moved = [h for h in pin['now'] if h != pin['hash']]
@@ -6335,7 +6316,7 @@ def code_similarity(normalized_code: str, other_code: str) -> float:
 
 
 def code_find_similar(func_hash: str, exclude: Set[str] = None,
-                      threshold: float = 0.5, min_size: int = 20) -> List[Tuple[float, str]]:
+                      threshold: float = None, min_size: int = None) -> List[Tuple[float, str]]:
     """
     Find current functions whose structure is close to func_hash.
 
@@ -6357,6 +6338,8 @@ def code_find_similar(func_hash: str, exclude: Set[str] = None,
     Returns:
         (similarity, hash) pairs, most similar first, at most 3
     """
+    threshold = SIMILAR_THRESHOLD if threshold is None else threshold
+    min_size = NEAR_MIN_SHINGLES if min_size is None else min_size
     index = storage_pool_index()
     functions = index['functions']
     if func_hash not in functions or func_hash in index['checked_by']:
@@ -6401,6 +6384,7 @@ def helper_lineage(func_hash: str) -> Set[str]:
 
 
 # Near functions: three signals, fused by rank (bb search --near, bb audit)
+SIMILAR_THRESHOLD = 0.5         # structure alike from here (measured, see code_find_similar)
 NEAR_MIN_SHINGLES = 20          # smaller functions look alike by nature (see code_find_similar)
 NEAR_WEIGHTS = {'name': 3, 'docstring': 2, 'code': 1}
 NEAR_RRF_K = 60
@@ -6660,6 +6644,74 @@ def command_search_near(identifier: str, limit: int = 10, as_json: bool = False)
         print(f"Hash: 0x{r['hash']}")
         print(f"Near: {'same code, ' if r['same_code'] else ''}{search_near_reasons(r)}")
         print(f"View: bb show 0x{r['hash']}@{r['lang']}")
+
+
+def command_audit(as_json: bool = False):
+    """
+    bb audit: the near duplicates of the functions in your languages.
+
+    Each current function with a current name in one of your bb whoami
+    languages is compared with every current function, in any language;
+    checks and a function's own lineage are left out. Two functions are
+    near duplicates when their structure is at least 50% alike (and both
+    are big enough to compare). Each pair is listed once, closest first
+    by the ranking of bb search --near, with its reasons. One code under
+    several of your names is listed too. To read side by side, then
+    share, fork or leave apart. --json for machine-readable output.
+    """
+    languages = storage_read_config()['user'].get('languages') or []
+    if not languages:
+        print("Error: bb audit looks at the functions in your languages: set them with "
+              "bb whoami language", file=sys.stderr)
+        sys.exit(1)
+    index = storage_pool_index()
+    functions = index['functions']
+    corpus = search_near_candidates(index)
+    mine = sorted(h for h in corpus if set(functions[h]['current_names']) & set(languages))
+    lineages = {h: helper_lineage(h) for h in corpus}
+
+    def alike(one: str, other: str) -> bool:
+        shingles = corpus[one]['shingles'], corpus[other]['shingles']
+        return (all(shingles) and code_jaccard(*shingles) >= SIMILAR_THRESHOLD
+                and other not in lineages[one] and one not in lineages[other])
+
+    pairs: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for func_hash in mine:
+        near = {other for other in corpus if other != func_hash and alike(func_hash, other)}
+        if not near:
+            continue
+        others = {h: p for h, p in corpus.items() if h != func_hash and h not in lineages[func_hash]}
+        for r in search_near_rank(corpus[func_hash], others):
+            if r['hash'] not in near:
+                continue
+            key = tuple(sorted((func_hash, r['hash'])))
+            # Seen from both sides, the closer view of the pair is kept
+            if key not in pairs or r['score'] > pairs[key]['score']:
+                pairs[key] = dict(r, first=func_hash, second=r['hash'])
+
+    def told(func_hash: str) -> Dict[str, Any]:
+        function = functions[func_hash]
+        lang = helper_display_language(function)
+        return {'hash': func_hash, 'name': function['names'].get(lang), 'lang': lang}
+
+    found = [{'functions': [told(r['first']), told(r['second'])], 'structure': r['structure'],
+              'words': r['words'], 'shared_dependencies': r['shared_dependencies']}
+             for key, r in sorted(pairs.items(), key=lambda item: (-item[1]['score'], -item[1]['structure'], item[0]))]
+    same = [{'hash': h, 'lang': lang, 'names': functions[h]['current_names'][lang]}
+            for h in mine for lang in languages if len(functions[h]['current_names'].get(lang, [])) > 1]
+    if as_json:
+        helper_print_json({'pairs': found, 'same_code': same})
+        return
+    print(f"Audit ({len(found)} near duplicate pairs, {len(same)} codes under several names)")
+    print("=" * 80)
+    for pair in found:
+        print()
+        for r in pair['functions']:
+            print(f"Name: {r['name']} ({r['lang']})  0x{r['hash']}")
+        print(f"Near: {search_near_reasons(pair)}")
+    for r in same:
+        print()
+        print(f"Same code: {', '.join(r['names'])} ({r['lang']})  0x{r['hash']}")
 
 
 def code_pinned_refs(source_code: str) -> Set[str]:
@@ -11315,6 +11367,10 @@ def _build_parser():
                                                     "a 0x... hash or prefix names: a function, lineage step, worklog "
                                                     "message, snapshot, mapping or review")
 
+    # Audit command
+    audit_parser = subparsers.add_parser('audit', help='Near duplicates of the functions in your languages')
+    audit_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
+
     # Search command
     search_parser = subparsers.add_parser('search', help='Search functions by words, status and architecture')
     search_parser.add_argument('query', nargs='*', help='Words that must all appear (any language)')
@@ -11330,9 +11386,6 @@ def _build_parser():
     search_parser.add_argument('--uses', metavar='X', default=None, help='Only functions that import X directly')
     search_parser.add_argument('--outdated', action='store_true',
                                help='Only functions using versions that are no longer current (pins excluded)')
-    search_parser.add_argument('--similar', action='store_true',
-                               help='Only functions whose code looks like another current function, '
-                                    'or one code saved under several names')
     search_parser.add_argument('--compare', action='store_true',
                                help="Run functions sharing a name against each other's checks "
                                     "(approved code only): interchangeable, covers, incompatible")
@@ -11484,9 +11537,11 @@ def main_dispatch():
             parser.parse_args([args.command, '--help'])
     elif args.command == 'log':
         command_log(args.identifier)
+    elif args.command == 'audit':
+        command_audit(as_json=args.as_json)
     elif args.command == 'search' and args.near is not None:
         others = (args.query or args.all_versions or args.untested or args.unreviewed or args.diverged
-                  or args.unused or args.uses or args.outdated or args.similar or args.pinned or args.compare)
+                  or args.unused or args.uses or args.outdated or args.pinned or args.compare)
         if others:
             print("Error: --near takes no words and no other filter (only --limit and --json)", file=sys.stderr)
             sys.exit(1)
@@ -11498,7 +11553,7 @@ def main_dispatch():
         command_search(args.query, all_versions=args.all_versions, as_json=args.as_json,
                        untested=args.untested, unreviewed=args.unreviewed, diverged=args.diverged,
                        unused=args.unused, uses=args.uses, outdated=args.outdated,
-                       similar=args.similar, pinned=args.pinned, compare=args.compare)
+                       pinned=args.pinned, compare=args.compare)
     elif args.command == 'latest':
         name, lang = args.name, args.lang
         if '@' in name and not lang:
