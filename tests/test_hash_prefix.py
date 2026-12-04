@@ -69,7 +69,7 @@ def test_pick_takes_a_0x_prefix(tmp_path):
 
     res = pool.bb('add', f'{source}@eng', '--pick', 'echo=0x')
     assert res.returncode != 0
-    assert 'expected NAME=HASH' in res.stderr
+    assert 'expected NAME=0xHASH' in res.stderr
 
 
 def test_a_copied_directory_does_not_make_a_prefix_ambiguous(tmp_path):

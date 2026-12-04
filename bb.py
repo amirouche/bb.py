@@ -6303,7 +6303,7 @@ def helper_ask_choice(question: str, options: List[str]) -> Optional[int]:
 
 
 def helper_parse_picks(picks: List[str] = None) -> Dict[str, str]:
-    """{name: hash prefix, without 0x} from --pick NAME=HASH arguments, HASH written 0x..."""
+    """{name: hash prefix, without 0x} from --pick NAME=0xHASH arguments, HASH written 0x..."""
     parsed = {}
     for pick in picks or []:
         name, _, func_hash = pick.partition('=')
@@ -6313,7 +6313,7 @@ def helper_parse_picks(picks: List[str] = None) -> Dict[str, str]:
             sys.exit(1)
         prefixed, func_hash = func_hash.startswith('0x'), func_hash.removeprefix('0x')
         if not name.isidentifier() or not prefixed or not _HASH_PREFIX_RE.fullmatch(func_hash):
-            print(f"Error: --pick {pick}: expected NAME=HASH (a function's hash, or its first characters)",
+            print(f"Error: --pick {pick}: expected NAME=0xHASH (a function's hash, or its first characters)",
                   file=sys.stderr)
             sys.exit(1)
         parsed[name] = func_hash
@@ -6454,7 +6454,7 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
     A name is a search, and several functions may answer to it (a fork
     that kept the name, functions of another origin). Which one is meant
     is, in order:
-    - picks[NAME], from --pick NAME=HASH: one of the functions called so
+    - picks[NAME], from --pick NAME=0xHASH: one of the functions called so
       (a hash or its first characters). This is also how a function
       moves from one fork to another;
     - the one the function being edited already follows (earlier, see
@@ -8833,7 +8833,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     keep them apart by code or by name. Code of an older version, which
     nothing is current on, is fine.
 
-    --pick NAME=HASH says which function a name means when several answer
+    --pick NAME=0xHASH says which function a name means when several answer
     to bb.resolve("NAME") (the hash or its first characters, as bb show
     and the refusal list them). A reference the function already has
     needs none: its lineage step remembers which function it follows.

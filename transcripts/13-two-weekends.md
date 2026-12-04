@@ -261,7 +261,7 @@ not compared (no checks)
 
 3. **A name is a search**: when several functions answer to it, bb does not pick. `bb search NAME` tells them apart; commands take a hash.
 
-4. **The choice is made once, and the lineage keeps it**: a new reference to a shared name is settled by an answer at the terminal or by `--pick NAME=HASH`. The code keeps saying `bb.resolve("name")`; the caller's lineage step records which function it follows, and later saves ask nothing. `--pick` on `bb edit` moves a caller to another fork. `bb.ref("<hash>")` stays on one version.
+4. **The choice is made once, and the lineage keeps it**: a new reference to a shared name is settled by an answer at the terminal or by `--pick NAME=0xHASH`. The code keeps saying `bb.resolve("name")`; the caller's lineage step records which function it follows, and later saves ask nothing. `--pick` on `bb edit` moves a caller to another fork. `bb.ref("0x<hash>")` stays on one version.
 
 5. **Callers never lose their way**: `bb show` and `bb edit` list, in `# bb:` comments, the function followed and the others with their `--pick` and the reason each fork gave, and `bb search --outdated` and `bb update` keep following the right lineage.
 

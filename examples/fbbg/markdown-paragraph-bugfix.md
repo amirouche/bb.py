@@ -67,7 +67,7 @@ Used `bb show` to inspect the implementation:
 bb show html_markup_fragment@eng
 ```
 
-Hash: `449393883d05f2bcafc5d3597c5d83805059de97f10233ac86f9804d47780f27`
+Hash: `0x449393883d05f2bcafc5d3597c5d83805059de97f10233ac86f9804d47780f27`
 
 ---
 
@@ -153,29 +153,29 @@ The fixed version implements the block-by-block algorithm with proper paragraph 
 bb add html_markup_fragment_fixed.py@eng
 ```
 
-Result: New hash `d3f87c4ad1f58b2ff4eafd3388f27f56ab809a894de733694281c418689ed23b`
+Result: New hash `0xd3f87c4ad1f58b2ff4eafd3388f27f56ab809a894de733694281c418689ed23b`
 
 ### 3. Refactor Parent Function
 
 Used `bb refactor` to replace the buggy function with the fixed one in fbbg:
 
 ```bash
-bb refactor <fbbg_hash> <old_html_markup_fragment_hash> <new_html_markup_fragment_hash>
+bb refactor 0x<fbbg_hash> 0x<old_html_markup_fragment_hash> 0x<new_html_markup_fragment_hash>
 ```
 
 Specifically:
 ```bash
-bb refactor da843903dfcc29364dfbb70bd4a41d145757989d9d86936ff39cc3bcbcce97a0 \
-            449393883d05f2bcafc5d3597c5d83805059de97f10233ac86f9804d47780f27 \
-            d3f87c4ad1f58b2ff4eafd3388f27f56ab809a894de733694281c418689ed23b
+bb refactor 0xda843903dfcc29364dfbb70bd4a41d145757989d9d86936ff39cc3bcbcce97a0 \
+            0x449393883d05f2bcafc5d3597c5d83805059de97f10233ac86f9804d47780f27 \
+            0xd3f87c4ad1f58b2ff4eafd3388f27f56ab809a894de733694281c418689ed23b
 ```
 
-Result: New fbbg hash `239e1a42e5653fb780211f0df5b27df1488c891807b1c7cdad5c64194627b76c`
+Result: New fbbg hash `0x239e1a42e5653fb780211f0df5b27df1488c891807b1c7cdad5c64194627b76c`
 
 ### 4. Regenerate Blog
 
 ```bash
-bb run 239e1a42e5653fb780211f0df5b27df1488c891807b1c7cdad5c64194627b76c@eng /src/bb.py/examples/fbbg
+bb run 0x239e1a42e5653fb780211f0df5b27df1488c891807b1c7cdad5c64194627b76c@eng /src/bb.py/examples/fbbg
 ```
 
 Generated 9 files (HTML articles + RSS feeds + index pages) with no errors.
@@ -271,10 +271,10 @@ Only one function needed to change. The `bb refactor` command automatically upda
 
 | Function | Status | Hash |
 |----------|--------|------|
-| `html_markup_fragment` (buggy) | Deprecated | `449393883d05f2bcafc5d3597c5d83805059de97f10233ac86f9804d47780f27` |
-| `html_markup_fragment` (fixed) | Active | `d3f87c4ad1f58b2ff4eafd3388f27f56ab809a894de733694281c418689ed23b` |
-| `fbbg` (old) | Deprecated | `da843903dfcc29364dfbb70bd4a41d145757989d9d86936ff39cc3bcbcce97a0` |
-| `fbbg` (new) | Active | `239e1a42e5653fb780211f0df5b27df1488c891807b1c7cdad5c64194627b76c` |
+| `html_markup_fragment` (buggy) | Deprecated | `0x449393883d05f2bcafc5d3597c5d83805059de97f10233ac86f9804d47780f27` |
+| `html_markup_fragment` (fixed) | Active | `0xd3f87c4ad1f58b2ff4eafd3388f27f56ab809a894de733694281c418689ed23b` |
+| `fbbg` (old) | Deprecated | `0xda843903dfcc29364dfbb70bd4a41d145757989d9d86936ff39cc3bcbcce97a0` |
+| `fbbg` (new) | Active | `0x239e1a42e5653fb780211f0df5b27df1488c891807b1c7cdad5c64194627b76c` |
 
 ---
 

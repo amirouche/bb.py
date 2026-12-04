@@ -22,7 +22,7 @@ Functions with identical logic but different naming (e.g., English vs French var
 3. **Bidirectional mapping**: Original names preserved for reconstruction in target language
 4. **Content-addressed storage**: Functions stored by hash in `$HOME/.local/bb/pool/functions/xx/yy.../object.json`, mappings in `pool/mappings/xx/yy.../<lang>/<mapping hash>.json`, lineage steps in `pool/lineage/xx/<rest>.json` (configurable via `BB_DIRECTORY` environment variable)
 5. **Single-file architecture**: All code resides in `bb.py` - no modularization into separate packages. This keeps the tool simple, self-contained, and easy to distribute as a single script.
-6. **Pool references by hash**: stored code refers to a pool function as `bb.ref("<hash>")` where it is used (normalization 4). Authors write `import bb`, then `func = bb.resolve("func")` (by name, resolved to a hash when saving, never at run time, through the saving language, then `bb whoami` languages, then any; `bb.latest` is the same) or `func = bb.ref("<hash>")` (an exact version). A name is a search and several functions may answer to one: a new reference is then settled once, by an answer at the terminal or `--pick NAME=HASH` (`bb add`, `bb edit`, `bb scratchpad`), and the caller's lineage step remembers it (`follows`); with no terminal (input or output redirected: the question is asked only where it would be seen) or with `--no-ask` (what agents should pass) nothing is saved, exit 1, and stderr lists the `--pick` for each candidate (`bb scratchpad FILE --show` and `bb edit NAME FILE --show` list them beforehand: the draft as a save would read it, each `bb.resolve` with the function it means and the `--pick` for the others, nothing saved, exit 0); a chosen function is still shown as `bb.resolve`, never `bb.ref`: choosing is not pinning, and only pins are left out of `bb search --outdated`; there is no `bb.follow` (it existed briefly: a hash in the source said less than the step does). `from bb.pool import ...` is refused in any form; objects stored with `object_<hash>` imports keep loading
+6. **Pool references by hash**: stored code refers to a pool function as `bb.ref("0x<hash>")` where it is used (normalization 5). Authors write `import bb`, then `func = bb.resolve("func")` (by name, resolved to a hash when saving, never at run time, through the saving language, then `bb whoami` languages, then any; `bb.latest` is the same) or `func = bb.ref("0x<hash>")` (an exact version). A name is a search and several functions may answer to one: a new reference is then settled once, by an answer at the terminal or `--pick NAME=0xHASH` (`bb add`, `bb edit`, `bb scratchpad`), and the caller's lineage step remembers it (`follows`); with no terminal (input or output redirected: the question is asked only where it would be seen) or with `--no-ask` (what agents should pass) nothing is saved, exit 1, and stderr lists the `--pick` for each candidate (`bb scratchpad FILE --show` and `bb edit NAME FILE --show` list them beforehand: the draft as a save would read it, each `bb.resolve` with the function it means and the `--pick` for the others, nothing saved, exit 0); a chosen function is still shown as `bb.resolve`, never `bb.ref`: choosing is not pinning, and only pins are left out of `bb search --outdated`; there is no `bb.follow` (it existed briefly: a hash in the source said less than the step does). `from bb.pool import ...` is refused in any form
 
 ### Storage Location Configuration
 
@@ -88,7 +88,7 @@ Store in $HOME/.local/bb/pool/ (or $BB_DIRECTORY/pool/) with:
 4. **Imports sorted**: Lexicographically by module name; a source whose top level binds one name to two things (two imports, an import and a pool function, an import and the function) is refused (`code_check_bindings`), and so is a scratchpad whose sections give a top-level name two meanings (`scratchpad_clashes`)
 5. **Hash on logic only**: Docstrings and documentation excluded from hash computation; attached checks included
 6. **Language codes**: Always 3 characters (ISO 639-3: eng, fra, spa, etc.)
-7. **Hash format**: 64 lowercase hex characters (SHA256). Every hash typed on the command line is written with `0x`, in full or as an unambiguous prefix (minimum 6 hex characters, e.g. `0x1a994e...`): functions, the mapping part of `hash@lang@mapping` and `--pick NAME=HASH` alike; a bare hash is refused (`helper_refuse_bare_hash`). What bb prints carries `0x`; stored records, `bb.ref("<hash>")`, the `bb:parent` and `bb:translate` markers, translation alias lines and `--json` output stay bare (`latest --hash` prints `0x`)
+7. **Hash format**: 64 lowercase hex characters (SHA256), of a function, mapping, lineage step, worklog message, snapshot or review. A hash is always written with `0x`: on the command line (in full or as an unambiguous prefix, minimum 6 hex characters; a bare one is refused, `helper_refuse_bare_hash`), in `bb.ref("0x<hash>")`, in what bb prints, in `--json` output (`helper_print_json`) and in the `bb:parent` and `bb:translate` markers. `bb log 0x...` names a function, step, message or snapshot (`log_resolve_hash`). Only stored record fields, file paths and in-memory values are bare
 
 ## Testing Strategy
 
@@ -160,34 +160,34 @@ Understanding how imports are processed is critical to the normalization system.
 - **Usage**: Names like `math`, `Counter`, `np` are **never renamed** to `_bb_v_X`
 
 #### 2. BB Imports (Pool Functions)
-**Examples**: `import bb`, then `helper = bb.resolve("helper")` (by name; `bb.latest` is the same) or `helper = bb.ref("<hash>")` (an exact version). `from bb.pool import ...` is no longer accepted.
+**Examples**: `import bb`, then `helper = bb.resolve("helper")` (by name; `bb.latest` is the same) or `helper = bb.ref("0x<hash>")` (an exact version). `from bb.pool import ...` is no longer accepted.
 
 **Before storage (normalization)**:
 ```python
 import bb
-helper = bb.resolve("helper")         # resolved when saving to: helper = bb.ref("<hash>")
+helper = bb.resolve("helper")         # resolved when saving to: helper = bb.ref("0x<hash>")
 ```
 ↓ becomes ↓
 ```python
 def _bb_v_0(_bb_v_1):
-    return bb.ref('<hash>')(_bb_v_1)
+    return bb.ref('0x<hash>')(_bb_v_1)
 ```
-- The import is removed; every use of `helper` becomes `bb.ref('<hash>')`
+- The import is removed; every use of `helper` becomes `bb.ref('0x<hash>')`
 - Alias tracked in `alias_mapping`: `{"<hash>": "helper"}`
-- `bb` is reserved: never renamed; stored code only holds `bb.ref("<64 hex>")`
+- `bb` is reserved: never renamed; stored code only holds `bb.ref("0x<64 hex>")`
 
 **From storage (denormalization)**:
-- Each `bb.ref('<hash>')` becomes its alias, bound once after the imports (`import bb`, then `helper = bb.ref('<hash>')`)
+- Each `bb.ref('0x<hash>')` becomes its alias, bound once after the imports (`import bb`, then `helper = bb.ref('0x<hash>')`)
 - `bb show` and `bb edit` write that binding by name, `helper = bb.resolve('helper')`, whenever `helper@lang` has one current version, so saving an edit brings the function up to date (gradual propagation: a function nobody edits keeps its versions, its debt; `bb search --outdated` lists it and what must follow it, `bb update NAME@lang` pays it at once, walking lineage steps (each name's own pins and `follows`) and moving only names in that language, saving a rewrite only when its checks pass and leaving a function that fails one on its version with exit status 1, drafts note it with `# bb: out of date`)
-- The name shown is the one the followed lineage goes by now (it may have been renamed). When several functions answer to it, `# bb:` comment lines list them, the one followed first, then each other with its `--pick NAME=HASH` and where it comes from (a fork: what it left and its comment), so humans and agents can choose from `bb show` alone; saving keeps to the one the step follows, and `--pick` moves to another. A lineage with several ends is listed the same way and asked about when saving (refused without a terminal or a `--pick`)
-- References the author wrote as `bb.ref("<hash>")` are recorded in the mapping's `pinned` list (not in the hash) and stay pinned in drafts; a pin belongs to a name (two names of one code may differ: reports ask each current step, `search_uses`), is not debt (`bb search --outdated` leaves it out), and is found with `bb search --pinned` (`Pinned:` lines) and the `pinned` mark of `bb caller X`
+- The name shown is the one the followed lineage goes by now (it may have been renamed). When several functions answer to it, `# bb:` comment lines list them, the one followed first, then each other with its `--pick NAME=0xHASH` and where it comes from (a fork: what it left and its comment), so humans and agents can choose from `bb show` alone; saving keeps to the one the step follows, and `--pick` moves to another. A lineage with several ends is listed the same way and asked about when saving (refused without a terminal or a `--pick`)
+- References the author wrote as `bb.ref("0x<hash>")` are recorded in the mapping's `pinned` list (not in the hash) and stay pinned in drafts; a pin belongs to a name (two names of one code may differ: reports ask each current step, `search_uses`), is not debt (`bb search --outdated` leaves it out), and is found with `bb search --pinned` (`Pinned:` lines) and the `pinned` mark of `bb caller X`
 
-Objects stored before normalization 4 hold `from bb.pool import object_<hash>` and `object_<hash>._bb_v_0(...)`; they load, display and refactor as before.
+Objects stored before normalization 5 that refer to pool functions no longer load.
 
 ### Why This Design?
 
 - **Standard imports** are universal (same across all languages)
-- **BB references** have language-specific aliases (`helper`, `assistant`, `ayudante`) kept in the mappings; the stored code holds only `bb.ref('<hash>')`, so the hash is identical in every language
+- **BB references** have language-specific aliases (`helper`, `assistant`, `ayudante`) kept in the mappings; the stored code holds only `bb.ref('0x<hash>')`, so the hash is identical in every language
 - A name cannot be mistaken for a hash, and a hash needs no identifier prefix
 
 ## Key Algorithms
@@ -201,7 +201,7 @@ Objects stored before normalization 4 hold `from bb.pool import object_<hash>` a
 4. Extract docstring from function
 5. Take pool imports and `alias = bb.ref(...)` bindings out (aliases go to alias_mapping)
 6. Create name mapping (excluding builtins, imports, bb aliases)
-7. Replace uses of pool functions (alias → bb.ref("HASH"))
+7. Replace uses of pool functions (alias → bb.ref("0xHASH"))
 8. Apply name normalization
 9. Clear AST location info
 10. Unparse to normalized code
