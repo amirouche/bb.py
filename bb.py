@@ -7008,6 +7008,37 @@ def code_check_positional(source_code: str, tree: ast.Module, where: str):
         raise ValueError('\n'.join(lines))
 
 
+def code_check_free_strings(source_code: str, tree: ast.Module, where: str):
+    """
+    Refuse a string that is a statement of its own, besides the function's docstring.
+
+    Only that docstring is kept out of the hash (in the language
+    mapping). Any other such string (a docstring of a nested function or
+    class, a string between statements, an f-string used the same way)
+    would be hashed, so a translation of it would give another function.
+    Strings used as values are code, and are not concerned.
+
+    Raises:
+        ValueError: listing each such string by line
+    """
+    function_def, _ = code_extract_definition(tree)
+    docstring = function_def.body[0] if ast.get_docstring(function_def) is not None else None
+    found = sorted((node.lineno, node.col_offset, node) for node in ast.walk(function_def)
+                   if isinstance(node, ast.Expr) and node is not docstring
+                   and (isinstance(node.value, ast.JoinedStr)
+                        or isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)))
+    if not found:
+        return
+    lines = [f"{where} has strings that would be part of its hash, so that translating them would change it:"]
+    for number, _, node in found[:10]:
+        first = (ast.get_source_segment(source_code, node) or ast.unparse(node)).split('\n')[0]
+        lines.append(f"  line {number}: {first}")
+    if len(found) > 10:
+        lines.append(f"  ... and {len(found) - 10} more")
+    lines.append("Use a # comment, or move the text into the function's docstring.")
+    raise ValueError('\n'.join(lines))
+
+
 MODULE_GLOBALS = {'__name__', '__file__', '__doc__', '__builtins__', '__spec__', '__loader__', '__package__'}
 
 
@@ -7171,6 +7202,7 @@ def code_prepare_source(source_code: str, lang: str, where: str = None) -> Dict[
     code_check_bindings(source_code, tree, where)
     code_check_positional(source_code, tree, where)
     code_check_defined(source_code, tree, where)
+    code_check_free_strings(source_code, tree, where)
 
     try:
         _, normalized_code_without_docstring, docstring, name_mapping, alias_mapping = code_normalize(tree, lang)
