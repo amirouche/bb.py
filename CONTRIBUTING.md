@@ -319,7 +319,7 @@ HASH
 - **Expected failure**: Set `Status: xfail` in metadata. The transcript runs but failures don't break CI.
 - **Hashes are known at write time**: Compute hashes by running `bb add` before writing the transcript. Embed them directly in source files — no placeholders or sed substitution.
 - **bb compile in tests**: Use `bb compile --output file.py $HASH@eng` instead of shell redirection (`>`), since the test runner doesn't interpret shell redirection.
-- **Multilingual functions**: Only identifiers and docstrings differ between language versions. String literals are part of the logic and must be identical across translations to produce the same hash.
+- **Multilingual functions**: Only identifiers and docstrings differ between language versions. String literals are part of the logic and must be identical across translations to produce the same hash. The function's docstring is the only free-standing string it may have: use `#` comments elsewhere.
 
 ### Narrative Style - Tell Stories, Not Test Scripts
 

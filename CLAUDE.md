@@ -63,7 +63,7 @@ Normalize AST (rename vars, sort imports, rewrite bb imports)
 Compute hash (on code WITHOUT docstring)
     ↓
 Store in $HOME/.local/bb/pool/ (or $BB_DIRECTORY/pool/) with:
-    - normalized_code (with docstring for display)
+    - normalized_code (without docstring)
     - per-language mappings (name_mappings, alias_mappings, docstrings)
 ```
 
@@ -90,7 +90,7 @@ Store in $HOME/.local/bb/pool/ (or $BB_DIRECTORY/pool/) with:
 2. **Built-ins never renamed**: `len`, `sum`, `print`, etc. preserved
 3. **Imported names never renamed**: `math`, `Counter`, etc. preserved
 4. **Imports sorted**: Lexicographically by module name; a source whose top level binds one name to two things (two imports, an import and a pool function, an import and the function) is refused (`code_check_bindings`), and so is a scratchpad whose sections give a top-level name two meanings (`scratchpad_clashes`)
-5. **Hash on logic only**: Docstrings and documentation excluded from hash computation; attached checks included
+5. **Hash on logic only**: Docstrings and documentation excluded from hash computation; attached checks included. The function's own docstring is the only free-standing string allowed: any other statement that is just a string (nested docstring, mid-body string, f-string) would be hashed, so saving refuses it (`code_check_free_strings`); stored objects that have one still load
 6. **Language codes**: Always 3 characters (ISO 639-3: eng, fra, spa, etc.)
 7. **Hash format**: 64 lowercase hex characters (SHA256), of a function, mapping, lineage step, worklog message, snapshot or review. A hash is always written with `0x`: on the command line (in full or as an unambiguous prefix, minimum 6 hex characters; a bare one is refused, `helper_refuse_bare_hash`), in `bb.ref("0x<hash>")`, in what bb prints, in `--json` output (`helper_print_json`) and in the `bb:parent` and `bb:translate` markers. `bb log 0x...` names a function, step, message, snapshot, mapping or review (`log_resolve_hash`; `bb reviews` prints each review's id). Only stored record fields, file paths and in-memory values are bare
 
@@ -216,9 +216,9 @@ Objects stored before normalization 5 that refer to pool functions no longer run
 ```
 CRITICAL: Hash excludes docstrings to enable multilingual support
 
-1. Normalize AST twice: with and without docstring
-2. Compute hash on version WITHOUT docstring
-3. Store version WITH docstring for display
+1. Take the function's docstring out into the language mapping
+2. Normalize the AST without it
+3. Hash and store that code (display puts the mapping's docstring back)
 4. Result: Same logic = same hash, regardless of language
 5. Checks are part of the definition (code_compute_function_hash):
    - no checks: hash = sha256(normalized code), as it always was
@@ -287,7 +287,7 @@ Public hashes in Beyond Babel refer to content-addressed identifiers that follow
 3. **Intermediate representation hashing**:
    - The hash may be computed from a canonical intermediate JSON representation
    - This intermediate form may differ from what is actually written to disk
-   - Example: Function hash computed from normalized code without docstring, but stored JSON includes docstring
+   - Example: Function hash computed from normalized code without docstring, but stored JSON also holds metadata
 
 ## Common Pitfalls for AI Assistants
 
