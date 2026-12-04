@@ -316,6 +316,19 @@ def test_log_names_a_mapping(tmp_path):
         for expected in (f'Mapping: 0x{mapping}', f'Function: 0x{full_hash}', 'Name: echo@eng', 'Echo.'):
             assert expected in shown.stdout
 
+    # Both ways: the step names its mapping, the mapping its steps
+    log = pool.bb('log', 'echo').stdout
+    step = re.search(r'^Step: 0x(\w+)', log, re.M)[1]
+    assert f'Mapping: 0x{mapping}' in log
+    assert f'current  0x{step}  add echo@eng' in shown.stdout
+
+    draft = tmp_path / 'draft.md'
+    assert pool.bb('edit', 'echo@eng', str(draft)).returncode == 0
+    draft.write_text(draft.read_text(encoding='utf-8').replace('Echo.', 'Echo again.'), encoding='utf-8')
+    res = pool.bb('edit', 'echo@eng', str(draft), '-m', 'reword')
+    assert res.returncode == 0, res.stderr
+    assert f'earlier  0x{step}' in pool.bb('log', f'0x{mapping}').stdout
+
     path = next((tmp_path / 'bb' / 'pool' / 'mappings').glob(f'*/*/eng/{mapping}.json'))
     path.write_text(path.read_text(encoding='utf-8').replace('Echo.', 'Other.'), encoding='utf-8')
     assert 'Signed: INVALID' in pool.bb('log', f'0x{mapping}').stdout
