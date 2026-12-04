@@ -1438,6 +1438,165 @@ def mapping_signature_status(func_hash: str, lang: str, mapping_hash: str) -> Tu
     return signature_status(path, MAPPING_SIGNATURE_NAMESPACE, named=False)
 
 
+GLOSSARY_SIGNATURE_NAMESPACE = 'bb-glossary'
+
+
+def storage_get_glossary_directory() -> Path:
+    """$BB_DIRECTORY/pool/glossary: one directory per sense."""
+    return storage_get_pool_directory() / 'glossary'
+
+
+def storage_sense_path(sense_hash: str) -> Path:
+    """Where one sense lives."""
+    return storage_get_glossary_directory() / sense_hash[:2] / sense_hash[2:] / 'entry.json'
+
+
+def glossary_normalize(identifier: str) -> str:
+    """
+    An identifier as Python reads it: NFKC, as the parser does (PEP 3131).
+
+    Raises:
+        ValueError: when it is not an identifier, or is a keyword
+    """
+    normalized = unicodedata.normalize('NFKC', identifier)
+    if not normalized.isidentifier() or keyword.iskeyword(normalized):
+        raise ValueError(f"{identifier!r} is not a Python identifier")
+    return normalized
+
+
+def glossary_build(lang: str, identifier: str, definition: str, comment: str = "") -> Dict[str, str]:
+    """The content of a sense, as it is stored and hashed. It names no author, like a mapping."""
+    return {'lang': lang, 'identifier': identifier, 'definition': definition, 'comment': comment}
+
+
+def glossary_hash(record: Dict[str, str]) -> str:
+    """A sense's hash: of its canonical JSON."""
+    return hash_compute(json.dumps(record, sort_keys=True, ensure_ascii=False))
+
+
+def glossary_save(lang: str, identifier: str, definition: str, comment: str = "") -> Tuple[str, bool]:
+    """
+    Record one sense of an identifier in a language. A sense is written once.
+
+    Returns:
+        (the sense's hash, False when it was already there)
+
+    Raises:
+        ValueError: when the identifier or the definition cannot be used
+    """
+    definition = unicodedata.normalize('NFC', definition.strip())
+    if not definition:
+        raise ValueError("a sense needs a definition")
+    record = glossary_build(lang, glossary_normalize(identifier), definition, comment.strip())
+    sense_hash = glossary_hash(record)
+    path = storage_sense_path(sense_hash)
+    if path.exists():
+        return sense_hash, False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(record, f, indent=2, ensure_ascii=False)
+    identity = helper_signing_identity()
+    if identity:
+        signature_sign(path, GLOSSARY_SIGNATURE_NAMESPACE, identity[0])
+    storage_cache_clear()
+    return sense_hash, True
+
+
+def glossary_scan() -> Dict[str, Dict[str, str]]:
+    """
+    {hash: sense} for every sense whose content is what its hash names.
+
+    One that was altered is left out: it is never offered nor linked.
+    """
+    def build():
+        found = {}
+        for path in storage_get_glossary_directory().glob('*/*/entry.json'):
+            sense_hash = path.parts[-3] + path.parts[-2]
+            try:
+                record = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            if (isinstance(record, dict) and set(record) == {'lang', 'identifier', 'definition', 'comment'}
+                    and all(isinstance(v, str) for v in record.values()) and glossary_hash(record) == sense_hash):
+                found[sense_hash] = record
+        return found
+    return storage_cached('glossary', build)
+
+
+def glossary_senses(lang: str, identifier: str = None) -> List[str]:
+    """Hashes of the senses of a language, of one identifier when given."""
+    return sorted(h for h, record in glossary_scan().items()
+                  if record['lang'] == lang and identifier in (None, record['identifier']))
+
+
+def glossary_signature_status(sense_hash: str) -> Tuple[str, str]:
+    """Whether a sense is signed, and by which key; 'invalid' when altered (see signature_status)."""
+    if sense_hash not in glossary_scan():
+        return 'invalid', ''
+    return signature_status(storage_sense_path(sense_hash), GLOSSARY_SIGNATURE_NAMESPACE, named=False)
+
+
+def glossary_describe(sense_hash: str) -> str:
+    """
+    One line saying what a sense means.
+
+    Anyone able to commit can write one, and it goes into `# bb:` comment
+    lines: it is always one line (helper_one_line).
+    """
+    record = glossary_scan().get(sense_hash)
+    if record is None:
+        return "(not in this pool)"
+    comment = f" ({record['comment']})" if record['comment'] else ""
+    return helper_one_line(f"{record['identifier']}@{record['lang']}: {record['definition']}{comment}")
+
+
+def glossary_split_identifier(identifier: str) -> Tuple[str, str]:
+    """(identifier, lang) from IDENTIFIER@lang; exits with an error otherwise."""
+    name, _, lang = identifier.partition('@')
+    if not 3 <= len(lang) <= 256:
+        print(f"Error: {identifier}: give the identifier and its language, e.g. amount@eng", file=sys.stderr)
+        sys.exit(1)
+    try:
+        return glossary_normalize(name), lang
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+def command_glossary(args: List[str], comment: str = ""):
+    """
+    The glossary: what identifiers mean, per language.
+
+    `bb glossary new NAME@lang "definition"` adds a sense; several senses
+    of one identifier are several records. `bb glossary NAME@lang` lists
+    them. Senses never change what runs.
+    """
+    if args[:1] == ['new']:
+        if len(args) != 3:
+            print('Error: usage: bb glossary new NAME@lang "definition"', file=sys.stderr)
+            sys.exit(1)
+        name, lang = glossary_split_identifier(args[1])
+        try:
+            sense_hash, created = glossary_save(lang, name, args[2], comment or "")
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+        print(f"Sense: 0x{sense_hash}" + ("" if created else " (already there)"))
+        return
+    if len(args) != 1:
+        print('Error: usage: bb glossary NAME@lang, or bb glossary new NAME@lang "definition"', file=sys.stderr)
+        sys.exit(1)
+    name, lang = glossary_split_identifier(args[0])
+    senses = glossary_senses(lang, name)
+    if not senses:
+        print(f"No sense of {name}@{lang}.")
+    for sense_hash in senses:
+        print(f"0x{sense_hash}  {glossary_describe(sense_hash)}")
+        signed = signature_describe(*glossary_signature_status(sense_hash))
+        if signed:
+            print(f"    signed: {signed}")
+
+
 def code_save(hash_value: str, lang: str, normalized_code: str, docstring: str,
               name_mapping: Dict[str, str], alias_mapping: Dict[str, str], comment: str = "",
               pinned: List[str] = None) -> str:
@@ -11716,6 +11875,12 @@ def _build_parser():
     compile_parser.add_argument('--debug', action='store_true',
                                 help='Use human-readable names (requires @lang and all translations)')
 
+    # Glossary command
+    glossary_parser = subparsers.add_parser('glossary', help='What identifiers mean, per language')
+    glossary_parser.add_argument('args', nargs='*', metavar='ARG',
+                                 help='NAME@lang to list its senses, or: new NAME@lang "definition"')
+    glossary_parser.add_argument('--comment', '-m', default="", help='Comment of the new sense')
+
     # Skills command
     skills_parser = subparsers.add_parser('skills', help='Generate skills reference for AI agents')
 
@@ -11753,6 +11918,8 @@ def main_dispatch():
         else:
             command_translate(args.identifier, args.target_lang, recursive=args.recursive,
                               file=args.file, comment=args.comment)
+    elif args.command == 'glossary':
+        command_glossary(args.args, comment=args.comment)
     elif args.command == 'rm':
         command_rm(args.identifier)
     elif args.command == 'run':
