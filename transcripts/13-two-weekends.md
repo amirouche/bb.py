@@ -89,7 +89,7 @@ Hash: 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
 An edit would have replaced the Dakar function and left `ouvert` behind. A fork replaces nothing: the shop in Dakar uses a current function, as before. A fork is declared, so it is not a lineage that split without anyone saying so either (`--diverged`).
 
 ```bash
-$ bb search latest est_weekend@fra --hash | sort
+$ bb search resolve est_weekend@fra --hash | sort
 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
 $ bb search query --outdated | tail -1

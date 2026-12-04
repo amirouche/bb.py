@@ -7,7 +7,7 @@ APP = 'import bb\nqux = bb.latest("qux")\n\n\ndef app(n):\n    """App."""\n    r
 
 
 def current(pool, name):
-    out = pool.bb('search', 'latest', f'{name}@eng').stdout
+    out = pool.bb('search', 'resolve', f'{name}@eng').stdout
     assert f"Current versions of '{name}@eng': 1" in out, out
     return out.split('Hash:')[1].split()[0].removeprefix('0x')
 

@@ -78,7 +78,7 @@ FIND
   bb search near X                        closest to name@lang, 0xHASH, FILE.py
     --limit=N                 how many [default: 10]
     --json                    machine-readable output
-  bb search latest NAME[@LANG]            current versions of a name
+  bb search resolve NAME[@LANG]           current versions of a name
     --hash                    print only the hashes
     --json                    machine-readable output
 
@@ -11874,7 +11874,7 @@ Writing functions for the pool:
   exit status is 1 (0 when bb update had nothing to save but a
   translation to wait for).
 - Finding functions: `bb search query` alone lists every current function;
-  `bb search query WORDS` searches names, docs and code; `bb search latest
+  `bb search query WORDS` searches names, docs and code; `bb search resolve
   name@lang --hash` prints only the current hash (for scripts); `bb log`
   is the history, with names. After a save, a note may list other
   functions whose code looks like the one you saved ("NAME looks like
@@ -11893,7 +11893,7 @@ Writing functions for the pool:
   One function may not use two names of one code (they would be one
   alias): use one name, or give them different code. An edit in one
   language leaves the other languages on their version until someone
-  translates it (bb search latest, bb search query --outdated and bb tree say "not yet
+  translates it (bb search resolve, bb search query --outdated and bb tree say "not yet
   translated", and what uses it is told it waits).
 - One name may hold several functions, each right on its own premises.
   `bb edit name@lang --fork --comment=why` saves another function on purpose
@@ -12130,7 +12130,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
         '--all': None, '--untested': None, '--unreviewed': None, '--unused': None, '--pinned': None,
         '--outdated': None, '--diverged': None, '--compare': None, '--uses': 'X', **_CLI_JSON}),
     ('search', 'near'): (command_search_near, 1, 1, {'--limit': 'N', **_CLI_JSON}),
-    ('search', 'latest'): (command_latest, 1, 1, {'--hash': None, **_CLI_JSON}),
+    ('search', 'resolve'): (command_latest, 1, 1, {'--hash': None, **_CLI_JSON}),
     ('log',): (command_log, 0, 1, {}),
     ('tree',): (command_tree, 1, 1, _CLI_JSON),
     ('caller',): (command_caller, 1, 1, {'--all': None, **_CLI_JSON}),
@@ -12209,11 +12209,11 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
         if gone:
             cli_refuse(f"there is no {gone}: save first, then bb update app@LANG (all that app uses) "
                        f"or bb refactor 0xAPP 0xOLD 0xNEW (that change only)")
-    if words[:1] == ['search'] and words[1:2] not in (['query'], ['near'], ['latest']):
+    if words[:1] == ['search'] and words[1:2] not in (['query'], ['near'], ['resolve']):
         if any(key == '--near' for key, _ in keywords):
             cli_refuse("there is no --near: use bb search near X")
         if len(words) > 1 or keywords:
-            cli_refuse("use bb search query [WORD...], bb search near X or bb search latest NAME[@LANG]")
+            cli_refuse("use bb search query [WORD...], bb search near X or bb search resolve NAME[@LANG]")
     if not words:
         cli_refuse("no command given")
     command = tuple(words[:1])
@@ -12222,7 +12222,7 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
         if words[0] == 'rm':
             cli_refuse("there is no 'bb rm': use bb remove FUNCTION")
         if words[0] == 'latest':
-            cli_refuse("there is no 'bb latest': use bb search latest NAME[@LANG]")
+            cli_refuse("there is no 'bb latest': use bb search resolve NAME[@LANG]")
         if words[0] == 'reviews':
             cli_refuse("there is no 'bb reviews': use bb review list FUNCTION")
         if not group:
@@ -12374,7 +12374,7 @@ def main_dispatch():
             except ValueError:
                 cli_refuse(f"--limit takes a number, not '{option('--limit')}'")
             command_search_near(first, limit=limit, as_json=as_json)
-        case ('search', 'latest'):
+        case ('search', 'resolve'):
             name, _, lang = first.partition('@')
             command_latest(name, lang or None, as_json=as_json, hash_only=option('--hash', False))
         case ('log',):

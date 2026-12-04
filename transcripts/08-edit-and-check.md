@@ -307,7 +307,7 @@ Error: check 'check_pi_n1' has no assert: a check passes when it runs without ra
 
 ### Step 7: The name still points to the checked version
 ```bash
-$ bb search latest compute_pi@eng | grep Hash
+$ bb search resolve compute_pi@eng | grep Hash
 Hash: 0x314c0555136ff919d5f0f3b72fea5fe9ced8e67e95d74660b465c48cb3273de9
 ```
 
@@ -417,7 +417,7 @@ A version that was edited is no longer current, so `compute_pi@eng`
 resolves to the rewrite.
 
 ```bash
-$ bb search latest compute_pi@eng | grep Hash
+$ bb search resolve compute_pi@eng | grep Hash
 Hash: 0xf8026db6c727e0efa3d678440e47a867a7bda4069dc07676ff178da4576ac99e
 ```
 
@@ -501,12 +501,12 @@ Hash: 0x8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865
 ```
 
 ### Step 12: The new version knows where it came from
-Its lineage step follows the old check's: `bb search latest` shows it as the
+Its lineage step follows the old check's: `bb search resolve` shows it as the
 parent. A draft of the new version names that step in its `<!-- bb:parent -->`
 line, so a draft made before another save is refused as stale.
 
 ```bash
-$ bb search latest check_pi_n8@eng | grep -E '^(Hash|Parent):'
+$ bb search resolve check_pi_n8@eng | grep -E '^(Hash|Parent):'
 Hash: 0x8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865
 Parent: 0x5f8de2e0762a54b00e9c4147e65a2a18ec640bcf9bb8bd42a9dc8ec1c7e7bd48
 $ EDITOR=cat bb edit 0x8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865@eng | grep -c 'bb:parent'
@@ -540,7 +540,7 @@ Hash: 0xec30704cedd60db0786a85051224ad26d51fd16a4095a90fcecb3dfed33cda93
 
 ### Step 14: The name now has two current versions
 ```bash
-$ bb search latest compute_pi@eng | grep "^Hash:" | sort
+$ bb search resolve compute_pi@eng | grep "^Hash:" | sort
 Hash: 0xec30704cedd60db0786a85051224ad26d51fd16a4095a90fcecb3dfed33cda93
 Hash: 0xf8026db6c727e0efa3d678440e47a867a7bda4069dc07676ff178da4576ac99e
 $ (bb show compute_pi@eng 2>&1 || true) | head -1
