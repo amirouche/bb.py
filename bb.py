@@ -4138,7 +4138,8 @@ def command_log(identifier: str = None):
     --snapshots), what it added and removed; of a mapping, its function,
     language, signature, comment, docstring and the lineage steps using it,
     marked current or earlier; of a review (the id bb
-    reviews prints), that review.
+    reviews prints), that review; of a sense (bb glossary), what it says
+    and the current mappings using it.
 
     Functions show their names, author and languages. Lineage steps show
     what happened to a name in a language (add, edit, document, rename,
@@ -11973,6 +11974,7 @@ def command_skills():
         'scratchpad': command_scratchpad,
         'update': command_update,
         'compile': command_compile,
+        'glossary': command_glossary,
     }
 
     # Map worklog subcommand names to handler functions
@@ -12248,7 +12250,7 @@ def _build_parser():
     log_parser = subparsers.add_parser('log', help='Show functions and worklogs, newest first')
     log_parser.add_argument('identifier', nargs='?', help="Only this name's history (NAME or NAME@lang), or what "
                                                     "a 0x... hash or prefix names: a function, lineage step, worklog "
-                                                    "message, snapshot, mapping or review")
+                                                    "message, snapshot, mapping, review or sense")
 
     # Audit command
     audit_parser = subparsers.add_parser('audit', help='Near duplicates of the functions in your languages')
