@@ -1324,7 +1324,9 @@ def mapping_save(func_hash: str, lang: str, docstring: str,
     if not mapping_json.exists():
         mapping_json.parent.mkdir(parents=True, exist_ok=True)
         with open(mapping_json, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
+            # Sorted: the file is named by its content, so its bytes must not depend on
+            # the order the source wrote things in, or two pools could not merge
+            json.dump(data, f, indent=2, ensure_ascii=False, sort_keys=True)
         identity = helper_signing_identity()
         if identity:
             signature_sign(mapping_json, MAPPING_SIGNATURE_NAMESPACE, identity[0])
