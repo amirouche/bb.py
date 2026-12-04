@@ -1,6 +1,9 @@
 """bb update brings a function and everything it uses up to date in one step; --outdated lists the whole way up."""
+import subprocess
+import sys
+
 from tests.test_edit_file import set_code
-from tests.test_import_by_name import Pool, hash_of
+from tests.test_import_by_name import BB, Pool, hash_of
 from tests.test_restore import QUX, current
 
 MID = 'import bb\nqux = bb.latest("qux")\n\n\ndef mid(n):\n    """Mid."""\n    return qux(n) * 2\n'
@@ -105,12 +108,23 @@ TWO_STRINGS = ('import bb\nqux = bb.latest("qux")\n\n\ndef noted(n):\n    """Not
                '    "a string that is not the docstring"\n    return qux(n) * 2\n')
 
 
+def save_before_the_refusal(pool, tmp_path, name, code):
+    """Store a function as bb did before it refused free-standing strings: such objects still exist"""
+    source = tmp_path / f'{name}_eng.py'
+    source.write_text(code)
+    script = ('import sys, bb; bb.code_check_free_strings = lambda *args: None; '
+              f'sys.argv = ["bb", "add", "{source}@eng"]; bb.main()')
+    saved = subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, env=pool.env,
+                           cwd=str(BB.parent))
+    assert saved.returncode == 0, saved.stderr
+
+
 def test_update_and_refactor_hash_the_code_they_store(tmp_path):
     """A body that starts with a string after its docstring keeps it: the rewrite's hash is that of the stored code"""
     import json
     import bb
     pool, _, v2 = chain(tmp_path)
-    assert pool.edit('noted', TWO_STRINGS).returncode == 0
+    save_before_the_refusal(pool, tmp_path, 'noted', TWO_STRINGS)
 
     def stored_matches(func_hash):
         path = tmp_path / 'bb' / 'pool' / 'functions' / func_hash[:2] / func_hash[2:] / 'object.json'
