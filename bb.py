@@ -27,20 +27,20 @@ Writing functions for the pool:
   you like, a module docstring. Anything else at module level (classes,
   constants, variables, code) is refused: put data in functions.
 - Use another pool function through `import bb`: bb.resolve("name")
-  names it (bb.latest("name") is the same), bb.ref("<hash>") names an
+  names it (bb.latest("name") is the same), bb.ref("0x<hash>") names an
   exact version (`from bb.pool import` is gone):
 
       import bb
 
       parse_amount = bb.resolve("parse_amount")  # by name
-      parse_amount = bb.ref("<hash>")            # or an exact version, kept
+      parse_amount = bb.ref("0x<hash>")            # or an exact version, kept
 
   These lines go at module level, above the def, with the other imports:
   bb refuses `import bb` and bb.resolve inside a function body (the name
   bound above the def is what bb shows the reference by).
 
   bb.resolve is resolved when you save (bb add, bb edit), never when the
-  function runs: the stored code holds a hash, written bb.ref("<hash>"),
+  function runs: the stored code holds a hash, written bb.ref("0x<hash>"),
   so the function keeps that version. So add helpers before the
   functions that use them.
   - bb.resolve("name") is a search, in the language you save in (then
@@ -67,7 +67,7 @@ Writing functions for the pool:
     --pick a save never moves it. The reference is still shown as
     bb.resolve("name"), never as bb.ref: choosing is not pinning, and
     bb search --outdated goes on following the chosen function.
-  - bb.ref("<hash>") is that version, kept: it stays pinned across edits.
+  - bb.ref("0x<hash>") is that version, kept: it stays pinned across edits.
     A pin is not debt: bb search --outdated does not list it. To find
     pins: `bb search --pinned` lists the functions that hold one (a
     `Pinned:` line each, saying whether that version's lineage went on),
@@ -305,7 +305,9 @@ PYTHON_BUILTINS = set(dir(builtins))
 #      such functions failed at run time: there is nothing to repair)
 #   4: a pool function is referred to as bb.ref("<hash>") where it is used,
 #      instead of `from bb.pool import object_<hash>` and object_<hash>._bb_v_0
-NORMALIZATION_VERSION = 4
+#   5: the hash in bb.ref is written 0x..., as everywhere (versions 1 to 4
+#      are no longer read where they refer to pool functions)
+NORMALIZATION_VERSION = 5
 
 _HASH_RE = re.compile(r'^[0-9a-f]{64}$')
 _HASH_PREFIX_RE = re.compile(r'^[0-9a-f]{6,64}$')
@@ -339,7 +341,7 @@ def helper_is_hash(s: str) -> bool:
 
 
 BB_POOL_IMPORT_HINT = ("`from bb.pool import ...` is gone: write `import bb`, then "
-                       "`NAME = bb.resolve(\"NAME\")` (by name) or `NAME = bb.ref(\"<hash>\")` (an exact version)")
+                       "`NAME = bb.resolve(\"NAME\")` (by name) or `NAME = bb.ref(\"0x<hash>\")` (an exact version)")
 # Calls naming a pool function by name, resolved when saving: bb.resolve,
 # and bb.latest, its older spelling (the same thing)
 BB_NAME_CALLS = ('resolve', 'latest')
@@ -367,19 +369,39 @@ def code_replace_spans(source_code: str, spans: List[Tuple[ast.AST, str]]) -> st
 
 
 def code_ref_hash(node: ast.AST) -> Optional[str]:
-    """The hash in a bb.ref("<hash>") call, or None when node is not one."""
+    """The hash (without 0x) in a bb.ref("0x<hash>") call, or None when node is not one."""
     if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'ref'
             and isinstance(node.func.value, ast.Name) and node.func.value.id == 'bb'
             and len(node.args) == 1 and not node.keywords and isinstance(node.args[0], ast.Constant)
-            and isinstance(node.args[0].value, str) and _HASH_RE.match(node.args[0].value)):
-        return node.args[0].value
+            and isinstance(node.args[0].value, str) and node.args[0].value.startswith('0x')
+            and _HASH_RE.match(node.args[0].value[2:])):
+        return node.args[0].value[2:]
     return None
 
 
+def code_check_ref_spelling(tree: ast.AST, where: str):
+    """
+    Refuse a hash in bb.ref written any other way than 0x and 64 lowercase hex.
+
+    Raises:
+        ValueError: naming the line and the spelling to write
+    """
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'ref'
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == 'bb'
+                and len(node.args) == 1 and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)):
+            continue
+        written = node.args[0].value
+        digits = written.lower().removeprefix('0x')
+        if _HASH_RE.fullmatch(digits) and written != '0x' + digits:
+            raise ValueError(f'{where}, line {node.lineno}: write bb.ref("0x{digits}")')
+
+
 def code_make_ref(func_hash: str) -> ast.Call:
-    """The expression bb.ref("<hash>"): the pool function func_hash."""
+    """The expression bb.ref("0x<hash>"): the pool function func_hash."""
     return ast.Call(func=ast.Attribute(value=ast.Name(id='bb', ctx=ast.Load()), attr='ref', ctx=ast.Load()),
-                    args=[ast.Constant(value=func_hash)], keywords=[])
+                    args=[ast.Constant(value='0x' + func_hash)], keywords=[])
 
 
 def code_swap_refs(tree: ast.Module, hash_map: Dict[str, str]) -> ast.Module:
@@ -610,11 +632,11 @@ def code_collect_pool_refs(tree: ast.Module) -> Tuple[ast.Module, Dict[str, str]
     """
     Take the pool functions a module names out of its top level.
 
-    They are named by `alias = bb.ref("<hash>")` (bb.resolve("name") is
+    They are named by `alias = bb.ref("0x<hash>")` (bb.resolve("name") is
     resolved to bb.ref first, see code_resolve_pool_names) or used as
-    bb.ref("<hash>") directly; `import bb` is dropped, as the loader
+    bb.ref("0x<hash>") directly; `import bb` is dropped, as the loader
     provides bb. Every use is then
-    written bb.ref("<hash>") (see code_replace_bb_calls).
+    written bb.ref("0x<hash>") (see code_replace_bb_calls).
 
     Returns:
         (module without them, alias_mapping {hash: alias})
@@ -622,7 +644,7 @@ def code_collect_pool_refs(tree: ast.Module) -> Tuple[ast.Module, Dict[str, str]
     Raises:
         ValueError: for a pool import not resolved to a hash, a pool function
         given two names, a name bound to two pool functions, or a use of
-        `bb` other than bb.ref("<hash>")
+        `bb` other than bb.ref("0x<hash>")
     """
     alias_mapping: Dict[str, str] = {}
     bound: Dict[str, str] = {}
@@ -657,7 +679,7 @@ def code_collect_pool_refs(tree: ast.Module) -> Tuple[ast.Module, Dict[str, str]
             if node.attr in BB_NAME_CALLS:
                 raise ValueError(f"{ast.unparse(node)}: bb.{node.attr} is resolved when saving (bb add, bb edit)")
             if node.attr != 'ref':
-                raise ValueError(f"bb.{node.attr}: bb provides bb.resolve(\"NAME\") and bb.ref(\"<hash>\")")
+                raise ValueError(f"bb.{node.attr}: bb provides bb.resolve(\"NAME\") and bb.ref(\"0x<hash>\")")
         elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'ref'
               and isinstance(node.func.value, ast.Name) and node.func.value.id == 'bb' and code_ref_hash(node) is None):
             raise ValueError(f"{ast.unparse(node)}: bb.ref takes one pool function's hash, as a string "
@@ -670,9 +692,9 @@ def code_collect_pool_refs(tree: ast.Module) -> Tuple[ast.Module, Dict[str, str]
 
 def code_replace_bb_calls(tree: ast.AST, alias_mapping: Dict[str, str], name_mapping: Dict[str, str]):
     """
-    Write every use of a pool function as bb.ref("<hash>").
+    Write every use of a pool function as bb.ref("0x<hash>").
 
-    E.g. kawa(...) becomes bb.ref("c0ffeebad...")(...).
+    E.g. kawa(...) becomes bb.ref("0xc0ffeebad...")(...).
 
     alias_mapping maps hash -> alias name
     """
@@ -730,7 +752,7 @@ def code_normalize(tree: ast.Module, lang: str) -> Tuple[str, str, str, Dict[str
     # Sort imports
     tree = code_sort_imports(tree)
 
-    # Pool functions are referred to by bb.ref("<hash>"), not imported
+    # Pool functions are referred to by bb.ref("0x<hash>"), not imported
     tree, alias_mapping = code_collect_pool_refs(tree)
 
     # Extract function and imports
@@ -920,7 +942,7 @@ def code_compute_mapping_hash(docstring: str, name_mapping: Dict[str, str],
     ensure_ascii=False) of the mapping file's content, see mapping_build:
     function, lang, docstring, name_mapping, alias_mapping, comment, plus
     markdown and pinned when set (pinned: pool functions the author named
-    by hash on purpose, bb.ref("<hash>"), so displays keep them pinned).
+    by hash on purpose, bb.ref("0x<hash>"), so displays keep them pinned).
 
     This enables deduplication: identical mappings share the same hash and storage.
 
@@ -1524,9 +1546,9 @@ def code_denormalize(normalized_code: str, name_mapping: Dict[str, str], alias_m
     name_mapping: maps normalized names (_bb_v_X) to original names
     alias_mapping: maps function hashes to alias names
 
-    Normalized code refers to pool functions as bb.ref("<hash>").
+    Normalized code refers to pool functions as bb.ref("0x<hash>").
     Uses become the alias again; each one used is bound once
-    after the imports, as `alias = bb.ref("<hash>")`.
+    after the imports, as `alias = bb.ref("0x<hash>")`.
 
     Raises:
         ValueError: when a mapping holds a name that is not an identifier
@@ -1583,7 +1605,7 @@ def code_denormalize(normalized_code: str, name_mapping: Dict[str, str], alias_m
             return node
 
         def visit_Call(self, node):
-            # Replace bb.ref("c0ffeebad...")(...) with alias(...)
+            # Replace bb.ref("0xc0ffeebad...")(...) with alias(...)
             func_hash = code_ref_hash(node)
             if func_hash in hash_to_alias:
                 bound.setdefault(func_hash, hash_to_alias[func_hash])
@@ -1595,7 +1617,7 @@ def code_denormalize(normalized_code: str, name_mapping: Dict[str, str], alias_m
     denormalizer = Denormalizer()
     tree = denormalizer.visit(tree)
 
-    # Each pool function used is named once, after the imports: alias = bb.ref("<hash>")
+    # Each pool function used is named once, after the imports: alias = bb.ref("0x<hash>")
     if bound:
         if not code_imports_bb(tree):
             tree.body.insert(0, ast.Import(names=[ast.alias(name='bb')]))
@@ -6113,7 +6135,7 @@ def helper_lineage(func_hash: str) -> Set[str]:
 
 
 def code_pinned_refs(source_code: str) -> Set[str]:
-    """Hashes the author named with bb.ref("<hash>") (not bb.resolve): versions pinned on purpose."""
+    """Hashes the author named with bb.ref("0x<hash>") (not bb.resolve): versions pinned on purpose."""
     try:
         tree = ast.parse(source_code)
     except SyntaxError:
@@ -6345,7 +6367,7 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
 
     bb.resolve (bb.latest is the same) is a search by name: in lang, then
     your languages (bb whoami language) in order, then any language. It
-    becomes bb.ref("<hash>"): stored code always holds a hash, so a
+    becomes bb.ref("0x<hash>"): stored code always holds a hash, so a
     function keeps the version it was saved with. Never resolved by time.
 
     A name is a search, and several functions may answer to it (a fork
@@ -6431,7 +6453,7 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
                 continue
             chosen = picks[name] = candidates[answer]
         resolved[name] = chosen
-        spans.append((node, f"bb.ref({chosen!r})"))
+        spans.append((node, f"bb.ref('0x{chosen}')"))
     by_hash: Dict[str, List[str]] = {}
     for name, func_hash in sorted(resolved.items()):
         by_hash.setdefault(func_hash, []).append(name)
@@ -6441,7 +6463,7 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
                              f"0x{func_hash[:12]}...): use one name, or give them different code")
     if problems:
         raise ValueError(f"{where}: pool functions must be named by bb.resolve(\"NAME\"), naming one function, "
-                         f"or by bb.ref(\"<hash>\"):\n" + '\n'.join(problems))
+                         f"or by bb.ref(\"0x<hash>\"):\n" + '\n'.join(problems))
     return code_replace_spans(source_code, spans), resolved
 
 
@@ -6604,7 +6626,7 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
     """
     Write the pool functions a displayed function uses by name.
 
-    Each `alias = bb.ref("<hash>")` is shown as `alias = bb.resolve("NAME")`, so
+    Each `alias = bb.ref("0x<hash>")` is shown as `alias = bb.resolve("NAME")`, so
     that saving the draft brings the function up to date with the current
     version of every name: editing a function is when its debt is paid,
     and a function nobody edits keeps the versions it was saved with.
@@ -6617,7 +6639,7 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
     read, and changed, without asking the pool. Saving keeps to the one
     followed: the function's step says which (follows, see
     lineage_step_follows), not the text. A lineage with several ends
-    lists them the same way, and saving asks. Kept as `bb.ref("<hash>")`:
+    lists them the same way, and saving asks. Kept as `bb.ref("0x<hash>")`:
     hashes the author pinned on purpose (pinned, from the mapping) and
     functions with no current version left. A `# bb:` comment line says
     when a reference is out of date; comments are not stored, so they go
@@ -6647,11 +6669,11 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
         if func_hash in pinned:
             note = (f"# bb: pinned; the current {name} is 0x{heads[0][:12]}...\n"
                     if len(heads) == 1 and heads[0] != func_hash else "")
-            return f"{note}{alias} = bb.ref({func_hash!r})"
+            return f"{note}{alias} = bb.ref('0x{func_hash}')"
         end_steps = lineage_end_steps(func_hash, lang, alias, (follows or {}).get(func_hash))
         ends = sorted({steps[s]['function'] for s in end_steps})
         if not ends:
-            return f"# bb: no current version is called {name}\n{alias} = bb.ref({func_hash!r})"
+            return f"# bb: no current version is called {name}\n{alias} = bb.ref('0x{func_hash}')"
         if len(ends) > 1:
             lines = [f"# bb: the lineage of 0x{func_hash[:12]}... has {len(ends)} ends: saving asks which (or --pick)"]
             lines += [f"# bb:   {line}" for line in resolve_describe_candidates(name, lang, ends)]
@@ -6884,6 +6906,7 @@ def code_prepare_source(source_code: str, lang: str, where: str = None) -> Dict[
 
     # Fail early with a clear message if there is no function definition
     code_extract_definition(tree)
+    code_check_ref_spelling(tree, where)
 
     # Only imports and the one function are stored: refuse rather than drop the rest
     dropped = [node for node in tree.body
@@ -8176,7 +8199,7 @@ def check_report(results: List[Tuple[str, str, str]], indent: str = "") -> bool:
 
 def code_load_refs(tree: ast.AST, cache: Dict[str, Callable]) -> types.SimpleNamespace:
     """
-    The `bb` a function runs with: bb.ref("<hash>") gives the pool function.
+    The `bb` a function runs with: bb.ref("0x<hash>") gives the pool function.
 
     Every function the code refers to is loaded first, so a missing one
     fails at load time, not when it is first called.
@@ -8186,7 +8209,7 @@ def code_load_refs(tree: ast.AST, cache: Dict[str, Callable]) -> types.SimpleNam
         func_hash = code_ref_hash(node)
         if func_hash and func_hash not in loaded:
             loaded[func_hash] = code_load_normalized(func_hash, cache)
-    return types.SimpleNamespace(ref=loaded.__getitem__)
+    return types.SimpleNamespace(ref=lambda written: loaded[written.removeprefix('0x')])
 
 
 def code_load_normalized(func_hash: str, cache: Dict[str, Callable] = None,
@@ -10072,7 +10095,7 @@ def code_execute(func_hash: str, lang: str, args: list):
 
 def code_inline_refs(normalized_code: str, names: Dict[str, str]) -> str:
     """
-    Call bundled functions by name: bb.ref("<hash>") becomes names[hash] (for bb compile).
+    Call bundled functions by name: bb.ref("0x<hash>") becomes names[hash] (for bb compile).
     """
     class Inliner(ast.NodeTransformer):
         def visit_Call(self, node):

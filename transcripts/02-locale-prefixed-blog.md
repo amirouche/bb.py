@@ -112,8 +112,8 @@ def collect_tags(posts):
 ### Post Renderer (with locale) `render_post_eng.py`
 ```python
 import bb
-parse_frontmatter = bb.ref("25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_to_html = bb.ref("1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+parse_frontmatter = bb.ref("0x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
+markdown_to_html = bb.ref("0x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
 
 
 def render_post(file_content, site_title, locale):
@@ -156,11 +156,11 @@ def render_tag_page(tag, posts, site_title, locale):
 ```python
 import os
 import bb
-parse_frontmatter = bb.ref("25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_to_html = bb.ref("1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
-render_post = bb.ref("4bd5bce2e74f7c8e8576599b23b7274f713a782bbaf1edf809769791520441b7")
-collect_tags = bb.ref("7be41b434e25f5904709f0c6c3b907bc0768c45259c3de49928346e6debfdc99")
-render_tag_page = bb.ref("e5a83f1f858159a0fce8b86a9d66794a618343630f7944dc2f0afa553fadd60d")
+parse_frontmatter = bb.ref("0x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
+markdown_to_html = bb.ref("0x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+render_post = bb.ref("0x87ae6de0fd742f8f22da4dcbb87b4acdc7480dc974acac611299e5c1f7974e2a")
+collect_tags = bb.ref("0x7be41b434e25f5904709f0c6c3b907bc0768c45259c3de49928346e6debfdc99")
+render_tag_page = bb.ref("0xe5a83f1f858159a0fce8b86a9d66794a618343630f7944dc2f0afa553fadd60d")
 
 
 def build_blog(source_dir, output_dir, site_title, site_url, locale):
@@ -233,8 +233,8 @@ def build_blog(source_dir, output_dir, site_title, site_url, locale):
 ### French Post Renderer `render_post_fra.py`
 ```python
 import bb
-analyser_entete = bb.ref("25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_vers_html = bb.ref("1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+analyser_entete = bb.ref("0x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
+markdown_vers_html = bb.ref("0x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
 
 
 def generer_page_article(contenu_fichier, titre_site, langue):
@@ -277,11 +277,11 @@ def generer_page_etiquette(etiquette, articles, titre_site, langue):
 ```python
 import os
 import bb
-analyser_entete = bb.ref("25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_vers_html = bb.ref("1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
-generer_page_article = bb.ref("4bd5bce2e74f7c8e8576599b23b7274f713a782bbaf1edf809769791520441b7")
-regrouper_etiquettes = bb.ref("7be41b434e25f5904709f0c6c3b907bc0768c45259c3de49928346e6debfdc99")
-generer_page_etiquette = bb.ref("e5a83f1f858159a0fce8b86a9d66794a618343630f7944dc2f0afa553fadd60d")
+analyser_entete = bb.ref("0x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
+markdown_vers_html = bb.ref("0x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+generer_page_article = bb.ref("0x87ae6de0fd742f8f22da4dcbb87b4acdc7480dc974acac611299e5c1f7974e2a")
+regrouper_etiquettes = bb.ref("0x7be41b434e25f5904709f0c6c3b907bc0768c45259c3de49928346e6debfdc99")
+generer_page_etiquette = bb.ref("0xe5a83f1f858159a0fce8b86a9d66794a618343630f7944dc2f0afa553fadd60d")
 
 
 def construire_blog(repertoire_source, repertoire_sortie, titre_site, url_site, langue):

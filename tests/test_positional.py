@@ -19,7 +19,7 @@ def refused(source):
 
 
 @pytest.mark.parametrize('source, shown', [
-    (f'import bb\nparse = bb.ref("{HASH}")\n\ndef f(text):\n    return parse(text, height=3)\n',
+    (f'import bb\nparse = bb.ref("0x{HASH}")\n\ndef f(text):\n    return parse(text, height=3)\n',
      'line 5: parse(text, height=3): keyword arguments (height=) to parse'),
     ('def f(n, step=1):\n    return f(n - 1, step=2) if n else 0\n', 'keyword arguments (step=) to f'),
     ('def f(text):\n    def inner(value, height=1):\n        return value * height\n    return inner(text, height=3)\n',

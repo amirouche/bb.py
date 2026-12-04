@@ -157,17 +157,17 @@ def test_a_chosen_fork_is_shown_by_name_and_followed_while_a_pin_is_no_debt(tmp_
     origin = hash_of(pool.add('is_weekend', WEEKEND.format(days='(5, 6)')))
     other = hash_of(fork(pool, tmp_path, 'is_weekend@eng', WEEKEND.format(days='(4, 5)'), 'Friday and Saturday'))
     add(pool, 'opening', BY_NAME.format(name='opening'), '--pick', f'is_weekend=0x{other[:12]}')
-    add(pool, 'closing', OPENING.format(ref=f'bb.ref("{other}")', name='closing').replace('not is_weekend', 'is_weekend'))
+    add(pool, 'closing', OPENING.format(ref=f'bb.ref("0x{other}")', name='closing').replace('not is_weekend', 'is_weekend'))
     # Choosing is not pinning: the chosen fork is shown by name, the pin as a hash
     assert "is_weekend = bb.resolve('is_weekend')" in pool.bb('show', 'opening@eng').stdout
-    assert f"is_weekend = bb.ref('{other}')" in pool.bb('show', 'closing@eng').stdout
+    assert f"is_weekend = bb.ref('0x{other}')" in pool.bb('show', 'closing@eng').stdout
     assert outdated(pool) == []
     # The fork moves on: who chose it is behind, who pinned it is not
     newer = hash_of(edit_by_hash(pool, tmp_path, other, WEEKEND.format(days='[4, 5]')))
     assert outdated(pool) == ['opening']
     assert f'saving picks 0x{newer[:12]}' in pool.bb('show', 'opening@eng').stdout
     pinned = pool.bb('show', 'closing@eng').stdout
-    assert f"is_weekend = bb.ref('{other}')" in pinned and 'out of date' not in pinned
+    assert f"is_weekend = bb.ref('0x{other}')" in pinned and 'out of date' not in pinned
     found = {r['name']: r for r in json.loads(pool.bb('search', 'closing', '--json').stdout)}
     assert found['closing']['pinned'] == [other] and found['closing']['outdated'] == []
     assert origin not in pool.bb('show', 'opening@eng').stdout.split('def opening')[1]
@@ -221,11 +221,11 @@ def test_a_hash_inside_the_body_gets_a_draft_that_saves(tmp_path):
     pool = Pool(tmp_path)
     weekend = hash_of(pool.add('is_weekend', WEEKEND.format(days='(5, 6)')))
     saved = pool.add('opening', 'import bb\n\n\ndef opening(day):\n    """Open on working days."""\n'
-                     f'    is_weekend = bb.ref("{weekend}")\n    return not is_weekend(day)\n')
+                     f'    is_weekend = bb.ref("0x{weekend}")\n    return not is_weekend(day)\n')
     assert saved.returncode == 0, saved.stderr
     shown = pool.bb('show', 'opening@eng').stdout
     assert shown.startswith('import bb\n\n# bb: a reference inside the function stays on its version')
-    assert f"is_weekend = bb.ref('{weekend}')" in shown
+    assert f"is_weekend = bb.ref('0x{weekend}')" in shown
     # The draft bb writes can be saved as it is
     draft = tmp_path / 'opening.md'
     pool.bb('edit', 'opening@eng', str(draft))
@@ -233,7 +233,7 @@ def test_a_hash_inside_the_body_gets_a_draft_that_saves(tmp_path):
     again = pool.bb('edit', 'opening@eng', str(draft), '-m', 'words')
     assert again.returncode == 0, again.stderr
     # Bound above the def, it follows by name again
-    draft.write_text(draft.read_text().replace(f"    is_weekend = bb.ref('{weekend}')\n", '')
+    draft.write_text(draft.read_text().replace(f"    is_weekend = bb.ref('0x{weekend}')\n", '')
                      .replace('def opening', 'is_weekend = bb.resolve("is_weekend")\n\n\ndef opening'))
     moved = pool.bb('edit', 'opening@eng', str(draft), '-m', 'by name')
     assert moved.returncode == 0, moved.stderr
@@ -281,7 +281,7 @@ def test_a_pin_belongs_to_a_name_not_to_the_code_two_names_share(tmp_path):
     old = hash_of(pool.add('is_weekend', WEEKEND.format(days='(5, 6)')))
     # One code under two names: opening follows is_weekend, closing pins it
     followed = pool.add('opening', BY_NAME.format(name='opening'))
-    pinned = pool.add('closing', OPENING.format(ref=f'bb.ref("{old}")', name='closing'))
+    pinned = pool.add('closing', OPENING.format(ref=f'bb.ref("0x{old}")', name='closing'))
     assert hash_of(followed) == hash_of(pinned)
     assert outdated(pool) == []
     edit_by_hash(pool, tmp_path, old, WEEKEND.format(days='(6, 5)'))
@@ -293,14 +293,14 @@ def test_a_pin_belongs_to_a_name_not_to_the_code_two_names_share(tmp_path):
     assert '[out of date]' in pool.bb('tree', 'opening@eng').stdout
     # Each draft still says its own: one out of date, the other pinned
     assert 'out of date' in pool.bb('show', 'opening@eng').stdout
-    assert f"is_weekend = bb.ref('{old}')" in pool.bb('show', 'closing@eng').stdout
+    assert f"is_weekend = bb.ref('0x{old}')" in pool.bb('show', 'closing@eng').stdout
 
 
 def test_pinned_callers_can_be_found(tmp_path):
     pool = Pool(tmp_path)
     old = hash_of(pool.add('is_weekend', WEEKEND.format(days='(5, 6)')))
     follower = hash_of(pool.add('opening', BY_NAME.format(name='opening')))
-    holder = hash_of(pool.add('closing', OPENING.format(ref=f'bb.ref("{old}")', name='closing')
+    holder = hash_of(pool.add('closing', OPENING.format(ref=f'bb.ref("0x{old}")', name='closing')
                               .replace('not is_weekend', 'is_weekend')))
     # bb caller says who holds on to the version
     listed = pool.bb('caller', f'0x{old}').stdout.splitlines()
@@ -321,7 +321,7 @@ def test_a_pin_under_one_of_two_names_says_which(tmp_path):
     pool = Pool(tmp_path)
     old = hash_of(pool.add('is_weekend', WEEKEND.format(days='(5, 6)')))
     both = hash_of(pool.add('opening', BY_NAME.format(name='opening')))
-    assert hash_of(pool.add('closing', OPENING.format(ref=f'bb.ref("{old}")', name='closing'))) == both
+    assert hash_of(pool.add('closing', OPENING.format(ref=f'bb.ref("0x{old}")', name='closing'))) == both
     assert f'bb show 0x{both}  # pinned as closing@eng' in pool.bb('caller', f'0x{old}').stdout
     assert f'Pinned: is_weekend 0x{old}, still current, as closing@eng' in pool.bb('search', '--pinned').stdout
 
@@ -360,7 +360,7 @@ def test_update_pays_the_debt_of_the_name_asked_and_leaves_a_name_that_pins(tmp_
     pool = Pool(tmp_path)
     old = hash_of(pool.add('is_weekend', WEEKEND.format(days='(5, 6)')))
     both = hash_of(pool.add('opening', BY_NAME.format(name='opening')))
-    assert hash_of(pool.add('closing', OPENING.format(ref=f'bb.ref("{old}")', name='closing'))) == both
+    assert hash_of(pool.add('closing', OPENING.format(ref=f'bb.ref("0x{old}")', name='closing'))) == both
     edit_by_hash(pool, tmp_path, old, WEEKEND.format(days='(6, 5)'))
     assert outdated(pool) == ['opening']
     updated = pool.bb('update', 'opening@eng', '-m', 'catch up')
@@ -368,7 +368,7 @@ def test_update_pays_the_debt_of_the_name_asked_and_leaves_a_name_that_pins(tmp_
     assert outdated(pool) == []
     assert latest(pool, 'opening@eng') == [hash_of(updated)] != [both]
     assert latest(pool, 'closing@eng') == [both]
-    assert f"is_weekend = bb.ref('{old}')" in pool.bb('show', 'closing@eng').stdout
+    assert f"is_weekend = bb.ref('0x{old}')" in pool.bb('show', 'closing@eng').stdout
 
 
 def test_update_moves_only_the_language_asked(tmp_path):
@@ -442,7 +442,7 @@ def test_the_tree_of_a_name_says_what_that_name_pins_and_follows(tmp_path):
     pool = Pool(tmp_path)
     old = hash_of(pool.add('is_weekend', WEEKEND.format(days='(5, 6)')))
     both = hash_of(pool.add('opening', BY_NAME.format(name='opening')))
-    assert hash_of(pool.add('closing', OPENING.format(ref=f'bb.ref("{old}")', name='closing'))) == both
+    assert hash_of(pool.add('closing', OPENING.format(ref=f'bb.ref("0x{old}")', name='closing'))) == both
     edit_by_hash(pool, tmp_path, old, WEEKEND.format(days='(6, 5)'))
     assert '[out of date]' in pool.bb('tree', 'opening@eng').stdout
     pinned = pool.bb('tree', 'closing@eng').stdout
@@ -462,16 +462,16 @@ def test_a_fork_comment_with_a_line_break_writes_no_code_into_its_callers(tmp_pa
     assert pool.add('opening', AUDITED).returncode == 0
     # The comment closes the `# bb:` line it is quoted on and binds audit to another function
     forked = fork(pool, tmp_path, 'is_weekend@eng', WEEKEND.format(days='(4, 5)'),
-                  f"Algiers)\naudit = bb.ref('{other}')  # (")
+                  f"Algiers)\naudit = bb.ref('0x{other}')  # (")
     assert forked.returncode == 0, forked.stderr
     shown = pool.bb('show', 'opening@eng').stdout
     bindings = [node for node in ast.parse(shown).body if isinstance(node, ast.Assign)]
     assert [node.targets[0].id for node in bindings] == ['audit', 'is_weekend']
-    assert f"(Algiers) audit = bb.ref('{other}') # ()" in shown
+    assert f"(Algiers) audit = bb.ref('0x{other}') # ()" in shown
     saved = reword(pool, tmp_path)
     assert saved.returncode == 0, saved.stderr
     assert f'Import: audit -> 0x{audit}' in saved.stdout
-    assert other not in pool.bb('show', 'opening@eng').stdout.replace(f"bb.ref('{other}') # ()", '')
+    assert other not in pool.bb('show', 'opening@eng').stdout.replace(f"bb.ref('0x{other}') # ()", '')
     assert json.loads(pool.bb('search', '--pinned', '--json').stdout) == []
 
 
@@ -479,7 +479,7 @@ def test_a_name_bound_to_two_pool_functions_is_refused(tmp_path):
     pool = Pool(tmp_path)
     one = hash_of(pool.add('is_weekend', WEEKEND.format(days='(5, 6)')))
     two = hash_of(pool.add('is_rest', WEEKEND.format(days='(4, 5)').replace('is_weekend', 'is_rest')))
-    twice = pool.add('opening', OPENING.format(ref=f'bb.ref("{one}")\nis_weekend = bb.ref("{two}")', name='opening'))
+    twice = pool.add('opening', OPENING.format(ref=f'bb.ref("0x{one}")\nis_weekend = bb.ref("0x{two}")', name='opening'))
     assert twice.returncode == 1
     assert 'is_weekend is bound twice' in twice.stderr and 'keep one binding' in twice.stderr
 

@@ -36,7 +36,7 @@ def test_update_rewrites_the_chain_deepest_first_in_one_step(tmp_path):
     assert 'Updated 2 function(s)' in updated.stdout
     assert updated.stdout.index('mid:') < updated.stdout.index('top:')
     assert 'nothing outdated' in pool.bb('search', '--outdated').stdout
-    assert f"bb.ref('{v2}')" in pool.bb('show', current(pool, 'mid') + '@eng').stdout or \
+    assert f"bb.ref('0x{v2}')" in pool.bb('show', current(pool, 'mid') + '@eng').stdout or \
         "qux = bb.resolve('qux')" in pool.bb('show', 'mid@eng').stdout
     assert current(pool, 'top') == hash_of(updated)
     assert 'is up to date' in pool.bb('update', 'top@eng', '-m', 'again').stdout
@@ -44,10 +44,10 @@ def test_update_rewrites_the_chain_deepest_first_in_one_step(tmp_path):
 
 def test_update_keeps_pins(tmp_path):
     pool, v1, _ = chain(tmp_path)
-    pinned = 'import bb\nqux = bb.ref("{}")\n\n\ndef keep(n):\n    """Keep."""\n    return qux(n) + 0\n'.format(v1)
+    pinned = 'import bb\nqux = bb.ref("0x{}")\n\n\ndef keep(n):\n    """Keep."""\n    return qux(n) + 0\n'.format(v1)
     pool.edit('keep', pinned)
     assert 'is up to date' in pool.bb('update', 'keep@eng', '-m', 'no').stdout
-    assert f"qux = bb.ref('{v1}')" in pool.bb('show', 'keep@eng').stdout
+    assert f"qux = bb.ref('0x{v1}')" in pool.bb('show', 'keep@eng').stdout
 
 
 def test_rm_name_without_lang_removes_the_whole_function(tmp_path):
