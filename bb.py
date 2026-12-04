@@ -2484,6 +2484,8 @@ def signature_sign(path: Path, namespace: str, key_path: str) -> bool:
         detail = result.stderr.decode('utf-8', errors='replace').strip() if result.returncode != 0 else None
         if detail is None and not signature.exists():
             detail = "ssh-keygen wrote no signature"
+        if detail is None:
+            signature.replace(signature_new_path(path, signature.read_bytes()))
     except FileNotFoundError:
         detail = "ssh-keygen not found"
     except (OSError, ValueError) as e:
@@ -2494,7 +2496,6 @@ def signature_sign(path: Path, namespace: str, key_path: str) -> bool:
                 signature.unlink()
         signature_warn(f"could not sign what you save ({detail}); it is saved unsigned.")
         return False
-    signature.replace(signature_new_path(path, signature.read_bytes()))
     return True
 
 

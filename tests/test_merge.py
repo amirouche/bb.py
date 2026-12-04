@@ -4,6 +4,8 @@ import shutil
 import subprocess
 import sys
 
+import pytest
+
 from tests.test_anchor import STAND_IN
 from tests.test_import_by_name import BB, Pool
 
@@ -104,7 +106,17 @@ def test_every_function_saved_has_a_step_saying_who_and_when(tmp_path):
     assert pool.edit('double', 'def double(n):\n    """Twice n."""\n    return n + n\n').returncode == 0
     updated = pool.bb('update', 'quadruple@eng', '--comment=catch up')
     assert updated.returncode == 0, updated.stderr
-    assert len(list((pool.tmp / 'bb' / 'pool').glob('functions/*/*/object.json'))) == 4
+    # A function saved with a check, and the check itself
+    draft = pool.tmp / 'triple.md'
+    assert pool.bb('edit', 'triple@eng', str(draft)).returncode == 0
+    text = draft.read_text()
+    start = text.index('```python def\n') + len('```python def\n')
+    text = text[:start] + 'def triple(n):\n    """Thrice n."""\n    return 3 * n\n' + text[text.index('```', start):]
+    draft.write_text(text.rstrip('\n') + '\n\n### check_triple\n\n```python def\ndef check_triple(triple):\n'
+                     '    """Three times one."""\n    assert triple(1) == 3\n```\n')
+    checked = pool.bb('edit', 'triple@eng', str(draft), '--comment=with a check')
+    assert checked.returncode == 0 and 'PASS check_triple' in checked.stdout, checked.stdout + checked.stderr
+    assert len(list((pool.tmp / 'bb' / 'pool').glob('functions/*/*/object.json'))) == 6
     assert functions_without_a_step(pool) == set()
 
 
@@ -128,10 +140,11 @@ NONCE_STAND_IN = (STAND_IN
                   .replace("f.write(HEADER + digest + ", "f.write(old[:-len(PENDING)] + "))
 
 
-def test_two_people_anchoring_the_same_files_merge(tmp_path):
+@pytest.mark.parametrize('key', [False, True], ids=['unsigned', 'signed'])
+def test_two_people_anchoring_the_same_files_merge(tmp_path, key):
     stand_in = tmp_path / 'ots.py'
     stand_in.write_text(NONCE_STAND_IN)
-    pools = same_function(tmp_path, BB_OTS=f'{sys.executable} {stand_in}')
+    pools = same_function(tmp_path, key=key, BB_OTS=f'{sys.executable} {stand_in}')
     for pool in pools:
         for step in ('stamp', 'upgrade'):
             result = pool.bb('anchor', step)
@@ -166,3 +179,18 @@ def test_a_junk_signature_is_reported_and_hides_none(tmp_path):
     for line in pool.bb('show', 'double@eng').stdout.splitlines():
         if line.startswith('# bb:'):
             assert 'signed: trusted (alice@example.org), INVALID' in line
+
+
+def test_two_people_translating_one_worklog_message_merge(tmp_path):
+    alice, bob = [person(tmp_path, name, key=True) for name in ('alice', 'bob')]
+    assert alice.bb('worklog', 'new', '--message=note').returncode == 0
+    # Bob has alice's worklog already, as after a pull
+    shutil.copytree(alice.tmp / 'bb', bob.tmp / 'bb', dirs_exist_ok=True)
+    [worklog] = (alice.tmp / 'bb' / 'worklog').iterdir()
+    for pool in (alice, bob):
+        result = pool.bb('worklog', 'translate', worklog.name, 'fra', '--message=remarque')
+        assert result.returncode == 0, result.stderr
+    merged = merge(tmp_path, alice, bob)
+    validate(merged)
+    shown = merged.bb('worklog', 'show', f'{worklog.name}@fra').stdout
+    assert 'Message signed: trusted (alice@example.org), untrusted' in shown
