@@ -131,7 +131,7 @@ def test_rm_by_prefix_removes_that_function_only(tmp_path):
     echo, _ = saved(pool.add('echo', ECHO_CODE))
     other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
 
-    res = pool.bb('rm', f'0x{echo[:12]}')
+    res = pool.bb('remove', f'0x{echo[:12]}')
     assert res.returncode == 0, res.stderr
     assert pool.bb('show', f'0x{echo}').returncode != 0
     assert pool.bb('show', f'0x{other}').returncode == 0
@@ -157,7 +157,7 @@ def test_a_hash_without_0x_is_refused_and_nothing_is_written(tmp_path):
                  ['edit', f'{func_hash}@eng', str(tmp_path / 'draft.md')],
                  ['worklog', 'new', f'{func_hash}@eng', '--message=no'],
                  ['worklog', 'new', f'{func_hash}@eng@0x{mapping_hash}', '--message=no'],
-                 ['refactor', func_hash, full, full], ['search', 'query', '--uses=' + func_hash], ['rm', func_hash],
+                 ['refactor', func_hash, full, full], ['search', 'query', '--uses=' + func_hash], ['remove', func_hash],
                  ['scratchpad', f'{func_hash}@eng', str(tmp_path / 'pad.md')]):
         refused = pool.bb(*args)
         assert refused.returncode == 1 and f'with 0x: {full}' in refused.stderr, (args, refused.stderr)
@@ -240,9 +240,9 @@ def test_no_command_prints_a_bare_hash(tmp_path):
                 ('tree', 'app@eng', '--json'), ('review', 'list', 'app@eng'), ('review', 'list', 'app@eng', '--json'),
                 ('validate',), ('validate', f'0x{app}'), ('validate', '--checks'), ('anchor', 'stamp',),
                 ('anchor', 'status'), ('anchor', 'snapshots'), ('compile', 'app@eng', '--output=' + str(tmp_path / 'm.py')),
-                ('log',), ('rm', f'0x{echo}'), ('run', 'app@eng', '1'), ('rm', 'echo@fra')]
+                ('log',), ('remove', f'0x{echo}'), ('run', 'app@eng', '1'), ('remove', 'echo@fra')]
     # Refused: echo is still used, and there is no French echo
-    refused = {('rm', f'0x{echo}'), ('rm', 'echo@fra')}
+    refused = {('remove', f'0x{echo}'), ('remove', 'echo@fra')}
 
     # A signed review first, so that reviews has one to show
     key = tmp_path / 'key'

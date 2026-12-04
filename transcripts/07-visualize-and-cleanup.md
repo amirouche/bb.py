@@ -9,13 +9,13 @@
 
 ## Overview
 
-This transcript demonstrates pool maintenance commands through a realistic scenario: building a calculator library, visualizing its dependency structure with `bb tree`, then cleaning up by removing functions with `bb rm`.
+This transcript demonstrates pool maintenance commands through a realistic scenario: building a calculator library, visualizing its dependency structure with `bb tree`, then cleaning up by removing functions with `bb remove`.
 
 The story shows:
 - Building a three-level dependency hierarchy (constants → operations → calculator)
 - Visualizing the dependency tree with `bb tree`
-- Removing specific language mappings with `bb rm 0xHASH@lang`
-- Removing entire functions with `bb rm 0xHASH`
+- Removing specific language mappings with `bb remove 0xHASH@lang`
+- Removing entire functions with `bb remove 0xHASH`
 - Removal refused while other functions use a function
 
 ## Prerequisites
@@ -174,11 +174,11 @@ Leaf functions have no dependencies, so the tree is just the function name.
 
 # Chapter 3: Removing Language Mappings
 
-Sometimes you want to remove a specific language translation while keeping others. Use `bb rm 0xHASH@lang` to remove just one language mapping.
+Sometimes you want to remove a specific language translation while keeping others. Use `bb remove 0xHASH@lang` to remove just one language mapping.
 
 ### Step 12: Remove French translation of get_pi
 ```bash
-$ bb rm $PI_HASH@fra | head -1
+$ bb remove $PI_HASH@fra | head -1
 Removed language mapping: $PI_HASH@fra
 ```
 
@@ -202,12 +202,12 @@ The function is still accessible in English.
 
 # Chapter 4: Removing Entire Functions
 
-When you want to completely remove a function from the pool, use `bb rm 0xHASH` (without the language suffix). This removes the function and all its language mappings.
+When you want to completely remove a function from the pool, use `bb remove 0xHASH` (without the language suffix). This removes the function and all its language mappings.
 
 ### Step 15: Try to remove get_pi while it is in use
 bb refuses to remove a function other functions still use, and lists them:
 ```bash
-$ (bb rm $PI_HASH 2>&1 || true) | grep -c "still in use"
+$ (bb remove $PI_HASH 2>&1 || true) | grep -c "still in use"
 1
 ```
 
@@ -223,26 +223,26 @@ Callers go first: a function is removed once nothing uses it.
 
 ### Step 16: Remove calculator_main
 ```bash
-$ bb rm $CALC_HASH | head -1
+$ bb remove $CALC_HASH | head -1
 Removed function: $CALC_HASH
 ```
 
 ### Step 17: Remove multiply_numbers
 ```bash
-$ bb rm $MUL_HASH | head -1
+$ bb remove $MUL_HASH | head -1
 Removed function: $MUL_HASH
 ```
 
 ### Step 18: Remove add_numbers
 ```bash
-$ bb rm $ADD_HASH | head -1
+$ bb remove $ADD_HASH | head -1
 Removed function: $ADD_HASH
 ```
 
 ### Step 19: Remove get_pi
 Nothing uses it any more:
 ```bash
-$ bb rm $PI_HASH | head -1
+$ bb remove $PI_HASH | head -1
 Removed function: $PI_HASH
 ```
 
@@ -264,8 +264,8 @@ All functions removed successfully.
 |---------|---------|-------------|
 | `bb tree 0x<hash>` | Visualize dependency tree | Showed 3-level hierarchy |
 | `bb tree <name@lang>` | Tree by name | Alternative to hash |
-| `bb rm 0x<hash>@lang` | Remove language mapping | Removed French, kept English |
-| `bb rm 0x<hash>` | Remove entire function | Removed 4 functions completely |
+| `bb remove 0x<hash>@lang` | Remove language mapping | Removed French, kept English |
+| `bb remove 0x<hash>` | Remove entire function | Removed 4 functions completely |
 
 ## Key Insights
 
@@ -273,24 +273,24 @@ All functions removed successfully.
 
 2. **Tree shows full dependency depth**: Unlike `bb log` which just lists functions, `bb tree` recursively shows all dependencies, making it easy to understand the impact of changes.
 
-3. **`bb rm` has two modes**:
-   - `bb rm 0xHASH@lang` - Removes only the specified language mapping, keeps other languages and the function
-   - `bb rm 0xHASH` - Removes the function entirely with all language mappings
+3. **`bb remove` has two modes**:
+   - `bb remove 0xHASH@lang` - Removes only the specified language mapping, keeps other languages and the function
+   - `bb remove 0xHASH` - Removes the function entirely with all language mappings
 
-4. **`bb rm` protects dependencies**: A function that other functions use is not removed; bb lists them, and you remove those first.
+4. **`bb remove` protects dependencies**: A function that other functions use is not removed; bb lists them, and you remove those first.
 
-5. **Removal is immediate and destructive**: There's no undo for `bb rm`. The function data is deleted from the pool directory. Always double-check before removing.
+5. **Removal is immediate and destructive**: There's no undo for `bb remove`. The function data is deleted from the pool directory. Always double-check before removing.
 
 ## Workflow Recommendations
 
 Before removing a function:
 1. **Remove callers first**: `bb caller 0xHASH` shows what uses it
 2. **Visualize dependencies**: `bb tree <each-caller>` shows what each caller uses
-3. **Consider language-only removal**: If you just want to remove a translation, use `bb rm 0xHASH@lang`
+3. **Consider language-only removal**: If you just want to remove a translation, use `bb remove 0xHASH@lang`
 
 ## Notes
 
 - `bb tree` output format is similar to Unix `tree` command
 - Removed functions are permanently deleted from `$BB_DIRECTORY/pool/`
-- There's no recycle bin or undo for `bb rm`
+- There's no recycle bin or undo for `bb remove`
 - `bb tree` requires at least one language mapping for the function

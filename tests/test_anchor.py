@@ -268,13 +268,13 @@ def test_anchor_client_failure_is_an_error(mock_bb_dir, tmp_path, monkeypatch, c
 def test_rm_takes_the_proofs_along(mock_bb_dir, tmp_path, stand_in):
     _add(tmp_path)
     bb.command_anchor()
-    bb.command_rm('one@eng')
+    bb.command_remove('one@eng')
     assert [path.name for path in bb.storage_get_pool_directory().rglob('*.ots')] == ['object.json.pending.ots']
     # The anchored proof goes too
     _add(tmp_path, "def two():\n    return 2\n", 'two.py')
     bb.command_anchor()
     bb.command_anchor(upgrade=True)
-    bb.command_rm('two@eng')
+    bb.command_remove('two@eng')
     assert sorted(path.name for path in bb.storage_get_pool_directory().rglob('*.ots')) == [
         'object.json.anchored.ots', 'object.json.anchored.ots',
         'object.json.pending.ots', 'object.json.pending.ots']

@@ -67,6 +67,7 @@ def test_a_group_alone_prints_the_usage_text_and_fails(group):
     (['run', 'f', '-5'], 'bb run FUNCTION -- -5'),
     (['run', 'f', '-r'], 'bb run FUNCTION -- -r'),
     (['reviews', 'f'], 'bb review list'),
+    (['rm', 'f'], 'bb remove'),
     (['review', 'f'], 'bb review do'),
     (['glossary', 'a@eng'], 'bb glossary show'),
     (['glossary', '--synonyms'], 'bb glossary synonyms'),

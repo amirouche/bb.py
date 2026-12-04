@@ -1794,7 +1794,7 @@ def test_lineage_step_is_saved_unsigned_when_signing_fails(mock_bb_dir, monkeypa
 def test_lineage_prune_takes_the_signature_along(mock_bb_dir, monkeypatch, tmp_path):
     _become(monkeypatch, tmp_path, 'alice')
     _pool_add("def one():\n    return 1\n")
-    bb.command_rm('one@eng')
+    bb.command_remove('one@eng')
     assert [p for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file()] == []
 
 
@@ -1926,10 +1926,10 @@ def test_show_says_nothing_of_what_is_neither_signed_nor_anchored(mock_bb_dir, c
 def test_rm_takes_the_signatures_along(mock_bb_dir, monkeypatch, tmp_path):
     _become(monkeypatch, tmp_path, 'alice')
     func = _pool_add("def one():\n    return 1\n")
-    bb.command_rm('one@eng')
+    bb.command_remove('one@eng')
     assert sorted(p.name for p in bb.storage_get_pool_directory().rglob('*') if p.is_file()) == [
         'object.json', 'object.json.sig']
-    bb.command_rm(f'0x{func}')
+    bb.command_remove(f'0x{func}')
     assert [p for p in bb.storage_get_pool_directory().rglob('*') if p.is_file()] == []
 
 
