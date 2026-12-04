@@ -10395,8 +10395,8 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
     def missing_translations() -> List[str]:
         """The waits this update cannot settle: a newer version it makes itself needs no translation."""
         steps = lineage_index()['steps']
-        asked = [(name, here, newer, lineage_current_steps(here, name, func_hash))
-                 for func_hash, name, newer, here in lineage_waits(root_step)]
+        asked = [(used, here, newer, lineage_current_steps(here, used, func_hash))
+                 for func_hash, used, newer, here in lineage_waits(root_step)]
         asked += [(name, lang, newer, [root_step]) for newer in lineage_waiting(root_step)]
         found = set()
         for waited, here, newer, on in asked:
