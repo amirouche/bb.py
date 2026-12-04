@@ -151,7 +151,7 @@ calculator_main — Perform calculations using add and multiply.
     └── get_pi — Return the value of pi.  [pinned]
 ```
 
-The tree shows the complete dependency graph with docstring summaries: `calculator_main` depends on `add_numbers` and `multiply_numbers`, both of which depend on `get_pi`. Each function names its helpers by hash (`bb.ref("<hash>")`), so the tree marks them `pinned`: they stay on that exact version, whatever later edits do. A helper used by name would be marked `out of date` once a newer version of that name exists.
+The tree shows the complete dependency graph with docstring summaries: `calculator_main` depends on `add_numbers` and `multiply_numbers`, both of which depend on `get_pi`. Each function names its helpers by hash (`bb.ref("0x<hash>")`), so the tree marks them `pinned`: they stay on that exact version, whatever later edits do. A helper used by name would be marked `out of date` once a newer version of that name exists.
 
 ### Step 10: Show tree for a mid-level function
 ```bash
