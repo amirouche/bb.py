@@ -163,6 +163,14 @@ WHICH ONE?
   bb update app@eng                   bring all that app uses up to date
   bb refactor 0xAPP 0xOLD 0xNEW       swap one version for another, only that
 
+ENVIRONMENT
+
+  BB_DIRECTORY        the shared pool, tracked with git [default: ~/.local/bb]
+  BB_STATE_DIRECTORY  your private state: config, approvals, trusted peers
+                      [default: ~/.local/state/bb]
+  BB_OTS              the OpenTimestamps client bb anchor runs [default: ots]
+  EDITOR              the editor bb edit and bb worklog open
+
 Only review decides what may run. Signing and anchoring do not.
 """
 import ast
@@ -1145,7 +1153,7 @@ def command_whoami(subcommand: str, value: list = None):
     bb whoami name              # get current name
     bb whoami name amirouche    # set name to amirouche
     bb whoami email azul@amirouche.dev  # set email
-    bb whoami signing-key ~/.ssh/id_ed25519  # sign your reviews with this SSH key
+    bb whoami signing-key ~/.ssh/id_ed25519  # sign what you save and review with this SSH key
     bb whoami language eng fra  # set preferred languages
     ```
     """
@@ -1841,7 +1849,8 @@ def command_glossary_new(identifier: str, definition: str, comment: str = "", fo
 
     `bb glossary new NAME@lang "definition"` adds a sense; several senses
     of one identifier are several records. A sense that looks like one
-    already there (see glossary_close) is refused unless --force. Senses
+    already there (its identifier or its definition nearly the same) is
+    refused, listing them, unless --force. Senses
     never change what runs.
     """
     name, lang = glossary_split_identifier(identifier)
@@ -3246,7 +3255,7 @@ def command_review(identifier: str, comment: str = ""):
     For each function: read its code and its checks' code, run the checks
     if you want to (once everything they run is approved, except the
     function you are reading), then acknowledge each aspect on its own
-    (REVIEW_ACKS: security, correctness, readability). Yes to all approves
+    (security, correctness, readability). Yes to all approves
     the hash; a no asks whether to reject it or skip it. The answers are
     recorded in the signed review ('ack').
     Your verdicts are kept in a private state directory; with a signing key
@@ -4237,9 +4246,11 @@ def command_history(identifier: str = None):
     Functions show their names, author and languages. Lineage steps show
     what happened to a name in a language (add, edit, document, rename,
     refactor, restore, translate, fork; follow is a --pick moving a
-    reference to another lineage of the same code), from which step, by whom, and their comment. A function,
-    a step or a worklog saved with a signing key (bb whoami signing-key) has a Signed: line:
-    trusted when its author is a peer you trust, untrusted otherwise,
+    reference to another lineage of the same code), from which step, by whom, and their comment. A function's
+    author and date are those of its earliest step; it has no signature of its own.
+    A step, a mapping, a sense, a worklog or a message saved with a signing key
+    (bb whoami signing-key) has a Signed: line per signature, the best first:
+    trusted when by you or a peer you trust, untrusted otherwise,
     INVALID when the record or its signature was tampered with. Worklogs show their author, languages, attached translations
     and message, in your preferred language when translated.
     """
@@ -6713,7 +6724,7 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
     the same source name; otherwise it adds a name.
 
     Examples:
-        bb translate abc123...@eng fra
+        bb translate 0xabc123@eng fra
         bb translate compute_pi@eng fra
         bb translate compute_pi@eng fra compute_pi.fra.md   # write, fill in, run again to save
     """
@@ -6869,7 +6880,7 @@ def command_remove(identifier: str):
       all its mappings and its lineage steps.
 
     Steps that later steps come after are kept, so the history of what
-    remains stays connected (see lineage_prune). A function that other
+    remains stays connected. A function that other
     functions still use (as a dependency or a check) is not removed,
     since they would then refer to nothing; bb lists them.
     """
@@ -6939,6 +6950,14 @@ def code_add(file_path_with_lang: str, comment: str = "", picks: Dict[str, str] 
              term_picks: Dict[str, Optional[str]] = None, glossary: bool = True):
     """
     Add a function to the pool.
+
+    `bb add FILE.py@lang` saves the one function FILE holds, under the
+    names and docstring of that language, and prints its hash. Nothing
+    runs: a function with checks is saved with bb edit. Adding code the
+    pool already has in another language is a translation of it. Pool
+    functions the file names with bb.resolve are settled as in bb edit
+    (--pick, --no-ask), and names are linked to glossary senses (--term,
+    --no-glossary).
 
     Args:
         file_path_with_lang: File path with language suffix (e.g., "file.py@eng")
@@ -7330,7 +7349,11 @@ def command_search_near(identifier: str, limit: int = 10, as_json: bool = False)
     bb search near X: the current functions closest to X, with why.
 
     X is name@lang, 0x<hash> or FILE.py[@lang] (a file without @lang is
-    read in your first bb whoami language). See search_near_rank.
+    read in your first bb whoami language). Nothing is saved or run.
+    Functions are ranked by three signals, each shown as the reason: how
+    alike the structure of the code is, the words they share (names,
+    docstrings, code) and the pool functions both use. Something always
+    ranks first: the reasons say whether it is close.
     """
     if limit < 1:
         print("Error: --limit takes a number of 1 or more", file=sys.stderr)
@@ -8844,8 +8867,9 @@ def code_show(identifier: str):
     Accepts a hash or function name (with optional @lang suffix).
 
     Above the code, '# bb:' comment lines say what is anchored (bb anchor stamp)
-    and signed among the function, the mapping shown and the lineage step
-    that made it current; nothing is said of a record that is neither.
+    among the function, the mapping shown and the lineage step that made it
+    current, and what is signed among the mapping and the step (a function is
+    not signed: its step is); nothing is said of a record that is neither.
 
     - identifier: List available languages
     - identifier@lang: Show single mapping, or menu if multiple exist
@@ -11250,14 +11274,15 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     """
     Replace a dependency hash with another in a function.
 
-    Supports two modes:
+    `bb refactor WHAT FROM TO [AT]`: each is a hash written 0x..., in
+    full or as a prefix (names are not taken). Two modes:
     1. Global refactor: Replaces FROM with TO everywhere in WHAT's dependency graph
     2. Surgical refactor: Replaces FROM with TO only in the path from AT to WHAT
 
-    Creates new functions where references to from_hash are replaced
-    with to_hash, each one with a lineage step after the function it was
+    Creates new functions where references to FROM are replaced
+    with TO, each one with a lineage step after the function it was
     rewritten from, for each of its names. A rewrite that gives back
-    an older version's code (to_hash an older version of from_hash, say)
+    an older version's code (TO an older version of FROM, say)
     restores that version instead, with a restore step. Copies the current
     language mappings, updating
     alias_mappings to use the new hash key. Like a batch of bb edit, one
@@ -11276,7 +11301,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
       its function with two current versions: --rewrite-pins says so on
       purpose);
     - what would be used is not reviewed (bb review do) or yours, unless
-      unreviewed (--dangerously-unreviewed).
+      --dangerously-unreviewed.
 
     Args:
         what_hash: Function hash to modify (64-character hex)
@@ -12212,13 +12237,20 @@ added or translated.
 
 Worklogs live in $BB_DIRECTORY/worklog/, unfinished edits in
 $BB_DIRECTORY/edit/, signed reviews in $BB_DIRECTORY/review/ and the
-shared list of peers in $BB_DIRECTORY/trust/. bb does not manage history or sharing: track
-$BB_DIRECTORY with git and use git's own commands to share it.
+shared list of peers in $BB_DIRECTORY/trust/. bb does not manage history or
+sharing: track $BB_DIRECTORY with git and use git's own commands to share it.
+Two people who work apart can merge their pools: no file there is written
+differently by two people under one name. What is yours alone (your config,
+what you approved, the peers you trust) is in $BB_STATE_DIRECTORY (default:
+~/.local/state/bb/), outside git, so nobody can approve code for you.
 
 With a signing key (bb whoami signing-key), what you save is signed
-(ssh-keygen): functions, mappings, lineage steps, worklogs and the reviews
-you give. bb history, bb show and bb review list say whether a signature is by a
-peer you trust (bb trust).
+(ssh-keygen): lineage steps, mappings, glossary senses, worklogs, their
+messages and the reviews you give. A function itself is not signed and names
+no author: the signed step naming its hash says who saved it and when. A
+record may carry several signatures (two people saved the same mapping).
+bb history, bb show and bb review list say whether each is by a peer you
+trust (bb trust).
 
 Records are written once and say when themselves ('created'). bb anchor
 has it attested: an OpenTimestamps proof next to each file (FILE.<id>.anchored.ots) that
@@ -12231,28 +12263,27 @@ in $BB_DIRECTORY/anchor/: a record removed later is seen (bb anchor status).
 
 def _skills_parse_docstring(func):
     """Extract title and body from a function's docstring, stripping Args/Returns blocks."""
-    import textwrap
+    import inspect
     if not func or not func.__doc__:
         return "", ""
-    raw = func.__doc__.strip()
-    doc_lines = raw.split('\n')
+    # cleandoc: Python 3.13 already strips the indentation of docstrings, older ones do not
+    doc_lines = inspect.cleandoc(func.__doc__).split('\n')
     title = doc_lines[0].strip()
     # Collect body lines, skipping Args: and Returns: sections
     body_lines = []
     in_section = False
     for line in doc_lines[1:]:
         stripped = line.strip()
-        if stripped in ('Args:', 'Returns:'):
+        if stripped in ('Args:', 'Returns:', 'Raises:'):
             in_section = True
             continue
         if in_section:
             # Section continues while indented or empty
-            if stripped == '' or line.startswith('        '):
+            if stripped == '' or line.startswith('    '):
                 continue
             in_section = False
         body_lines.append(line)
-    body = textwrap.dedent('\n'.join(body_lines)).strip()
-    return title, body
+    return title, '\n'.join(body_lines).strip()
 
 
 def command_skills():
@@ -12294,6 +12325,61 @@ def cli_read(arguments: List[str]) -> Tuple[List[Tuple[str, Any]], List[str], Li
         else:
             standalone.append(arg)
     return (keywords, standalone, [])
+
+
+def main_validate(identifier: Optional[str], whole: bool, checks: bool, unreviewed: bool):
+    """
+    Validate the bb directory, one function, or run the checks.
+
+    - bb validate (or --all): the whole directory: the pool is in the
+      current layout, every function's stored code is what its hash
+      names, every mapping names its function and language, every
+      dependency is in the pool, and every lineage step stands on a
+      mapping in the pool, after a step in the pool.
+    - bb validate FUNCTION: that function only.
+    - bb validate --checks [FUNCTION]: run the checks of the functions
+      you approved (bb review do), or of one function;
+      --dangerously-unreviewed runs unapproved ones too.
+
+    The exit status is 1 when something is invalid or a check fails.
+    """
+    if unreviewed and not checks:
+        print("Error: --dangerously-unreviewed only applies to --checks", file=sys.stderr)
+        sys.exit(1)
+    if checks:
+        command_validate_checks(identifier, unreviewed=unreviewed)
+    elif whole or not identifier:
+        # Validate entire directory
+        is_valid, errors, stats = schema_validate_directory()
+        print("BB Directory Validation")
+        print("=" * 60)
+        print(f"Functions total:   {stats['functions_total']}")
+        print(f"Functions valid:   {stats['functions_valid']}")
+        print(f"Functions invalid: {stats['functions_invalid']}")
+        print(f"Languages found:   {stats['languages_total']}")
+        print(f"Missing deps:      {len(stats['dependencies_missing'])}")
+        print()
+
+        if is_valid:
+            print("✓ BB directory is valid")
+        else:
+            print("✗ Validation errors found:", file=sys.stderr)
+            for error in errors[:20]:  # Limit to first 20 errors
+                print(f"  - {error}", file=sys.stderr)
+            if len(errors) > 20:
+                print(f"  ... and {len(errors) - 20} more errors", file=sys.stderr)
+            sys.exit(1)
+    else:
+        # Validate single function
+        func_hash = helper_resolve_to_hash(identifier)
+        is_valid, errors = schema_validate(func_hash)
+        if is_valid:
+            print(f"✓ Function 0x{func_hash} is valid")
+        else:
+            print(f"✗ Function 0x{func_hash} is invalid:", file=sys.stderr)
+            for error in errors:
+                print(f"  - {error}", file=sys.stderr)
+            sys.exit(1)
 
 
 # What each command takes: (handler, fewest arguments, most arguments (None: any), options).
@@ -12352,7 +12438,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('anchor', 'status'): (command_anchor, 0, 1, {}),
     ('anchor', 'verify'): (command_anchor, 0, 1, {}),
     ('anchor', 'snapshots'): (command_anchor, 0, 0, {}),
-    ('validate',): (schema_validate_directory, 0, 1, {'--all': None, '--checks': None,
+    ('validate',): (main_validate, 0, 1, {'--all': None, '--checks': None,
                                                       '--dangerously-unreviewed': None}),
     ('remove',): (command_remove, 1, 1, {}),
     ('skills',): (command_skills, 0, 0, {}),
@@ -12461,47 +12547,6 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
     if most is not None and len(arguments) > most:
         cli_refuse(f"{name}: unexpected argument '{arguments[most]}'")
     return command, arguments, options
-
-
-def main_validate(identifier: Optional[str], whole: bool, checks: bool, unreviewed: bool):
-    """bb validate: the whole directory, one function, or the checks."""
-    if unreviewed and not checks:
-        print("Error: --dangerously-unreviewed only applies to --checks", file=sys.stderr)
-        sys.exit(1)
-    if checks:
-        command_validate_checks(identifier, unreviewed=unreviewed)
-    elif whole or not identifier:
-        # Validate entire directory
-        is_valid, errors, stats = schema_validate_directory()
-        print("BB Directory Validation")
-        print("=" * 60)
-        print(f"Functions total:   {stats['functions_total']}")
-        print(f"Functions valid:   {stats['functions_valid']}")
-        print(f"Functions invalid: {stats['functions_invalid']}")
-        print(f"Languages found:   {stats['languages_total']}")
-        print(f"Missing deps:      {len(stats['dependencies_missing'])}")
-        print()
-
-        if is_valid:
-            print("✓ BB directory is valid")
-        else:
-            print("✗ Validation errors found:", file=sys.stderr)
-            for error in errors[:20]:  # Limit to first 20 errors
-                print(f"  - {error}", file=sys.stderr)
-            if len(errors) > 20:
-                print(f"  ... and {len(errors) - 20} more errors", file=sys.stderr)
-            sys.exit(1)
-    else:
-        # Validate single function
-        func_hash = helper_resolve_to_hash(identifier)
-        is_valid, errors = schema_validate(func_hash)
-        if is_valid:
-            print(f"✓ Function 0x{func_hash} is valid")
-        else:
-            print(f"✗ Function 0x{func_hash} is invalid:", file=sys.stderr)
-            for error in errors:
-                print(f"  - {error}", file=sys.stderr)
-            sys.exit(1)
 
 
 def main():
