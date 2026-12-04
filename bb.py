@@ -763,10 +763,10 @@ def code_extract_docstring(function_def: Union[ast.FunctionDef, ast.AsyncFunctio
     return docstring if docstring else "", func_copy
 
 
-def code_normalize(tree: ast.Module, lang: str) -> Tuple[str, str, str, Dict[str, str], Dict[str, str]]:
+def code_normalize(tree: ast.Module, lang: str) -> Tuple[str, str, Dict[str, str], Dict[str, str]]:
     """
     Normalize the AST according to bb rules.
-    Returns (normalized_code_with_docstring, normalized_code_without_docstring, docstring, name_mapping, alias_mapping)
+    Returns (normalized_code, docstring, name_mapping, alias_mapping); normalized_code has no docstring
     """
     # Sort imports
     tree = code_sort_imports(tree)
@@ -786,30 +786,22 @@ def code_normalize(tree: ast.Module, lang: str) -> Tuple[str, str, str, Dict[str
     # Create name mapping
     forward_mapping, reverse_mapping = code_create_name_mapping(function_def, imports, bb_aliases)
 
-    # Create two modules: one with docstring (for display) and one without (for hashing)
-    module_with_docstring = ast.Module(body=imports + [function_def], type_ignores=[])
-    module_without_docstring = ast.Module(body=imports + [function_without_docstring], type_ignores=[])
+    module = ast.Module(body=imports + [function_without_docstring], type_ignores=[])
 
-    # Process both modules identically
-    for module in [module_with_docstring, module_without_docstring]:
-        # Replace bb calls with their normalized form
-        module = code_replace_bb_calls(module, alias_mapping, forward_mapping)
+    # Replace bb calls with their normalized form
+    module = code_replace_bb_calls(module, alias_mapping, forward_mapping)
 
-        # Normalize names
-        normalizer = ASTNormalizer(forward_mapping)
-        normalizer.visit(module)
+    # Normalize names
+    normalizer = ASTNormalizer(forward_mapping)
+    normalizer.visit(module)
 
-        # Clear locations
-        code_clear_locations(module)
+    # Clear locations
+    code_clear_locations(module)
 
-        # Fix missing locations
-        ast.fix_missing_locations(module)
+    # Fix missing locations
+    ast.fix_missing_locations(module)
 
-    # Unparse both versions
-    normalized_code_with_docstring = ast.unparse(module_with_docstring)
-    normalized_code_without_docstring = ast.unparse(module_without_docstring)
-
-    return normalized_code_with_docstring, normalized_code_without_docstring, docstring, reverse_mapping, alias_mapping
+    return ast.unparse(module), docstring, reverse_mapping, alias_mapping
 
 
 def hash_compute(code: str, algorithm: str = 'sha256') -> str:
@@ -7205,7 +7197,7 @@ def code_prepare_source(source_code: str, lang: str, where: str = None) -> Dict[
     code_check_free_strings(source_code, tree, where)
 
     try:
-        _, normalized_code_without_docstring, docstring, name_mapping, alias_mapping = code_normalize(tree, lang)
+        normalized_code, docstring, name_mapping, alias_mapping = code_normalize(tree, lang)
     except Exception as e:
         raise ValueError(f"Failed to normalize AST: {e}")
 
@@ -7220,8 +7212,8 @@ def code_prepare_source(source_code: str, lang: str, where: str = None) -> Dict[
 
     return {
         # Hash on code WITHOUT docstring (same logic = same hash regardless of language)
-        'hash': code_compute_function_hash(normalized_code_without_docstring),
-        'normalized_code': normalized_code_without_docstring,
+        'hash': code_compute_function_hash(normalized_code),
+        'normalized_code': normalized_code,
         'docstring': docstring,
         'name_mapping': name_mapping,
         'alias_mapping': alias_mapping,
