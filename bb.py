@@ -319,6 +319,22 @@ def helper_full_hash(s: str) -> Optional[str]:
     return lowered if _HASH_RE.fullmatch(lowered) else None
 
 
+def helper_json_hashes(value: Any) -> Any:
+    """value, for --json output: every hash in it (a 64-hex string, key or value) written with 0x."""
+    if isinstance(value, dict):
+        return {helper_json_hashes(k): helper_json_hashes(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [helper_json_hashes(v) for v in value]
+    if isinstance(value, str) and _HASH_RE.fullmatch(value):
+        return '0x' + value
+    return value
+
+
+def helper_print_json(value: Any):
+    """Print value as the JSON of a --json command."""
+    print(json.dumps(helper_json_hashes(value), indent=2, ensure_ascii=False))
+
+
 def helper_show_reference(reference: str) -> str:
     """A stored hash@lang@mapping reference as typed to bb: both hashes with 0x."""
     if reference.count('@') != 2:
@@ -2475,7 +2491,7 @@ def command_reviews(identifier: str, as_json: bool = False):
              "rejected" if func_hash in review_load_rejections() else "not reviewed")
     reviews = sorted(review_list_shared(func_hash), key=review_order_key, reverse=True)
     if as_json:
-        print(json.dumps({'function': func_hash, 'you': yours, 'reviews': reviews}, indent=2, ensure_ascii=False))
+        helper_print_json({'function': func_hash, 'you': yours, 'reviews': reviews})
         return
     print(f"Function: 0x{func_hash}")
     print(f"You: {yours}")
@@ -4719,12 +4735,11 @@ def command_latest(name: str, lang: str = None, as_json: bool = False, hash_only
                        for other in lineage_waiting(s)})
 
     if as_json:
-        print(json.dumps([{'hash': h, 'created': functions[h]['metadata'].get('created', ''),
+        helper_print_json([{'hash': h, 'created': functions[h]['metadata'].get('created', ''),
                            'author': helper_format_author(functions[h]['metadata']),
                            'parent': helper_previous_version(h, lang, name),
                            'languages': sorted(functions[h]['names']),
-                           'newer_in': sorted({other for other, _ in waiting(h)})} for h in heads],
-                         indent=2, ensure_ascii=False))
+                           'newer_in': sorted({other for other, _ in waiting(h)})} for h in heads])
         return
 
     print(f"Current versions of '{name}{lang_str}': {len(heads)}")
@@ -5265,7 +5280,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
     results.sort(key=lambda r: first[(r['lang'], r['name']) if r['name'] else r['hash']])
 
     if as_json:
-        print(json.dumps(results, indent=2, ensure_ascii=False))
+        helper_print_json(results)
         return
 
     asked = ' '.join(query + [flag for flag, on in (('--untested', untested), ('--unreviewed', unreviewed),
@@ -7744,7 +7759,7 @@ def command_caller(identifier: str, as_json: bool = False, every: bool = False):
             out.append({'hash': caller_hash, 'name': helper_function_label(caller_hash), 'lang': lang,
                         'current': functions[caller_hash]['current'], 'pinned': caller_hash in pins,
                         'pinned_as': pins.get(caller_hash, [])})
-        print(json.dumps(out, indent=2, ensure_ascii=False))
+        helper_print_json(out)
         return
     for caller_hash in callers:
         notes = [] if functions[caller_hash]['current'] else ["not current"]
@@ -7780,7 +7795,7 @@ def command_tree(identifier: str, as_json: bool = False):
     index = storage_pool_index()
     tree = _tree_build(hash_value, lang, set(), index, name=helper_identifier_name(identifier))
     if as_json:
-        print(json.dumps(tree, indent=2, ensure_ascii=False))
+        helper_print_json(tree)
         return
     _tree_print(tree, "", True, True)
 
