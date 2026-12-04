@@ -541,13 +541,12 @@ def calculate_sum(first, second):
 """
     tree = ast.parse(code)
 
-    code_with_doc, code_without_doc, docstring, name_mapping, alias_mapping = \
-        bb.code_normalize(tree, "eng")
+    code, docstring, name_mapping, alias_mapping = bb.code_normalize(tree, "eng")
 
-    assert "_bb_v_0" in code_with_doc  # Function name normalized
+    assert "_bb_v_0" in code  # Function name normalized
     assert docstring == "Add two numbers"
     assert "_bb_v_0" in name_mapping.keys()
-    assert code_without_doc != code_with_doc  # Should differ by docstring
+    assert "Add two numbers" not in code  # the docstring lives in the mapping
 
 
 def test_normalize_ast_imports_sorted():
@@ -563,11 +562,11 @@ def foo():
 """
     tree = ast.parse(code)
 
-    code_with_doc, _, _, _, _ = bb.code_normalize(tree, "eng")
+    code = bb.code_normalize(tree, "eng")[0]
 
     # Verify imports are sorted
-    assert code_with_doc.index("import ast") < code_with_doc.index("import os")
-    assert code_with_doc.index("import os") < code_with_doc.index("import sys")
+    assert code.index("import ast") < code.index("import os")
+    assert code.index("import os") < code.index("import sys")
 
 
 def test_normalize_ast_with_bb_import():
@@ -583,12 +582,11 @@ def foo(x):
 """
     tree = ast.parse(code)
 
-    code_with_doc, code_without_doc, docstring, name_mapping, alias_mapping = \
-        bb.code_normalize(tree, "eng")
+    code, docstring, name_mapping, alias_mapping = bb.code_normalize(tree, "eng")
 
     # The import goes: the pool function is referred to where it is used
-    assert "bb.pool" not in code_without_doc and "helper" not in code_without_doc
-    assert f"return bb.ref('0x{helper_hash}')(_bb_v_1)" in code_with_doc
+    assert "bb.pool" not in code and "helper" not in code
+    assert f"return bb.ref('0x{helper_hash}')(_bb_v_1)" in code
 
     # Should track alias
     assert alias_mapping[helper_hash] == "helper"
@@ -602,7 +600,7 @@ def test_normalize_names_a_pool_function_once_in_any_form():
         f"helper = bb.ref('0x{helper_hash}')\n\ndef foo(x):\n    return helper(x)\n",
         f"import bb\n\ndef foo(x):\n    return bb.ref('0x{helper_hash}')(x)\n",
     ]
-    hashes = {bb.code_compute_function_hash(bb.code_normalize(ast.parse(f), "eng")[1]) for f in forms}
+    hashes = {bb.code_compute_function_hash(bb.code_normalize(ast.parse(f), "eng")[0]) for f in forms}
     assert len(hashes) == 1
 
 
@@ -913,22 +911,20 @@ def test_hash_determinism_multilingual_same_logic():
     french_tree = ast.parse(french_code)
 
     # Normalize both
-    eng_with_doc, eng_without_doc, eng_docstring, eng_name_mapping, eng_alias_mapping = \
-        bb.code_normalize(english_tree, "eng")
-    fra_with_doc, fra_without_doc, fra_docstring, fra_name_mapping, fra_alias_mapping = \
-        bb.code_normalize(french_tree, "fra")
+    eng_code, eng_docstring, eng_name_mapping, _ = bb.code_normalize(english_tree, "eng")
+    fra_code, fra_docstring, fra_name_mapping, _ = bb.code_normalize(french_tree, "fra")
 
-    # Compute hashes on code WITHOUT docstring (this is critical for multilingual support)
-    english_hash = bb.hash_compute(eng_without_doc)
-    french_hash = bb.hash_compute(fra_without_doc)
+    # Normalized code has no docstring (this is critical for multilingual support)
+    english_hash = bb.hash_compute(eng_code)
+    french_hash = bb.hash_compute(fra_code)
 
     # Core assertion: same logic = same hash
     assert english_hash == french_hash, (
         f"Hash mismatch! English and French versions should have identical hashes.\n"
         f"English hash: {english_hash}\n"
         f"French hash: {french_hash}\n"
-        f"English normalized (without doc):\n{eng_without_doc}\n"
-        f"French normalized (without doc):\n{fra_without_doc}"
+        f"English normalized :\n{eng_code}\n"
+        f"French normalized :\n{fra_code}"
     )
 
     # Additional sanity checks
@@ -1972,7 +1968,7 @@ def test_config_is_private_and_migrated_once(mock_bb_dir, capsys):
 def test_inner_imports_are_not_renamed():
     """A module imported inside the body keeps its name in the stored code"""
     src = "def pick(n):\n    import random\n    from os import path as p\n    return random.randint(1, n), p\n"
-    _, code, _, names, _ = bb.code_normalize(ast.parse(src), 'eng')
+    code, _, names, _ = bb.code_normalize(ast.parse(src), 'eng')
     assert "random.randint" in code and "return (random.randint(1, _bb_v_1), p)" in code
     assert set(names.values()) == {'pick', 'n'}
 
@@ -2039,7 +2035,7 @@ def test_find_similar_reports_near_copies_only(mock_bb_dir):
 
 def test_shape_tokens_encode_variables_by_distance():
     """Variables become distances to their previous use; built-ins keep their names"""
-    code = bb.code_normalize(ast.parse("def f(x):\n    y = len(x)\n    return y\n"), 'eng')[1]
+    code = bb.code_normalize(ast.parse("def f(x):\n    y = len(x)\n    return y\n"), 'eng')[0]
     tokens = bb.code_shape_tokens(code)
     assert 'Name:len' in tokens
     assert not any(t.startswith('_bb_v_') for t in tokens)
