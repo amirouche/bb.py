@@ -4462,12 +4462,15 @@ def lineage_waiting(step_id: str) -> List[str]:
     """
     The languages that have a newer version than step_id, not yet translated.
 
-    A step S (language L, function F) waits for translation when another
-    language M has a current step G on another function, with S (or a
-    step S translates) among G's ancestors: G came after what S stands
-    for. E.g. an English edit leaves the French name on the previous
-    version: that French step waits for a translation of the edit. A fork
-    is not a newer version: nothing waits for it.
+    What a step S (language L, function F) stands for: itself, the steps
+    before it on F (a documentation edit or a rename changes no code),
+    and what the latest translation among it and those before it
+    translates. S waits for translation when another language M has a
+    current step G on a function none of those is on, with one of them
+    among G's ancestors: G came after what S stands for. E.g. an English
+    edit leaves the French name on the previous version: that French step
+    waits for a translation of the edit. A fork is not a newer version:
+    nothing waits for it.
 
     Returns:
         Sorted language codes (the M above), [] when S is up to date
@@ -4475,15 +4478,28 @@ def lineage_waiting(step_id: str) -> List[str]:
     index = lineage_index()
     steps = index['steps']
     record = steps[step_id]
-    same = {step_id}
-    node = record.get('translates')
-    while node in steps and node not in same:
-        same.add(node)
-        node = steps[node].get('translates')
+    same: Set[str] = set()
+
+    def stands_for(node):
+        while node in steps and node not in same:
+            same.add(node)
+            node = steps[node].get('translates')
+
+    node, seen, translated = step_id, set(), False
+    while node in steps and node not in seen:
+        seen.add(node)
+        here = steps[node]
+        if here['function'] == record['function']:
+            same.add(node)
+        if not translated and here.get('translates'):
+            translated = True
+            stands_for(here['translates'])
+        node = None if here['relation'] == 'fork' else here.get('from')
+    functions = {steps[s]['function'] for s in same}
     langs = set()
     for other in index['current']:
         other_record = steps[other]
-        if other_record['lang'] == record['lang'] or other_record['function'] == record['function']:
+        if other_record['lang'] == record['lang'] or other in same or other_record['function'] in functions:
             continue
         if same & lineage_ancestors(other, forks=False):
             langs.add(other_record['lang'])

@@ -28,6 +28,35 @@ def results(pool, *args):
     return {r['name']: r for r in (found['results'] if isinstance(found, dict) else found)}
 
 
+def change(pool, tmp_path, identifier, old, new):
+    draft = tmp_path / 'change.md'
+    draft.unlink(missing_ok=True)
+    pool.bb('edit', identifier, str(draft))
+    draft.write_text(draft.read_text().replace(old, new))
+    saved = pool.bb('edit', identifier, str(draft), '-m', 'change')
+    assert saved.returncode == 0, saved.stderr
+
+
+def double_in_two_languages(tmp_path):
+    pool = Pool(tmp_path)
+    pool.add('double', 'def double(n):\n    """Twice."""\n    return n * 2\n')
+    translate(pool, tmp_path, 'double@eng', 'a.fra.md', {'double': 'doubler', 'n': 'nombre'})
+    return pool
+
+
+def test_a_documentation_edit_does_not_hide_a_missing_translation(tmp_path):
+    pool = double_in_two_languages(tmp_path)
+    change(pool, tmp_path, 'doubler@fra', 'Analyse.', 'Autre texte.')
+    change(pool, tmp_path, 'double@eng', 'n * 2', 'n + n')
+    assert 'newer version in eng, not yet translated to fra' in pool.bb('search', 'doubler').stdout
+
+
+def test_an_edit_of_ones_own_does_not_wait_for_what_it_left(tmp_path):
+    pool = double_in_two_languages(tmp_path)
+    change(pool, tmp_path, 'doubler@fra', 'nombre * 2', 'nombre << 1')  # newer in French
+    assert 'not yet translated to fra' not in pool.bb('search', 'doubler').stdout
+
+
 def test_callers_wait_for_a_translation(tmp_path):
     pool = Pool(tmp_path)
     old = hash_of(pool.add('parse_date', 'def parse_date(text):\n    """Break."""\n    return text.split("-")\n'))
