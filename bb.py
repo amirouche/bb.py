@@ -170,6 +170,7 @@ import base64
 import builtins
 import contextlib
 import copy
+import glob
 import hashlib
 import io
 import itertools
@@ -2671,7 +2672,7 @@ def storage_write_authored(path: Path, data: Dict[str, Any], namespace: str, sig
 
 def storage_unlink(path: Path):
     """Remove a record with what stands next to it: its signature and their proofs."""
-    for extra in (*anchor_proof_paths(signature_path(path)), signature_path(path), *anchor_proof_paths(path), path):
+    for extra in (*anchor_proofs(signature_path(path)), signature_path(path), *anchor_proofs(path), path):
         if extra.exists():
             extra.unlink()
 
@@ -3396,16 +3397,19 @@ def review_run_checks(func_hash: str, reviewed: set) -> bool:
 # OpenTimestamps attest it: each JSON file of the pool, the worklogs and the
 # reviews, and each signature next to one, gets a proof next to it that these
 # bytes existed when a given Bitcoin block was mined. A proof is two files:
-# FILE.pending.ots, what the calendars promised when the file was stamped,
-# and FILE.anchored.ots, the complete proof, made from the first one once a
+# FILE.<id>.pending.ots, what the calendars promised when the file was stamped,
+# and FILE.<id>.anchored.ots, the complete proof, made from the first one once a
 # block holds it. bb creates each once and never writes it again: the
 # pending proof stays next to the anchored one. Both are plain OpenTimestamps
-# files: `ots verify -f FILE FILE.anchored.ots` checks one without bb.
+# files: `ots verify -f FILE FILE.<id>.anchored.ots` checks one without bb.
 #
 # bb runs the OpenTimestamps client (`ots`, or the command in $BB_OTS) to
 # stamp, upgrade and verify, and reads the proofs itself to say, offline,
 # which block attests a file or that a proof is for other content. Only
 # `bb anchor` reaches the network: saving never does.
+
+# How much of the SHA256 of a proof is in its file name
+ANCHOR_PROOF_ID = 16
 
 ANCHOR_MAGIC = b'\x00OpenTimestamps\x00\x00Proof\x00\xbf\x89\xe2\xe8\x84\xe8\x92\x94'
 ANCHOR_ATTESTATION_BITCOIN = bytes.fromhex('0588960d73d71901')
@@ -3416,19 +3420,20 @@ ANCHOR_OPS_BINARY = {0xf0, 0xf1}
 ANCHOR_BATCH = 500
 
 
-def anchor_pending_path(path: Path) -> Path:
-    """Where the proof a stamp gives lives: next to the file, FILE.pending.ots."""
-    return Path(str(path) + '.pending.ots')
+def anchor_new_proof_path(path: Path, kind: str, proof: bytes) -> Path:
+    """
+    Where a proof of a file goes: next to it, FILE.<id>.pending.ots or
+    FILE.<id>.anchored.ots, <id> being the start of the SHA256 of the
+    proof. Two people stamping one file get two proofs under two names, so
+    their pools merge.
+    """
+    return Path(f"{path}.{hashlib.sha256(proof).hexdigest()[:ANCHOR_PROOF_ID]}.{kind}.ots")
 
 
-def anchor_anchored_path(path: Path) -> Path:
-    """Where the complete proof of a file lives: next to it, FILE.anchored.ots."""
-    return Path(str(path) + '.anchored.ots')
-
-
-def anchor_proof_paths(path: Path) -> Tuple[Path, Path]:
-    """Every proof a file may have next to it: the anchored one, then the pending one."""
-    return anchor_anchored_path(path), anchor_pending_path(path)
+def anchor_proofs(path: Path, kind: str = None) -> List[Path]:
+    """The proofs next to a file, of one kind ('anchored' or 'pending') or of both, sorted."""
+    named = re.compile(re.escape(path.name) + rf'\.[0-9a-f]{{{ANCHOR_PROOF_ID}}}\.({kind or "anchored|pending"})\.ots')
+    return sorted(other for other in path.parent.glob(glob.escape(path.name) + '.*.ots') if named.fullmatch(other.name))
 
 
 def anchor_list_files(func_hash: str = None) -> List[Path]:
@@ -3544,12 +3549,28 @@ def anchor_judge(proof: Path, path: Path) -> Tuple[str, Optional[int]]:
     return ('complete', heights[0]) if heights else ('pending', None)
 
 
+def anchor_speaking(path: Path) -> Tuple[str, Optional[int], Optional[Path]]:
+    """
+    The proof that speaks for a file, and what it says (see anchor_state).
+
+    Anchored proofs speak when there are any, else pending ones; of
+    several, the one that says the most: the earliest block, then a
+    pending one, then one for other content, then an unreadable one.
+    """
+    anchored = anchor_proofs(path, 'anchored')
+    judged = []
+    for proof in anchored or anchor_proofs(path, 'pending'):
+        state, height = anchor_judge(proof, path)
+        if anchored and state == 'pending':
+            state = 'unreadable'
+        judged.append((state, height, proof))
+    rank = ('complete', 'pending', 'stale', 'unreadable')
+    return min(judged, key=lambda j: (rank.index(j[0]), j[1] or 0, j[2].name), default=('none', None, None))
+
+
 def anchor_state(path: Path) -> Tuple[str, Optional[int]]:
     """
     What the proofs next to a file say, without the network.
-
-    The anchored proof (FILE.anchored.ots) speaks when there is one, else
-    the pending one (FILE.pending.ots).
 
     Returns:
         (state, Bitcoin block height): 'none' (no proof), 'unreadable',
@@ -3559,19 +3580,12 @@ def anchor_state(path: Path) -> Tuple[str, Optional[int]]:
         'unreadable'. Nothing here checks the block itself:
         bb anchor verify does
     """
-    anchored, pending = anchor_proof_paths(path)
-    if anchored.exists():
-        state, height = anchor_judge(anchored, path)
-        return ('unreadable', None) if state == 'pending' else (state, height)
-    if pending.exists():
-        return anchor_judge(pending, path)
-    return 'none', None
+    return anchor_speaking(path)[:2]
 
 
-def anchor_proof_path(path: Path) -> Path:
-    """The proof that speaks for a file: the anchored one when there is one, else the pending one."""
-    anchored, pending = anchor_proof_paths(path)
-    return anchored if anchored.exists() else pending
+def anchor_proof_path(path: Path) -> Optional[Path]:
+    """The proof that speaks for a file (see anchor_speaking); None when it has none."""
+    return anchor_speaking(path)[2]
 
 
 def anchor_describe(path: Path) -> Optional[str]:
@@ -3902,14 +3916,17 @@ def command_anchor(identifier: str = None, upgrade: bool = False, verify: bool =
             with tempfile.TemporaryDirectory() as directory:
                 copies = [Path(directory) / f"{index}.ots" for index in range(len(batch))]
                 for path, copy in zip(batch, copies):
-                    shutil.copyfile(anchor_pending_path(path), copy)
+                    shutil.copyfile(anchor_proof_path(path), copy)
                 result = anchor_run(['upgrade'] + [str(copy) for copy in copies])
                 anchor_relay(result, expected=('Calendar ', 'Failed! Timestamp not complete', 'Success!', 'Got '))
                 for path, copy in zip(batch, copies):
                     if anchor_judge(copy, path)[0] == 'complete':
+                        proof = copy.read_bytes()
+                        anchored = anchor_new_proof_path(path, 'anchored', proof)
                         # Created once: an anchored proof is never written over
-                        with open(anchor_anchored_path(path), 'xb') as f:
-                            f.write(copy.read_bytes())
+                        if not anchored.exists():
+                            with open(anchored, 'xb') as f:
+                                f.write(proof)
         pending = [path for path in pending if path in records]
         completed = sum(1 for path in pending if anchor_state(path)[0] == 'complete')
         print(f"Completed: {completed}")
@@ -3926,16 +3943,16 @@ def command_anchor(identifier: str = None, upgrade: bool = False, verify: bool =
         batch = new[start:start + ANCHOR_BATCH]
         result = anchor_run(['stamp'] + [str(path) for path in batch])
         for path in batch:
-            # The client writes FILE.ots: it becomes the pending proof (none exists, the file had no proof)
+            # The client writes FILE.ots: it becomes a pending proof, named by its content
             stamped = Path(str(path) + '.ots')
             if stamped.exists():
-                stamped.rename(anchor_pending_path(path))
+                stamped.rename(anchor_new_proof_path(path, 'pending', stamped.read_bytes()))
         if result.returncode != 0:
             anchor_relay(result)
             failed = True
             break
-    anchored = sum(1 for path in new if path in records and anchor_pending_path(path).exists())
-    missed = sum(1 for path in new if not anchor_pending_path(path).exists())
+    anchored = sum(1 for path in new if path in records and anchor_proofs(path, 'pending'))
+    missed = sum(1 for path in new if not anchor_proofs(path, 'pending'))
     if anchored:
         print(f"Anchored: {anchored} file{'' if anchored == 1 else 's'}, pending until a Bitcoin block holds "
               f"{'it' if anchored == 1 else 'them'} (in a few hours: bb anchor upgrade)")
@@ -12154,7 +12171,7 @@ you give. bb history, bb show and bb review list say whether a signature is by a
 peer you trust (bb trust).
 
 Records are written once and say when themselves ('created'). bb anchor
-has it attested: an OpenTimestamps proof next to each file (FILE.anchored.ots) that
+has it attested: an OpenTimestamps proof next to each file (FILE.<id>.anchored.ots) that
 it existed when a given Bitcoin block was mined. It is the only command
 that reaches the network, through the OpenTimestamps client (ots, or the
 command in $BB_OTS). It also anchors a snapshot, the list of every file,
