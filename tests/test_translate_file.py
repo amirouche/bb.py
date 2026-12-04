@@ -1,4 +1,5 @@
 """bb translate NAME@lang TARGET FILE: write a translation file, fill it in, save it."""
+from tests.test_edit_file import set_code
 from tests.test_import_by_name import Pool, hash_of
 
 
@@ -50,6 +51,53 @@ def test_pool_functions_are_named_in_the_target_language(tmp_path):
     fill(draft, {'quad': 'quadrupler', 'n': 'nombre'}, docstring='Quatre fois.')
     assert pool.bb('translate', 'quad@eng', 'fra', str(draft)).returncode == 0
     assert 'doubler(doubler(nombre))' in pool.bb('show', 'quadrupler@fra').stdout
+
+
+def test_callers_go_by_the_names_of_their_own_language(tmp_path):
+    """A French caller follows its dep's French name (drafts, debt, update), not the step saved before the translation."""
+    pool = Pool(tmp_path)
+    first = ('def parse_date(text):\n    """Break a date apart."""\n'
+             '    parts = text.split("-")\n    return int(parts[0]), int(parts[1]), int(parts[2])\n')
+    parse = hash_of(pool.add('parse_date', first))
+    # Saved in French before parse_date had a French name: the reference could only
+    # resolve through the author's languages, onto the eng step
+    source = tmp_path / 'annee_fra.py'
+    source.write_text('import bb\nparse_date = bb.resolve("parse_date")\n\n\ndef annee(texte):\n'
+                      "    \"\"\"L'annee, depuis une date.\"\"\"\n    return parse_date(texte)[0]\n")
+    added = pool.bb('add', f'{source}@fra')
+    assert added.returncode == 0, added.stderr
+    assert f'Import: parse_date -> 0x{parse}' in added.stdout
+
+    # Translated: the French draft names it in French, before any edit of the caller
+    leaf = tmp_path / 'parse.fra.md'
+    pool.bb('translate', 'parse_date@eng', 'fra', str(leaf))
+    fill(leaf, {'parse_date': 'analyser_date', 'text': 'texte', 'parts': 'morceaux'},
+         docstring="Analyse 'AAAA-MM-JJ'.")
+    saved = pool.bb('translate', 'parse_date@eng', 'fra', str(leaf))
+    assert saved.returncode == 0, saved.stderr
+    assert 'Name: analyser_date@fra' in saved.stdout
+    shown = pool.bb('show', 'annee@fra').stdout
+    assert "parse_date = bb.resolve('analyser_date')" in shown  # the French name
+    assert 'out of date' not in shown  # same code, no debt
+
+    # The French lineage moves on: the caller's decision is French too
+    draft = tmp_path / 'analyser_date.md'
+    pool.bb('edit', 'analyser_date@fra', str(draft))
+    set_code(draft, 'def analyser_date(texte):\n    """Analyse toujours."""\n'
+                    "    morceaux = texte.split('-')\n    return tuple(int(morceau) for morceau in morceaux)\n")
+    newer = hash_of(pool.bb('edit', 'analyser_date@fra', str(draft), '-m', 'un tuple'))
+    outdated = pool.bb('search', '--outdated').stdout
+    assert 'annee (fra)' in outdated, outdated  # behind in French, not invisible
+    shown = pool.bb('show', 'annee@fra').stdout
+    assert f'# bb: out of date: uses 0x{parse[:12]}..., saving picks 0x{newer[:12]}...' in shown
+    assert "parse_date = bb.resolve('analyser_date')" in shown
+
+    # Updated: paid in French, its draft still in French
+    updated = pool.bb('update', 'annee@fra')
+    assert updated.returncode == 0, updated.stderr
+    shown = pool.bb('show', 'annee@fra').stdout
+    assert 'out of date' not in shown
+    assert "parse_date = bb.resolve('analyser_date')" in shown
 
 
 def test_bad_names_are_refused(tmp_path):

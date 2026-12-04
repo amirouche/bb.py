@@ -4511,7 +4511,12 @@ def lineage_end_steps(func_hash: str, lang: str, alias: str = None, step: str = 
     Where func_hash's lineage is now: the current steps a caller following it gets.
 
     From step when the caller recorded the step of func_hash it follows
-    (its own step's 'follows'): one code may sit in two lineages, and the
+    (its own step's 'follows'), but only while func_hash has no name in
+    lang: a step of another language is what the reference meant before
+    the function was translated there (bb.resolve falls back to the
+    other languages), and once lang has one, what the caller follows is
+    lang's lineage, under the name it goes by there, as saving it would
+    (lineage_followed_step). One code may sit in two lineages, and the
     step says which. Otherwise followed in lang, under the name the
     caller knows it by there (alias when it is one of its names, see
     lineage_name_for); in every language when func_hash has no lineage in
@@ -4520,7 +4525,8 @@ def lineage_end_steps(func_hash: str, lang: str, alias: str = None, step: str = 
     has several ends; [] when no current version is left.
     """
     steps = lineage_index()['steps']
-    if step in steps and steps[step]['function'] == func_hash:
+    if step in steps and steps[step]['function'] == func_hash \
+            and (steps[step]['lang'] == lang or not lineage_steps_on(func_hash, lang)):
         reached = lineage_reach([step])
     elif lineage_steps_on(func_hash, lang):
         reached = lineage_follow(func_hash, lang, lineage_name_for(func_hash, lang, alias))
@@ -9802,10 +9808,13 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
             if dep in pins:
                 continue
             steps = lineage_index()['steps']
-            if recorded.get(dep) in steps and steps[recorded[dep]]['function'] == dep:
+            recorded_step = steps[recorded[dep]] if recorded.get(dep) in steps else {}
+            if recorded_step.get('function') == dep and (recorded_step.get('lang') == lang
+                                                        or not lineage_steps_on(dep, lang)):
                 start = [recorded[dep]]
             elif lineage_steps_on(dep, lang):
-                # Saved before steps said what they follow: by the name it is used by
+                # Followed in update's language, by the name it is used by: a step of another
+                # language is what the reference meant before the function was translated
                 start = lineage_steps_on(dep, lang, lineage_name_for(dep, lang, aliases.get(dep)))
             else:
                 start = lineage_steps_on(dep)
