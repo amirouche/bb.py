@@ -1,4 +1,4 @@
-.PHONY: help lint check check-with-coverage clean miss
+.PHONY: help lint types check check-with-coverage clean miss
 
 # Default target - show help
 help: ## Show this help message with all available targets
@@ -10,6 +10,9 @@ help: ## Show this help message with all available targets
 
 lint: ## Check the code with ruff
 	@uv run ruff check .
+
+types: ## Check types with ty (not yet clean)
+	@uv run ty check bb.py
 
 check: ## Run pytest tests
 	@echo "========================================"

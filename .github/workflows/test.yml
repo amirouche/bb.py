@@ -38,6 +38,12 @@ jobs:
       run: |
         uv run ruff check .
 
+    - name: Check types with ty (reports only, not yet clean)
+      if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+      continue-on-error: true
+      run: |
+        uv run ty check bb.py
+
     - name: Run tests with pytest
       run: |
         uv run pytest -v --tb=short
