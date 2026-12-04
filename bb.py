@@ -1963,6 +1963,8 @@ def code_save(hash_value: str, lang: str, normalized_code: str, docstring: str,
         if previous:
             old, new = (dict(mapping_load_json(hash_value, lang, m))
                         for m in (index['steps'][previous]['mapping'], mapping_hash))
+            # The comment may well say why the link was made
+            old.pop('comment', None), new.pop('comment', None)
             linked_only = old.pop('terms', None) != new.pop('terms', None) and old == new
         if linked_only:
             lineage_save(previous, hash_value, lang, mapping_hash, 'document', comment)

@@ -207,6 +207,61 @@ def test_update_keeps_links(tmp_path):
     assert first not in shown and f'# bb: term amount: 0x{money[:12]}' in shown
 
 
+def test_a_relink_with_a_comment_keeps_one_current_mapping(tmp_path):
+    pool = Pool(tmp_path)
+    add(pool, tmp_path, CHARGE)
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    linked = add(pool, tmp_path, CHARGE, '--pick', f'amount=0x{money}', '--comment', 'link')
+    assert linked.returncode == 0, linked.stderr
+    assert sorted(s['relation'] for s in steps_of(tmp_path)) == ['add', 'document']
+    assert 'Multiple mappings' not in pool.bb('show', 'charge@eng').stdout
+
+
+def test_an_alias_takes_a_function_pick_and_a_sense_pick(tmp_path):
+    pool = Pool(tmp_path)
+    one = hash_of(pool.edit('double', 'def double(n):\n    """Twice."""\n    return 2 * n\n'))
+    other = hash_of(add(pool, tmp_path, 'def double(n):\n    """Twice."""\n    return n + n\n'))
+    meaning = sense(pool, 'double@eng', 'Twice as much.')
+    caller = ('import bb\ndouble = bb.resolve("double")\n\n\ndef charge(amount):\n'
+              '    """Charge."""\n    return double(amount)\n')
+    added = add(pool, tmp_path, caller, '--pick', f'double=0x{one}', '--pick', f'double=0x{meaning}')
+    assert added.returncode == 0, added.stderr
+    assert other != one and f'Import: double -> 0x{one}' in added.stdout
+    assert terms_of(tmp_path, hash_of(added)) == [{'double': meaning}]
+
+
+def test_a_prefix_matching_a_function_and_a_sense_is_refused(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(bb, 'glossary_scan', lambda: {'abcdef' + '0' * 58: {}})
+    monkeypatch.setattr(bb, 'helper_find_heads_by_name', lambda name: (['abcdef' + '1' * 58], None))
+    with pytest.raises(SystemExit):
+        bb.glossary_split_picks(['double=0xabcdef'])
+    assert 'both a function and a sense' in capsys.readouterr().err
+
+
+def test_a_sense_pick_through_scratchpad(tmp_path):
+    pool = Pool(tmp_path)
+    func = hash_of(add(pool, tmp_path, CHARGE))
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    pad = tmp_path / 'pad.md'
+    pool.bb('scratchpad', 'charge@eng', str(pad))
+    saved = pool.bb('scratchpad', 'charge@eng', str(pad), '--pick', f'amount=0x{money}', '-m', 'link')
+    assert saved.returncode == 0, saved.stderr
+    assert {'amount': money} in terms_of(tmp_path, func)
+
+
+def test_a_sense_pick_through_translate_tree(tmp_path):
+    pool = Pool(tmp_path)
+    func = hash_of(add(pool, tmp_path, CHARGE))
+    somme = sense(pool, 'somme@fra', 'Une somme.')
+    leaf = tmp_path / 'tree.fra.md'
+    pool.bb('translate', '--tree', 'charge@eng', 'fra', str(leaf))
+    leaf.write_text(leaf.read_text().replace('- charge -> \n', '- charge -> facturer\n')
+                    .replace('- amount -> \n', '- amount -> montant\n'))
+    saved = pool.bb('translate', '--tree', 'charge@eng', 'fra', str(leaf), '--pick', f'montant=0x{somme}')
+    assert saved.returncode == 0, saved.stdout + saved.stderr
+    assert list(mapping_files(tmp_path, func, 'fra').values())[0]['terms'] == {'montant': somme}
+
+
 def test_senses_are_content_addressed_and_listed(tmp_path):
     pool = Pool(tmp_path)
     money = sense(pool, 'amount@eng', 'A sum of money.')
