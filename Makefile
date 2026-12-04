@@ -1,4 +1,4 @@
-.PHONY: help check check-with-coverage clean miss
+.PHONY: help lint check check-with-coverage clean miss
 
 # Default target - show help
 help: ## Show this help message with all available targets
@@ -7,6 +7,9 @@ help: ## Show this help message with all available targets
 	@echo ""
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-25s\033[0m %s\n", $$1, $$2}'
 	@echo ""
+
+lint: ## Check the code with ruff
+	@uv run ruff check .
 
 check: ## Run pytest tests
 	@echo "========================================"

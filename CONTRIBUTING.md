@@ -25,6 +25,11 @@ Run the test suite:
 uv run pytest
 ```
 
+Lint the code (CI does too):
+```bash
+uv run ruff check .
+```
+
 > **Note on PATH**: The transcript tests execute `bb` directly through the shell. The virtual environment's `bin` directory must be on your `PATH`; otherwise transcript tests will fail with `bb: not found`. `uv run pytest` automatically handles this environment PATH setup. If invoking pytest manually, ensure the virtual environment is activated (`source .venv/bin/activate`) so `bb` is available in your shell.
 
 ### 3. Try bb in a Throwaway Pool
@@ -63,6 +68,7 @@ This command outputs all CLI commands, their arguments, and usage patterns in a 
 - `make help` — list all targets
 - `make check` — run all tests
 - `make check-with-coverage` — run tests with coverage report (generates `htmlcov/`)
+- `make lint` — check the code with ruff
 - `make miss` — list functions below 80% coverage, least covered first
 - `make clean` — remove generated files (htmlcov, .coverage, __pycache__)
 

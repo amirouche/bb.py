@@ -33,6 +33,11 @@ jobs:
       run: |
         uv sync --dev
 
+    - name: Lint with ruff
+      if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+      run: |
+        uv run ruff check .
+
     - name: Run tests with pytest
       run: |
         uv run pytest -v --tb=short
