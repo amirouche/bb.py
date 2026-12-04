@@ -141,7 +141,7 @@ Error: Refusing to run code you have not reviewed (1 function(s) to approve).
 | Command | Purpose |
 |---------|---------|
 | `bb whoami signing-key PATH` | Sign your reviews with this SSH key (PATH.pub next to it) |
-| `bb review do X -m COMMENT` | Answer for security, correctness and readability: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
+| `bb review do X --comment=COMMENT` | Answer for security, correctness and readability: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
 | `bb review list X` | Every review of X, newest first, each with its id (`bb log 0x...` shows one): `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
 | `bb trust publish` | Add yourself to the shared list of peers |
 | `bb trust import` | Copy peers from the shared list into yours, one by one |
