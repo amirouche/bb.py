@@ -59,6 +59,13 @@ def test_callers_wait_for_a_translation(tmp_path):
         assert f'waits: {why}' in updated.stdout
         assert 'up to date' not in updated.stdout
 
+    # A draft carrying the note saves unchanged
+    kept = tmp_path / 'annee.md'
+    pool.bb('edit', 'annee@fra', str(kept))
+    assert f'# bb: waits: {why}' in kept.read_text()
+    resaved = pool.bb('edit', 'annee@fra', str(kept), '-m', 'z')
+    assert resaved.returncode == 0, resaved.stderr
+
     # Translated: ordinary debt, which bb update pays
     translate(pool, tmp_path, f'0x{new}@eng', 'b.fra.md', {'parse_date': 'analyser_date', 'text': 'texte'})
     shown = pool.bb('show', 'annee@fra').stdout
