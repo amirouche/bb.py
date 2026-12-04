@@ -84,7 +84,10 @@ Writing functions for the pool:
   function keeps the versions it was saved with until someone edits it
   (its debt, listed by bb search --outdated and noted in drafts as
   `# bb: out of date`). `bb update app@lang` pays the debt of app and
-  everything it uses at once.
+  everything it uses at once. What has a newer version in another
+  language only is not debt yet: whatever uses it, however far up, is
+  told it waits (`# bb: waits:` in drafts, bb search, bb update) until
+  someone translates it.
 - Checks run the function they test, with what it imports from the pool.
   bb runs only code you have read: functions you saved yourself (bb add,
   bb edit, recorded in your private state) and functions you approved
@@ -123,7 +126,7 @@ Writing functions for the pool:
   alias): use one name, or give them different code. An edit in one
   language leaves the other languages on their version until someone
   translates it (bb latest, bb search --outdated and bb tree say "not yet
-  translated").
+  translated", and what uses it is told it waits).
 - One name may hold several functions, each right on its own premises.
   `bb edit name@lang --fork -m why` saves another function on purpose
   instead of a newer version: the edited one stays current, nothing
@@ -5107,6 +5110,47 @@ def search_untranslated(func_hash: str) -> List[Tuple[str, str]]:
                    for other in lineage_waiting(s)})
 
 
+def lineage_waits(step_id: str) -> List[Tuple[str, str, str, str]]:
+    """
+    The translations a step's function waits for, through what it uses.
+
+    Each use (pins aside) is followed as saving would, in the step's
+    language, and so on down the tree. A version reached that way which
+    has something newer in another language only (lineage_waiting) is
+    waited for: bb update cannot pay it, a translation can.
+
+    Returns:
+        Sorted (hash, name of the function waited for, language with the
+        newer version, language it is not yet translated to)
+    """
+    index = lineage_index()
+    steps = index['steps']
+    record = steps.get(step_id)
+    memo = index.setdefault('waits_memo', {})
+    if record is None or step_id in memo:
+        return memo.get(step_id, [])
+    memo[step_id] = []  # a step met again on its own way down adds nothing
+    found: Set[Tuple[str, str, str, str]] = set()
+    for alias, (dep, followed) in lineage_step_references(step_id).items():
+        for end in lineage_end_steps(dep, record['lang'], alias, followed):
+            on = steps[end]
+            found |= {(on['function'], on['name'], newer, on['lang']) for newer in lineage_waiting(end)}
+            found |= set(lineage_waits(end))
+    memo[step_id] = sorted(found)
+    return memo[step_id]
+
+
+def search_waits(func_hash: str) -> List[Dict[str, str]]:
+    """The translations some current name of a function waits for (see lineage_waits)."""
+    found = {wait for step_id in lineage_current_steps(function=func_hash) for wait in lineage_waits(step_id)}
+    return [{'hash': h, 'name': name, 'newer': newer, 'lang': here} for h, name, newer, here in sorted(found)]
+
+
+def helper_describe_wait(name: str, newer: str, here: str) -> str:
+    """What a function waiting for a translation is told."""
+    return f"{name}, newer in {newer}, not yet translated to {here}"
+
+
 def search_behind(index: Dict[str, Any]) -> Dict[str, List[str]]:
     """
     Current functions that must follow once what they use is brought up to date.
@@ -5295,6 +5339,8 @@ def search_describe(index: Dict[str, Any], func_hash: str, approved: Set[str],
         'aliases': dict(mapping.get('alias_mapping') or {}),
         'behind': (behind or {}).get(func_hash, []),
         'untranslated': [list(pair) for pair in search_untranslated(func_hash)],
+        # What it uses, at any depth, that waits for a translation
+        'waits': search_waits(func_hash),
         # Under any name of the function; 'pins' says which names and whether the version is still current
         'pinned': [pin['hash'] for pin in pins],
         'pins': pins,
@@ -5361,7 +5407,8 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
                   and the functions above them that must follow (behind);
                   ends with the `bb update` commands that settle it all.
                   Also versions waiting for a translation: a newer version
-                  in another language, not yet translated to this one
+                  in another language, not yet translated to this one,
+                  and what uses them, at any depth (waits)
     --uses X      functions that import X directly
     --similar     functions whose code looks like another current function,
                   or that one code carries under several names
@@ -5433,7 +5480,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
     if pinned:
         results = [r for r in results if r['pinned']]
     if outdated:
-        results = [r for r in results if r['outdated'] or r['behind'] or r['untranslated']]
+        results = [r for r in results if r['outdated'] or r['behind'] or r['untranslated'] or r['waits']]
     if uses_hash:
         results = [r for r in results if r['hash'] in index['importers'].get(uses_hash, [])
                    and search_uses_under_name(index['functions'][r['hash']], uses_hash, uses)]
@@ -5498,6 +5545,8 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
             status.append(f"behind: uses {names}, which is out of date")
         for newer, here in r['untranslated']:
             status.append(f"newer version in {newer}, not yet translated to {here}")
+        for wait in r['waits']:
+            status.append(f"waits: uses {helper_describe_wait(wait['name'], wait['newer'], wait['lang'])}")
         if r['pinned']:
             status.append(f"{len(r['pinned'])} pinned")
         if r.get('same_code'):
@@ -6876,6 +6925,10 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
             note += (f"# bb: {len(heads)} functions are called {name}: this follows 0x{ends[0][:12]}... "
                      f"and saving keeps to it (--pick follows another)\n")
             note += ''.join(f"# bb:   {line}\n" for line in resolve_describe_candidates(name, lang, heads, ends[0]))
+        waits = {(steps[end]['name'], newer, steps[end]['lang'])
+                 for end in end_steps for newer in lineage_waiting(end)}
+        waits |= {wait[1:] for end in end_steps for wait in lineage_waits(end)}
+        note += ''.join(f"# bb: waits: {helper_describe_wait(*wait)}\n" for wait in sorted(waits))
         return f"{note}{alias} = bb.resolve({name!r})"
 
     replacements = []
@@ -9762,6 +9815,9 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
     rest is updated anyway. What failed is printed, and bb update exits
     with status 1; bb edit the function to adapt it, then update again.
 
+    What is newer in another language only cannot be paid here: each
+    translation waited for is printed (`waits:`), exit status 0.
+
     ```
     bb update app@eng -m "use the new layout everywhere"
     ```
@@ -9865,8 +9921,14 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
     root_step = end_step(root, start) or start[0]
     new_step = update(root_step)
     new_root = lineage_index()['steps'][new_step]['function']
+    waits = [helper_describe_wait(*wait[1:]) for wait in lineage_waits(new_step)]
     if not rewritten and not failed:
-        print(f"{helper_function_label(root)} is up to date: nothing to save")
+        if not waits:
+            print(f"{helper_function_label(root)} is up to date: nothing to save")
+            return
+        print(f"{helper_function_label(root)}: nothing to save until a translation is made")
+        for wait in waits:
+            print(f"  waits: {wait}")
         return
     if rewritten:
         print(f"Updated {len(rewritten)} function(s), deepest first:")
@@ -9876,6 +9938,8 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
     else:
         print("Nothing updated.")
     print(f"Hash: 0x{new_root}")
+    for wait in waits:
+        print(f"  waits: {wait}")
     if failed:
         sys.stdout.flush()  # what was updated comes before what was not
         print(f"Not updated, a check failed ({len(failed)}):", file=sys.stderr)
