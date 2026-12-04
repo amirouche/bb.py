@@ -2631,7 +2631,7 @@ def review_order(func_hash: str) -> List[List[str]]:
         if current in requires:
             continue
         if code_detect_schema(current) is None:
-            raise ValueError(f"Function not in the local pool: {current}")
+            raise ValueError(f"Function not in the local pool: 0x{current}")
         data = object_load(current)
         requires[current] = set(code_extract_dependencies(data['normalized_code'])) | set(data.get('checks', []))
         stack.extend(requires[current])
@@ -3759,8 +3759,10 @@ def helper_resolve_translation(identifier: str) -> str:
     parts = identifier.split('@')
     if len(parts) == 3:
         func_hash, lang, mapping_hash = parts
-        if helper_is_hash(func_hash):
-            func_hash = helper_parse_identifier(func_hash)[0]
+        if not helper_is_hash(func_hash):
+            print(f"Error: Translation not found: {identifier}", file=sys.stderr)
+            sys.exit(1)
+        func_hash = helper_parse_identifier(func_hash)[0]
         mapping_hash = helper_resolve_mapping_prefix(func_hash, lang, mapping_hash)
         if mapping_hash not in [m for m, _ in mappings_list(func_hash, lang)]:
             print(f"Error: Translation not found: {identifier}", file=sys.stderr)
@@ -5200,6 +5202,8 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
     ```
     """
     uses_hash = helper_resolve_to_hash(uses) if uses else None
+    for term in query:
+        helper_refuse_bare_hash(term)
     terms = [term.lower() for term in query]
     index = storage_pool_index()
     functions = index['functions']
@@ -5468,7 +5472,7 @@ def translate_parse_file(text: str, hash_value: str, source_lang: str, target_la
     lines = text.split('\n')
     marker = next((TRANSLATE_MARKER_RE.match(l.strip()) for l in lines if TRANSLATE_MARKER_RE.match(l.strip())), None)
     if marker is None:
-        raise ValueError("no <!-- bb:translate ... --> line: start from the file bb translate writes")
+        raise ValueError("no <!-- bb:translate 0x<hash>@lang@0x<mapping> lang --> line: start from the file bb translate writes")
     if (marker.group(1), marker.group(2), marker.group(4)) != (hash_value, source_lang, target_lang):
         raise ValueError(f"the file translates 0x{marker.group(1)[:12]}...@{marker.group(2)} into "
                          f"{marker.group(4)}, not this function and these languages")
@@ -5518,7 +5522,7 @@ def translate_parse_file(text: str, hash_value: str, source_lang: str, target_la
     target_names = read('Names', by_source)
     target_aliases = read('Aliases', by_alias)
     taken = {}
-    for key, target in list(target_names.items()) + [(f"alias {h[:12]}", a) for h, a in target_aliases.items()]:
+    for key, target in list(target_names.items()) + [(f"alias 0x{h[:12]}", a) for h, a in target_aliases.items()]:
         if target in taken:
             problems.append(f"'{target}' is given to two names")
         taken[target] = key
@@ -8270,7 +8274,7 @@ def code_load_normalized(func_hash: str, cache: Dict[str, Callable] = None,
 
     namespace: Dict[str, Any] = {'bb': code_load_refs(tree, cache)}
     try:
-        exec(compile(tree, f'<bb {func_hash[:12]}>', 'exec', optimize=0), namespace)
+        exec(compile(tree, f'<bb 0x{func_hash[:12]}>', 'exec', optimize=0), namespace)
     except Exception as e:
         raise ValueError(f"0x{func_hash[:12]}... failed to load: {type(e).__name__}: {e}")
 

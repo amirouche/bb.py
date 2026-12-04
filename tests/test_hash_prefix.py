@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 
+from tests.test_anchor import STAND_IN
 from tests.test_import_by_name import BB, Pool, hash_of
 
 ECHO_CODE = 'def echo(a):\n    """Echo."""\n    return a\n'
@@ -193,3 +194,55 @@ def test_json_output_carries_0x(tmp_path):
         res = pool.bb(*args, '--json')
         assert res.returncode == 0, (args, res.stderr)
         assert not re.search(r'(?<!0x)(?<![0-9a-f])[0-9a-f]{64}', res.stdout.replace("bb.ref('0x", '')), (args, res.stdout)
+
+
+def test_search_refuses_a_bare_hash_and_finds_a_0x_one(tmp_path):
+    pool = Pool(tmp_path)
+    echo, _ = saved(pool.add('echo', ECHO_CODE))
+    pool.add('app', f'import bb\necho = bb.ref("0x{echo}")\n\n\ndef app(a):\n    """App."""\n    return echo(a)\n')
+
+    for term in (f'0x{echo}', f'0x{echo[:12]}'):
+        assert 'Name: app (eng)' in pool.bb('search', term).stdout, term
+    refused = pool.bb('search', echo)
+    assert refused.returncode == 1 and f'with 0x: 0x{echo}' in refused.stderr
+
+
+def test_worklog_does_not_write_a_name_as_a_hash(tmp_path):
+    pool = Pool(tmp_path)
+    pool.add('echo', ECHO_CODE)
+
+    refused = pool.bb('worklog', 'new', 'echo@eng@0x123456', '-m', 'no')
+    assert refused.returncode == 1 and 'Translation not found: echo@eng@0x123456' in refused.stderr
+    assert '0xecho' not in refused.stderr
+
+
+def test_no_command_prints_a_bare_hash(tmp_path):
+    """Whatever bb says or writes in a draft, a hash in it carries 0x (paths and UUIDs aside)."""
+    pool = Pool(tmp_path)
+    stand_in = tmp_path / 'ots.py'
+    stand_in.write_text(STAND_IN)
+    pool.env['BB_OTS'] = f'{sys.executable} {stand_in}'
+    echo, mapping = saved(pool.add('echo', ECHO_CODE))
+    app = hash_of(pool.add('app', 'import bb\necho = bb.resolve("echo")\n\n\ndef app(a):\n'
+                                  '    """App."""\n    return echo(a)\n'))
+    draft, translation = tmp_path / 'draft.md', tmp_path / 'fra.md'
+    commands = [('edit', 'app@eng', str(draft)), ('translate', 'echo@eng', 'fra', str(translation)),
+                ('worklog', 'new', 'app@eng', '-m', 'note'), ('worklog', 'list'), ('log',), ('show', 'app@eng'),
+                ('show', 'app'), ('latest', 'app@eng'), ('search', 'app'), ('search', 'app', '--json'),
+                ('caller', f'0x{echo}'), ('caller', f'0x{echo}', '--json'), ('tree', 'app@eng'),
+                ('tree', 'app@eng', '--json'), ('reviews', 'app@eng'), ('reviews', 'app@eng', '--json'),
+                ('validate',), ('validate', f'0x{app}'), ('validate', '--checks'), ('anchor',),
+                ('anchor', '--status'), ('anchor', '--snapshots'), ('compile', 'app@eng', '-o', str(tmp_path / 'm.py')),
+                ('rm', f'0x{echo}'), ('run', 'app@eng', '1'), ('rm', 'echo@fra')]
+    printed = []
+    for args in commands:
+        res = pool.bb(*args)
+        printed.append((args, res.stdout + res.stderr))
+    review = subprocess.run([sys.executable, str(BB), 'review', 'app@eng'], input='y\n' * 20, text=True,
+                            capture_output=True, env=pool.env)
+    printed += [('review', review.stdout + review.stderr), ('draft', draft.read_text()),
+                ('translation', translation.read_text())]
+
+    for what, text in printed:
+        text = re.sub(r'\S*/\S*', '', text)  # file paths hold bare hashes
+        assert not re.search(r'(?<![0-9a-fx-])[0-9a-f]{12,}(?![0-9a-f-])', text), (what, text)
