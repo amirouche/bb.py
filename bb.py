@@ -5418,6 +5418,11 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
                   side by side, then share, fork or leave apart
     --compare     run functions sharing a name against each other's checks
                   (approved code only) and say what it shows
+    --near X      the current functions closest to X (name@lang, 0x<hash>
+                  or FILE.py[@lang], a file without @lang being read in your
+                  first language), closest first, each with why: structure,
+                  words found, shared dependencies. Nothing is saved or run.
+                  --limit N lists N (10)
     --json        machine-readable output
     ```
     """
@@ -6522,6 +6527,118 @@ def search_near_reasons(result: Dict[str, Any]) -> str:
     if shared:
         reasons.append(f"{shared} shared dependenc{'y' if shared == 1 else 'ies'}")
     return ', '.join(reasons)
+
+
+def search_near_candidates(index: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """The profile (search_near_profile) of every current function that is not a check."""
+    return {func_hash: search_near_function(function) for func_hash, function in index['functions'].items()
+            if func_hash in index['current'] and func_hash not in index['checked_by']}
+
+
+def search_near_function(function: Dict[str, Any]) -> Dict[str, Any]:
+    """The profile of a pool function (from storage_scan_functions)."""
+    mappings = [m for found in function['all_mappings'].values() for m in found]
+    return search_near_profile(function['normalized_code'], mappings)
+
+
+def search_near_draft(path: str, lang: str) -> Dict[str, Any]:
+    """
+    The profile of a function in a file, read only: nothing is saved, run or asked.
+
+    A bb.resolve whose name several functions answer to counts each of
+    them as a dependency; one nobody has is left out. Both are said on
+    stderr.
+
+    Returns:
+        A search_near_profile, with 'hash': the hash saving would give
+        when every reference names one function
+    """
+    try:
+        source = Path(path).read_text(encoding='utf-8')
+        tree = ast.parse(source)
+        code_extract_definition(tree)
+        spans, others, unknown = [], set(), '0' * 64
+        for node in ast.walk(tree):
+            name = code_latest_name(node)
+            if name is None:
+                continue
+            heads = helper_resolve_heads(name, lang)[0]
+            if not heads:
+                print(f"Note: no function called '{name}': left out of the comparison", file=sys.stderr)
+            elif len(heads) > 1:
+                print(f"Note: {len(heads)} functions answer to '{name}': all count as dependencies",
+                      file=sys.stderr)
+                others |= set(heads)
+            spans.append((node, f"bb.ref('0x{heads[0] if heads else unknown}')"))
+        tree = ast.parse(code_replace_spans(source, spans))
+        _, code, docstring, name_mapping, alias_mapping = code_normalize(tree, lang)
+    except (OSError, SyntaxError, ValueError) as e:
+        print(f"Error: cannot read {path} as a function: {e}", file=sys.stderr)
+        sys.exit(1)
+    mapping = {'name_mapping': name_mapping, 'docstring': docstring, 'alias_mapping': alias_mapping}
+    dependencies = (set(code_extract_dependencies(code)) | others) - {unknown}
+    profile = search_near_profile(code, [mapping], dependencies)
+    profile['hash'] = code_compute_function_hash(code)
+    return profile
+
+
+def command_search_near(identifier: str, limit: int = 10, as_json: bool = False):
+    """
+    bb search --near X: the current functions closest to X, with why.
+
+    X is name@lang, 0x<hash> or FILE.py[@lang] (a file without @lang is
+    read in your first bb whoami language). See search_near_rank.
+    """
+    if limit < 1:
+        print("Error: --limit takes a number of 1 or more", file=sys.stderr)
+        sys.exit(1)
+    index = storage_pool_index()
+    part, _, lang = identifier.partition('@')
+    if part.endswith('.py'):
+        if not lang:
+            languages = storage_read_config()['user'].get('languages') or []
+            if not languages:
+                print(f"Error: say the language of the file ({part}@eng), or set yours with "
+                      f"bb whoami language", file=sys.stderr)
+                sys.exit(1)
+            lang = languages[0]
+        if not re.fullmatch(r'[a-z]{3}', lang):
+            print(f"Error: a language is 3 letters (eng, fra...), not '{lang}'", file=sys.stderr)
+            sys.exit(1)
+        query = search_near_draft(part, lang)
+        own, same = set(), query['hash'] if query['hash'] in index['functions'] else None
+    else:
+        func_hash = helper_resolve_to_hash(identifier)
+        function = index['functions'][func_hash]
+        query = search_near_function(function)
+        own, same = helper_lineage(func_hash) | set(function['checks']), None
+
+    corpus = {h: p for h, p in search_near_candidates(index).items()
+              if h not in own and not (own and func_hash in helper_lineage(h))}
+    results = search_near_rank(query, corpus)
+    # The very code of the file, already in the pool, comes first
+    results.sort(key=lambda r: r['hash'] != same)
+    described = []
+    for r in results[:limit]:
+        function = index['functions'][r['hash']]
+        shown = helper_display_language(function, [lang] if lang else None)
+        described.append({'hash': r['hash'], 'name': function['names'].get(shown), 'lang': shown,
+                          'languages': sorted(function['names']), 'same_code': r['hash'] == same,
+                          'structure': r['structure'], 'words': r['words'],
+                          'shared_dependencies': r['shared_dependencies']})
+    if as_json:
+        helper_print_json(described)
+        return
+    print(f"Near {identifier} ({len(described)} closest)")
+    print("=" * 80)
+    if not described:
+        print("Nothing near")
+    for r in described:
+        print()
+        print(f"Name: {r['name']} ({r['lang']})")
+        print(f"Hash: 0x{r['hash']}")
+        print(f"Near: {'same code, ' if r['same_code'] else ''}{search_near_reasons(r)}")
+        print(f"View: bb show 0x{r['hash']}@{r['lang']}")
 
 
 def code_pinned_refs(source_code: str) -> Set[str]:
@@ -11166,6 +11283,9 @@ def _build_parser():
     search_parser.add_argument('--compare', action='store_true',
                                help="Run functions sharing a name against each other's checks "
                                     "(approved code only): interchangeable, covers, incompatible")
+    search_parser.add_argument('--near', metavar='X', default=None,
+                               help='Rank functions by closeness to X: name@lang, 0x<hash> or FILE.py[@lang]')
+    search_parser.add_argument('--limit', type=int, default=None, help='With --near: how many to list (10)')
     search_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
 
     # Latest command
@@ -11311,6 +11431,16 @@ def main_dispatch():
             parser.parse_args([args.command, '--help'])
     elif args.command == 'log':
         command_log(args.identifier)
+    elif args.command == 'search' and args.near is not None:
+        others = (args.query or args.all_versions or args.untested or args.unreviewed or args.diverged
+                  or args.unused or args.uses or args.outdated or args.similar or args.pinned or args.compare)
+        if others:
+            print("Error: --near takes no words and no other filter (only --limit and --json)", file=sys.stderr)
+            sys.exit(1)
+        command_search_near(args.near, limit=10 if args.limit is None else args.limit, as_json=args.as_json)
+    elif args.command == 'search' and args.limit is not None:
+        print("Error: --limit goes with --near", file=sys.stderr)
+        sys.exit(1)
     elif args.command == 'search':
         command_search(args.query, all_versions=args.all_versions, as_json=args.as_json,
                        untested=args.untested, unreviewed=args.unreviewed, diverged=args.diverged,
