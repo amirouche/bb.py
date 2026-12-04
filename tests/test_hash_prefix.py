@@ -246,3 +246,26 @@ def test_no_command_prints_a_bare_hash(tmp_path):
     for what, text in printed:
         text = re.sub(r'\S*/\S*', '', text)  # file paths hold bare hashes
         assert not re.search(r'(?<![0-9a-fx-])[0-9a-f]{12,}(?![0-9a-f-])', text), (what, text)
+
+
+def test_log_names_a_step_a_message_and_a_snapshot(tmp_path):
+    pool = Pool(tmp_path)
+    stand_in = tmp_path / 'ots.py'
+    stand_in.write_text(STAND_IN)
+    pool.env['BB_OTS'] = f'{sys.executable} {stand_in}'
+    pool.add('echo', ECHO_CODE)
+    message = re.search(r'Message hash: 0x(\w+)',
+                        pool.bb('worklog', 'new', 'echo@eng', '-m', 'a note').stdout)[1]
+    step = re.search(r'^Step: 0x(\w+)', pool.bb('log').stdout, re.M)[1]
+    assert pool.bb('anchor').returncode == 0
+    snapshot = next((tmp_path / 'bb' / 'anchor').glob('*.json')).stem
+
+    for full, expected in ((step, f'Step: 0x{step}'), (message, 'a note'), (snapshot, f'Snapshot: 0x{snapshot}')):
+        for written in (f'0x{full}', f'0x{full[:12]}'):
+            shown = pool.bb('log', written)
+            assert shown.returncode == 0 and expected in shown.stdout, (written, shown.stdout, shown.stderr)
+        refused = pool.bb('log', full)
+        assert refused.returncode == 1 and f'with 0x: 0x{full}' in refused.stderr
+
+    unknown = pool.bb('log', '0x' + '0' * 64)
+    assert unknown.returncode == 1 and 'No function, step, message or snapshot' in unknown.stderr

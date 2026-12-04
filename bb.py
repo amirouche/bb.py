@@ -3448,13 +3448,62 @@ def command_anchor(identifier: str = None, upgrade: bool = False, verify: bool =
         sys.exit(1)
 
 
+def log_resolve_hash(written: str) -> Tuple[str, str]:
+    """
+    What a hash given to bb log names: (kind, full hash), the kind being
+    'function', 'step', 'message' or 'snapshot'.
+
+    written is 0x and a full hash or a prefix (6 to 64 hex characters).
+    Exits with error if nothing or several things match.
+    """
+    prefix = written.lower().removeprefix('0x')
+    if not _HASH_PREFIX_RE.fullmatch(prefix):
+        print(f"Error: Invalid hash: {written} (expected 0x and 6 to 64 hex characters)", file=sys.stderr)
+        sys.exit(1)
+    known = {'function': storage_list_functions(),
+             'step': lineage_index()['steps'],
+             'message': [h for worklog in worklog_list() for translations in worklog['messages'].values()
+                         for h, _ in translations],
+             'snapshot': snapshot_scan()[0]}
+    matches = sorted({(kind, h) for kind, hashes in known.items() for h in hashes
+                      if h.startswith(prefix) and _HASH_RE.fullmatch(h)})
+    if not matches:
+        print(f"Error: No function, step, message or snapshot matches {written}", file=sys.stderr)
+        sys.exit(1)
+    if len(matches) > 1:
+        print(f"Error: Several hashes match {written}:", file=sys.stderr)
+        for kind, found in matches:
+            print(f"  {kind} 0x{found}", file=sys.stderr)
+        sys.exit(1)
+    return matches[0]
+
+
+def log_show_snapshot(snapshot_id: str):
+    """bb log of one snapshot: what it is and what it added and removed."""
+    record = snapshot_scan()[0][snapshot_id]
+    print(f"Snapshot: 0x{snapshot_id}")
+    print(f"Date: {(record.get('metadata') or {}).get('created', 'unknown')}")
+    for line in anchor_log_lines(snapshot_path(snapshot_id)):
+        print(line)
+    print(f"Files: {record.get('count')}")
+    for previous in record['previous']:
+        print(f"Previous: 0x{previous}")
+    for path in sorted(record['added']):
+        print(f"  added: {path}")
+    for path in record['removed']:
+        print(f"  removed: {path}")
+
+
 def command_log(identifier: str = None):
     """
     Show the history of the pool: functions, lineage steps and worklogs, newest first.
 
     With NAME (NAME@lang for one language), only that name's history: its
     lineage steps, the functions they saved and the worklogs attaching
-    them. With a hash, the steps on that function.
+    them. With a hash (0x..., in full or a prefix) of a function, the
+    steps on that function; of a lineage step, that step; of a worklog
+    message, that message and its worklog; of a snapshot (bb anchor
+    --snapshots), what it added and removed.
 
     Functions show their names, author and languages. Lineage steps show
     what happened to a name in a language (add, edit, document, rename,
@@ -3468,19 +3517,27 @@ def command_log(identifier: str = None):
     entries = []
     functions = storage_scan_functions()
     steps = lineage_index()['steps']
-    keep_steps = keep_functions = None
+    keep_steps = keep_functions = message_hash = None
     if identifier:
         name, _, lang = identifier.partition('@')
         helper_refuse_bare_hash(name)
+        kind = None
         if name.startswith(('0x', '0X')):
-            name = helper_resolve_hash_prefix(name)
-        if _HASH_RE.fullmatch(name):
+            kind, name = log_resolve_hash(name)
+        if kind == 'snapshot':
+            log_show_snapshot(name)
+            return
+        if kind == 'step':
+            keep_steps, keep_functions = {name}, set()
+        elif kind == 'message':
+            message_hash, keep_steps, keep_functions = name, set(), set()
+        elif kind == 'function':
             keep_steps = {i for i, r in steps.items() if r['function'] == name}
             keep_functions = {name}
         else:
             keep_steps = {i for i, r in steps.items() if r['name'] == name and (not lang or r['lang'] == lang)}
             keep_functions = {steps[i]['function'] for i in keep_steps}
-        if not keep_steps and not (keep_functions & set(functions)):
+        if not message_hash and not keep_steps and not (keep_functions & set(functions)):
             print(f"Error: No history for {identifier}", file=sys.stderr)
             sys.exit(1)
         functions = {h: f for h, f in functions.items() if h in keep_functions}
@@ -3518,12 +3575,17 @@ def command_log(identifier: str = None):
         entries.append((metadata.get('created', ''), step_id, lines))
 
     worklogs = worklog_list()
-    if keep_functions is not None:
+    if message_hash:
+        worklogs = [w for w in worklogs if any(h == message_hash for t in w['messages'].values() for h, _ in t)]
+    elif keep_functions is not None:
         worklogs = [w for w in worklogs if any(h in str(reference) for reference in w['references']
                                                for h in keep_functions)]
     for worklog in worklogs:
         metadata = worklog['metadata']
-        _, message = worklog_pick_message(worklog)
+        if message_hash:
+            message = next(text for t in worklog['messages'].values() for h, text in t if h == message_hash)
+        else:
+            _, message = worklog_pick_message(worklog)
         lines = [f"Worklog: {worklog['uuid']}",
                  f"Date: {metadata.get('created', 'unknown')}",
                  *anchor_log_lines(storage_get_worklog_directory() / worklog['uuid'] / 'worklog.json'),
@@ -10750,8 +10812,9 @@ def _build_parser():
 
     # Log command
     log_parser = subparsers.add_parser('log', help='Show functions and worklogs, newest first')
-    log_parser.add_argument('identifier', nargs='?', help="Only this name's history (NAME or NAME@lang), or a hash's "
-                                                    "(hash or prefix, 0x...)")
+    log_parser.add_argument('identifier', nargs='?', help="Only this name's history (NAME or NAME@lang), or what "
+                                                    "a 0x... hash or prefix names: a function, lineage step, worklog "
+                                                    "message or snapshot")
 
     # Search command
     search_parser = subparsers.add_parser('search', help='Search functions by words, status and architecture')
