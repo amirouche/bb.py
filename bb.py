@@ -1479,7 +1479,39 @@ def glossary_hash(record: Dict[str, str]) -> str:
     return hash_compute(json.dumps(record, sort_keys=True, ensure_ascii=False))
 
 
-def glossary_save(lang: str, identifier: str, definition: str, comment: str = "") -> Tuple[str, bool]:
+GLOSSARY_CLOSE_IDENTIFIER = 0.5     # shared character trigrams of two identifiers
+GLOSSARY_CLOSE_DEFINITION = 0.6     # shared words of two definitions
+
+
+class GlossaryCloseError(Exception):
+    """A new sense looks like ones already there; .senses holds their hashes."""
+
+    def __init__(self, senses: List[str]):
+        super().__init__(senses)
+        self.senses = senses
+
+
+def glossary_close(record: Dict[str, str]) -> List[str]:
+    """
+    Senses of the record's language that look like it, by spelling or wording:
+    their identifiers share trigrams (case and "_" aside), or their
+    definitions share words. Meaning is not compared: a synonym described in
+    other words is not found.
+    """
+    def trigrams(identifier):
+        return set(search_words_trigrams(identifier.casefold().replace('_', '')))
+
+    def words(definition):
+        return set(search_words_split(definition))
+
+    mine_name, mine_words = trigrams(record['identifier']), words(record['definition'])
+    return [h for h in glossary_senses(record['lang'])
+            if code_jaccard(mine_name, trigrams(glossary_scan()[h]['identifier'])) >= GLOSSARY_CLOSE_IDENTIFIER
+            or code_jaccard(mine_words, words(glossary_scan()[h]['definition'])) >= GLOSSARY_CLOSE_DEFINITION]
+
+
+def glossary_save(lang: str, identifier: str, definition: str, comment: str = "",
+                  force: bool = False) -> Tuple[str, bool]:
     """
     Record one sense of an identifier in a language. A sense is written once.
 
@@ -1488,6 +1520,7 @@ def glossary_save(lang: str, identifier: str, definition: str, comment: str = ""
 
     Raises:
         ValueError: when the identifier or the definition cannot be used
+        GlossaryCloseError: when it looks like a sense already there, unless force
     """
     definition = unicodedata.normalize('NFC', definition.strip())
     if not definition:
@@ -1497,6 +1530,9 @@ def glossary_save(lang: str, identifier: str, definition: str, comment: str = ""
     path = storage_sense_path(lang, sense_hash)
     if path.exists():
         return sense_hash, False
+    close = [] if force else glossary_close(record)
+    if close:
+        raise GlossaryCloseError(close)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(record, f, indent=2, ensure_ascii=False)
@@ -1878,12 +1914,15 @@ def glossary_report_homonyms(lang: str = None):
         print("No homonyms.")
 
 
-def command_glossary(args: List[str], comment: str = "", synonyms: bool = False, homonyms: bool = False):
+def command_glossary(args: List[str], comment: str = "", synonyms: bool = False, homonyms: bool = False,
+                     force: bool = False):
     """
     The glossary: what identifiers mean, per language.
 
     `bb glossary new NAME@lang "definition"` adds a sense; several senses
-    of one identifier are several records. `bb glossary NAME@lang` lists
+    of one identifier are several records. A sense that looks like one
+    already there (see glossary_close) is refused unless --force.
+    `bb glossary NAME@lang` lists
     them, with the current mappings using each and those using the name
     unlinked. `bb glossary --synonyms [LANG]` and `--homonyms [LANG]`
     report where a language's naming has not converged. Senses never
@@ -1905,7 +1944,14 @@ def command_glossary(args: List[str], comment: str = "", synonyms: bool = False,
             sys.exit(1)
         name, lang = glossary_split_identifier(args[1])
         try:
-            sense_hash, created = glossary_save(lang, name, args[2], comment or "")
+            sense_hash, created = glossary_save(lang, name, args[2], comment or "", force=force)
+        except GlossaryCloseError as e:
+            print(f"Error: {name}@{lang} looks like senses already there. Nothing saved.", file=sys.stderr)
+            for close in e.senses:
+                print(f"  0x{close}  {glossary_describe(close)}", file=sys.stderr)
+                print(f"    to use it for a name when saving: --pick NAME=0x{close}", file=sys.stderr)
+            print("If yours is another sense, run again with --force.", file=sys.stderr)
+            sys.exit(1)
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
@@ -12370,6 +12416,9 @@ def _build_parser():
     glossary_parser.add_argument('--homonyms', action='store_true',
                                  help='One identifier with several senses (ARG: only this language)')
 
+    glossary_parser.add_argument('--force', action='store_true',
+                                 help='Add the new sense even if it looks like one already there')
+
     # Skills command
     skills_parser = subparsers.add_parser('skills', help='Generate skills reference for AI agents')
 
@@ -12421,7 +12470,8 @@ def main_dispatch():
             command_translate(args.identifier, args.target_lang, recursive=args.recursive,
                               file=args.file, comment=args.comment, **linking)
     elif args.command == 'glossary':
-        command_glossary(args.args, comment=args.comment, synonyms=args.synonyms, homonyms=args.homonyms)
+        command_glossary(args.args, comment=args.comment, synonyms=args.synonyms, homonyms=args.homonyms,
+                         force=args.force)
     elif args.command == 'rm':
         command_rm(args.identifier)
     elif args.command == 'run':

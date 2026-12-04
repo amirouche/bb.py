@@ -23,7 +23,7 @@ def test_terms_that_name_no_sense_are_refused():
 
 
 def sense(pool, identifier, definition, *args):
-    added = pool.bb('glossary', 'new', identifier, definition, *args)
+    added = pool.bb('glossary', 'new', identifier, definition, '--force', *args)
     assert added.returncode == 0, added.stderr
     return re.search(r'Sense: 0x([0-9a-f]{64})', added.stdout).group(1)
 
@@ -318,3 +318,28 @@ def test_a_signed_sense_says_so(tmp_path):
     money = sense(pool, 'amount@eng', 'A sum of money.')
     assert (entry(tmp_path, money).parent / 'entry.json.sig').exists()
     assert 'signed: trusted' in pool.bb('glossary', 'amount@eng').stdout
+
+
+@pytest.mark.parametrize('identifier, definition', [
+    ('amount@eng', 'Something else entirely.'),   # same identifier
+    ('Amounts@eng', 'Something else entirely.'),  # close spelling
+    ('total@eng', 'A sum of cash.'),              # close wording
+])
+def test_a_close_sense_is_refused_unless_forced(tmp_path, identifier, definition):
+    pool = Pool(tmp_path)
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    refused = pool.bb('glossary', 'new', identifier, definition)
+    assert refused.returncode == 1
+    assert f'--pick NAME=0x{money}' in refused.stderr and '--force' in refused.stderr
+    assert len(list((tmp_path / 'bb' / 'pool' / 'glossary').rglob('entry.json'))) == 1
+    assert pool.bb('glossary', 'new', identifier, definition, '--force').returncode == 0
+
+
+def test_an_unlike_sense_another_language_or_the_same_again_needs_no_force(tmp_path):
+    pool = Pool(tmp_path)
+    sense(pool, 'amount@eng', 'A sum of money.')
+    for identifier, definition in (('count@eng', 'The number of items.'),
+                                   ('amount@fra', 'A sum of money.'),
+                                   ('amount@eng', 'A sum of money.')):
+        added = pool.bb('glossary', 'new', identifier, definition)
+        assert added.returncode == 0, added.stderr
