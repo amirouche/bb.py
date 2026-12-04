@@ -19,7 +19,7 @@ CASES = {
 
 
 def current(pool):
-    return pool.bb('latest', 'f@eng', '--hash').stdout.strip()
+    return pool.bb('search', 'latest', 'f@eng', '--hash').stdout.strip()
 
 
 @pytest.mark.parametrize('source, shown', CASES.values(), ids=CASES.keys())
