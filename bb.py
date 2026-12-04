@@ -6062,7 +6062,7 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
             command_translate(f"0x{dep_hash}@{source_lang}", target_lang, recursive=True)
 
 
-def command_rm(identifier: str, force: bool = False):
+def command_rm(identifier: str):
     """
     Remove a function, or one name of it.
 
@@ -6078,8 +6078,7 @@ def command_rm(identifier: str, force: bool = False):
     Steps that later steps come after are kept, so the history of what
     remains stays connected (see lineage_prune). A function that other
     functions still use (as a dependency or a check) is not removed,
-    since they would then refer to nothing; bb lists them. --force
-    removes it anyway.
+    since they would then refer to nothing; bb lists them.
     """
     import shutil
 
@@ -6121,13 +6120,13 @@ def command_rm(identifier: str, force: bool = False):
             sys.exit(1)
         index = storage_pool_index()
         users = sorted(set(index['importers'].get(hash_value, [])) | set(index['checked_by'].get(hash_value, [])))
-        if users and not force:
+        if users:
             print(f"Error: {helper_function_label(hash_value)} (0x{hash_value}) is still in use; nothing removed:",
                   file=sys.stderr)
             for user in users:
                 state = "current" if user in index['current'] else "older version"
                 print(f"  used by {helper_function_label(user)} 0x{user} ({state})", file=sys.stderr)
-            print("Remove those first, or use --force to leave them referring to nothing.", file=sys.stderr)
+            print("Remove those first.", file=sys.stderr)
             sys.exit(1)
 
         languages = storage_list_languages(hash_value)
@@ -10837,8 +10836,6 @@ def _build_parser():
     # Rm command
     rm_parser = subparsers.add_parser('rm', help='Remove function or language mapping')
     rm_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang to remove only that language')
-    rm_parser.add_argument('--force', action='store_true',
-                           help='Remove a function even though other functions still use it')
 
     # Run command
     run_parser = subparsers.add_parser('run', help='Execute a function from the pool')
@@ -11057,7 +11054,7 @@ def main_dispatch():
             command_translate(args.identifier, args.target_lang, recursive=args.recursive,
                               file=args.file, comment=args.comment)
     elif args.command == 'rm':
-        command_rm(args.identifier, force=args.force)
+        command_rm(args.identifier)
     elif args.command == 'run':
         command_run(args.identifier, func_args=args.func_args)
     elif args.command == 'scratchpad':

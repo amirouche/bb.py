@@ -16,7 +16,7 @@ The story shows:
 - Visualizing the dependency tree with `bb tree`
 - Removing specific language mappings with `bb rm 0xHASH@lang`
 - Removing entire functions with `bb rm 0xHASH`
-- Impact of removal on dependent functions
+- Removal refused while other functions use a function
 
 ## Prerequisites
 - `bb` installed and in PATH
@@ -204,63 +204,49 @@ The function is still accessible in English.
 
 When you want to completely remove a function from the pool, use `bb rm 0xHASH` (without the language suffix). This removes the function and all its language mappings.
 
-### Step 15: Remove get_pi (creates broken dependencies)
+### Step 15: Try to remove get_pi while it is in use
 bb refuses to remove a function other functions still use, and lists them:
 ```bash
 $ (bb rm $PI_HASH 2>&1 || true) | grep -c "still in use"
 1
 ```
 
-`--force` removes it anyway, leaving its users referring to nothing:
-```bash
-$ bb rm --force $PI_HASH | head -1
-Removed function: $PI_HASH
-```
-
-### Step 16: Verify get_pi is gone
-```bash
-$ bb log | grep "^Hash:" | wc -l
-3
-```
-
-Only 3 functions remain: calculator_main, add_numbers, and multiply_numbers.
-
-### Step 17: Note that dependent functions are broken now
-```bash
-$ (bb tree $ADD_HASH 2>&1 || true) | tail -2
-add_numbers — Add two numbers and a constant pi.
-└── 0x110c5390f421... (not found)
-```
-
-The tree shows that `add_numbers` depends on a missing function (hash shown, marked "not found"). This demonstrates that `bb rm` doesn't prevent you from breaking dependency chains—it's your responsibility to check callers first.
+Nothing is removed, so no function is left referring to nothing.
 
 ---
 
-# Chapter 5: Cleaning Up the Rest
+# Chapter 5: Cleaning Up
 
-Let's clean up the remaining functions to demonstrate complete removal.
+Let's remove all the functions.
 
 Callers go first: a function is removed once nothing uses it.
 
-### Step 18: Remove calculator_main
+### Step 16: Remove calculator_main
 ```bash
 $ bb rm $CALC_HASH | head -1
 Removed function: $CALC_HASH
 ```
 
-### Step 19: Remove multiply_numbers
+### Step 17: Remove multiply_numbers
 ```bash
 $ bb rm $MUL_HASH | head -1
 Removed function: $MUL_HASH
 ```
 
-### Step 20: Remove add_numbers
+### Step 18: Remove add_numbers
 ```bash
 $ bb rm $ADD_HASH | head -1
 Removed function: $ADD_HASH
 ```
 
-### Step 21: Verify pool is empty
+### Step 19: Remove get_pi
+Nothing uses it any more:
+```bash
+$ bb rm $PI_HASH | head -1
+Removed function: $PI_HASH
+```
+
+### Step 20: Verify pool is empty
 ```bash
 $ bb log
 Pool Log (0 functions, 0 worklogs)
@@ -291,17 +277,15 @@ All functions removed successfully.
    - `bb rm 0xHASH@lang` - Removes only the specified language mapping, keeps other languages and the function
    - `bb rm 0xHASH` - Removes the function entirely with all language mappings
 
-4. **`bb rm` doesn't check dependencies**: The tool will let you remove functions that other functions depend on, creating broken dependency chains. Use `bb caller` before removal to check if anything depends on the function.
+4. **`bb rm` protects dependencies**: A function that other functions use is not removed; bb lists them, and you remove those first.
 
-5. **Broken dependencies are visible**: When you run `bb tree` on a function with missing dependencies, it shows `[missing: hash...]` to indicate the problem.
-
-6. **Removal is immediate and destructive**: There's no undo for `bb rm`. The function data is deleted from the pool directory. Always double-check before removing, especially for functions with many dependents.
+5. **Removal is immediate and destructive**: There's no undo for `bb rm`. The function data is deleted from the pool directory. Always double-check before removing.
 
 ## Workflow Recommendations
 
 Before removing a function:
-1. **Check callers**: `bb caller 0xHASH` to see what depends on it
-2. **Visualize impact**: `bb tree <each-caller>` to understand the full impact
+1. **Remove callers first**: `bb caller 0xHASH` shows what uses it
+2. **Visualize dependencies**: `bb tree <each-caller>` shows what each caller uses
 3. **Consider language-only removal**: If you just want to remove a translation, use `bb rm 0xHASH@lang`
 
 ## Notes

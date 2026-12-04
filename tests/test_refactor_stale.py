@@ -42,7 +42,7 @@ def test_rm_refuses_a_function_still_in_use(tmp_path):
     assert pool.bb('latest', 'leaf@eng').returncode == 0  # still there
     assert pool.bb('rm', f'0x{user}').returncode == 0  # nothing uses user
     assert pool.bb('rm', f'0x{leaf}').returncode == 0  # and now nothing uses leaf
-    assert pool.bb('rm', '--force', 'x' * 64).returncode == 1  # a missing function is still an error
+    assert pool.bb('rm', 'x' * 64).returncode == 1  # a missing function is still an error
 
 
 def test_bb_refactor_builds_on_the_lineage_the_root_follows_not_on_a_fork_with_the_same_code(tmp_path):
