@@ -357,8 +357,7 @@ def test_a_changed_file_is_in_the_next_snapshot(mock_bb_dir, tmp_path, stand_in,
     bb.command_anchor()
     object_json = next(bb.storage_get_functions_directory().rglob('object.json'))
     bb.anchor_proof_path(object_json).unlink()
-    object_json.write_text(object_json.read_text(encoding='utf-8').replace('"created": "2', '"created": "3'),
-                           encoding='utf-8')
+    object_json.write_text(object_json.read_text(encoding='utf-8') + '\n', encoding='utf-8')
     capsys.readouterr()
     bb.command_anchor(status=True)
     assert "Since then: 0 added, 1 changed, 0 removed" in capsys.readouterr().out
