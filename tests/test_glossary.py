@@ -137,7 +137,7 @@ def test_show_says_what_names_mean_and_how_to_link_them(tmp_path):
     draft = tmp_path / 'charge.md'
     pool.bb('edit', 'charge@eng', str(draft))
     assert '# bb: term amount: not linked' in draft.read_text()
-    previewed =pool.bb('edit', 'charge@eng', str(draft), '--show', f'--term=amount=0x{money}').stdout
+    previewed =pool.bb('edit', 'charge@eng', str(draft), '--preview', f'--term=amount=0x{money}').stdout
     assert f'# bb: term amount: 0x{money[:12]}' in previewed and 'not linked' not in previewed
     assert pool.bb('edit', 'charge@eng', str(draft), f'--term=amount=0x{money}', '--comment=link').returncode == 0
     assert f'# bb: term amount: 0x{money[:12]}' in pool.bb('show', 'charge@eng').stdout

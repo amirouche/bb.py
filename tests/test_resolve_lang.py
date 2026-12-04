@@ -77,7 +77,7 @@ def test_scratchpad_reads_the_suffix(tmp_path):
 
     # A pick is given by the bare name, as the draft's notes say
     pad.write_text(pad.read_text().replace("bb.resolve('parse')", "bb.resolve('parse@eng')"))
-    picked = pool.bb('scratchpad', str(pad), '--show', f'--pick=parse=0x{english}')
+    picked = pool.bb('scratchpad', str(pad), '--preview', f'--pick=parse=0x{english}')
     assert picked.returncode == 0, picked.stderr
     assert '(--pick)' in picked.stdout
 
@@ -86,7 +86,7 @@ def test_scratchpad_reads_the_suffix(tmp_path):
     new.write_text('# outer\n\n```python def\nimport bb\ninner = bb.resolve("inner@eng")\n\n\n'
                    'def outer(t):\n    """Outer."""\n    return inner(t)\n```\n\n'
                    '# inner\n\n```python def\ndef inner(t):\n    """Inner."""\n    return t\n```\n')
-    shown = pool.bb('scratchpad', str(new), '--show')
+    shown = pool.bb('scratchpad', str(new), '--preview')
     assert 'a function of this file, saved first' in shown.stdout, shown.stdout + shown.stderr
     saved = pool.bb('scratchpad', str(new), '--comment=two')
     assert saved.returncode == 0, saved.stdout + saved.stderr

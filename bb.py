@@ -26,9 +26,9 @@ WRITE
     --no-ask                  never ask: refuse and list the choices
     --no-glossary             link no new name to a sense
 
-  bb edit FUNCTION [FILE]
+  bb edit FUNCTION [FILE]                 FILE: write a draft, then save it
     --comment=TEXT            comment on the new version
-    --show                    save nothing: show the --pick and --term choices
+    --preview                 save nothing: show the --pick and --term choices
     --fork                    save another function; this one stays current
     --pick=NAME=0xHASH        the function NAME means; repeatable
     --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
@@ -36,10 +36,10 @@ WRITE
     --no-glossary             link no new name to a sense
     --dangerously-unreviewed  run imported functions nobody reviewed
 
-  bb scratchpad [NAME@LANG...] FILE
+  bb scratchpad [NAME@LANG...] FILE       FILE: write it, then save it
     --tree=NAME@LANG          add NAME and everything it uses
     --comment=TEXT            comment on every version saved
-    --show                    save nothing: show the --pick and --term choices
+    --preview                 save nothing: show the --pick and --term choices
     --pick=NAME=0xHASH        the function NAME means; repeatable
     --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
     --no-glossary             link no new name to a sense
@@ -1695,7 +1695,7 @@ def glossary_annotate(source_code: str, notes: List[str]) -> str:
 def glossary_preview(section: Dict[str, Any], lang: str, term_picks: Dict[str, Optional[str]],
                      picks: Dict[str, str], enabled: bool) -> str:
     """
-    A draft section's source with what saving would link (--show), nothing saved or asked.
+    A draft section's source with what saving would link (--preview), nothing saved or asked.
 
     Left as it was when the section cannot be read yet (its other `# bb:`
     lines say why).
@@ -7421,7 +7421,7 @@ def resolve_choose(search: str, alias: Optional[str], lang: str,
 def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tuple[str, Optional[str]]] = None,
                              picks: Dict[str, str] = None, pending: Set[str] = ()) -> Tuple[str, Dict[str, str]]:
     """
-    Say, above each `NAME = bb.resolve("NAME")` of a draft, what saving it would do (--show).
+    Say, above each `NAME = bb.resolve("NAME")` of a draft, what saving it would do (--preview).
 
     Nothing is resolved or saved: each binding gets `# bb:` comment lines
     (those already above it are replaced; comments are not stored) naming
@@ -9850,12 +9850,12 @@ def edit_save_section(section: Dict[str, Any], prepared: Dict[str, Any], lang: s
 
 def helper_report_show(report: Dict[str, Any], what: str, stale: Dict[str, str] = None):
     """
-    The summary of a --show, on standard error (the draft itself went to standard output).
+    The summary of a --preview, on standard error (the draft itself went to standard output).
 
     report is command_edit's ({'searched', 'stale'}); stale ({section:
     why}) is given by bb scratchpad, whose sections may each be stale.
     """
-    print("Nothing saved (--show).", file=sys.stderr)
+    print("Nothing saved (--preview).", file=sys.stderr)
     stale = stale if stale is not None else ({what: report['stale']} if report.get('stale') else {})
     for where, why in stale.items():
         print(f"Stale: {why}. Saving is refused: write a new draft and make the change there.", file=sys.stderr)
@@ -9967,7 +9967,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     reference stays on the function it follows. A --pick for a name the
     function does not search for (a typo) is refused too: nothing is saved.
 
-    --show saves nothing and runs nothing: it prints what a save would
+    --preview saves nothing and runs nothing: it prints what a save would
     read, to prepare one. Without FILE (or before it exists) that is the
     draft bb edit would write, as bb show with the checks. With FILE, it
     is FILE with `# bb:` lines above each NAME = bb.resolve("NAME")
@@ -9987,7 +9987,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     bb edit slugify@eng          # a new function
     bb edit slugify@eng slugify.md                # write slugify.md; run again to save it
     bb edit is_weekend@kab --fork --comment="Friday and Saturday, as in Algeria"
-    bb edit opening@eng opening.md --show         # what saving opening.md would do
+    bb edit opening@eng opening.md --preview         # what saving opening.md would do
     ```
 
     Returns:
@@ -10437,21 +10437,21 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
     name of a function of the file, is refused before anything is saved
     (and no single section may bind a name twice either, see bb edit).
 
-    --show saves nothing, writes nothing and runs nothing: it prints the
+    --preview saves nothing, writes nothing and runs nothing: it prints the
     scratchpad as a save would read it, to prepare one. Before FILE
     exists, that is what bb would write into it. Once it exists, it is
     FILE with `# bb:` lines above each NAME = bb.resolve("NAME") saying
     which function the reference would be saved on and why, the others
     answering to the name with the --pick for each, and where saving
-    would be refused, why (see bb edit --show). --pick is taken into
+    would be refused, why (see bb edit --preview). --pick is taken into
     account: read the candidates, choose, show again with the picks,
     then save with them. The scratchpad goes to standard output, a
     summary (names that still need a --pick, stale sections) to standard
     error; the exit status is 0 whenever FILE could be read.
 
     ```
-    bb scratchpad pages.md --show                         # what saving pages.md would do
-    bb scratchpad pages.md --show --pick=money=0x3c26fcb1   # and with that choice
+    bb scratchpad pages.md --preview                         # what saving pages.md would do
+    bb scratchpad pages.md --preview --pick=money=0x3c26fcb1   # and with that choice
     bb scratchpad login_page@eng register_page@eng pages.md   # writes pages.md
     bb scratchpad login_page@eng register_page@eng pages.md --comment="sign-up pages"   # saves it
     bb scratchpad --tree=checkout_page@eng checkout.md   # a page and all it uses
@@ -10468,7 +10468,7 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
               "(one language per scratchpad)", file=sys.stderr)
         sys.exit(1)
     if show and comment is not None:
-        print("Error: --show saves nothing: it goes without --comment", file=sys.stderr)
+        print("Error: --preview saves nothing: it goes without --comment", file=sys.stderr)
         sys.exit(1)
     if not names and not os.path.exists(file):
         print("Error: name the functions to write into the scratchpad", file=sys.stderr)
@@ -10500,7 +10500,7 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
                 parts.append(draft.read_text(encoding='utf-8').rstrip('\n') + '\n')
             if show:
                 print('\n'.join(parts), end='')
-                print(f"Nothing saved, nothing written (--show): without it, this goes into {file}.", file=sys.stderr)
+                print(f"Nothing saved, nothing written (--preview): without it, this goes into {file}.", file=sys.stderr)
                 return
             with open(file, 'w', encoding='utf-8') as f:
                 f.write('\n'.join(parts))
@@ -10592,7 +10592,7 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
                   file=sys.stderr)
             sys.exit(1)
         if show:
-            # Section by section, as bb edit --show; a name another section creates will be there when it is needed
+            # Section by section, as bb edit --preview; a name another section creates will be there when it is needed
             in_pool = {n for n in titles if helper_resolve_heads(n, lang)[0]}
             parts, report, stale = [], {'searched': {}}, {}
             for name, text in sections:
@@ -11815,8 +11815,8 @@ Writing functions for the pool:
     lists a `--pick=name=0xHASH` per candidate (the first characters of
     the hash are enough; a fork says what it left and why). `bb add`,
     `bb edit` and `bb scratchpad` take --pick; bb scratchpad never asks.
-    To choose before saving, `bb scratchpad FILE --show` (or `bb edit
-    NAME FILE --show`) saves nothing and prints the draft with, above
+    To choose before saving, `bb scratchpad FILE --preview` (or `bb edit
+    NAME FILE --preview`) saves nothing and prints the draft with, above
     each bb.resolve, the function it would be saved on and the --pick
     for every other one; add --pick to read a choice back.
   - bb.resolve("name@lang") searches that language only; drafts write
@@ -12114,10 +12114,10 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('whoami', 'signing-key'): (command_whoami, 0, 1, {}),
     ('whoami', 'language'): (command_whoami, 0, None, {}),
     ('add',): (code_add, 1, 1, {'--comment': 'TEXT', '--no-ask': None, **_CLI_SAVE}),
-    ('edit',): (command_edit, 1, 2, {'--comment': 'TEXT', '--show': None, '--fork': None,
+    ('edit',): (command_edit, 1, 2, {'--comment': 'TEXT', '--preview': None, '--fork': None,
                                      '--no-ask': None, '--dangerously-unreviewed': None,
                                      **_CLI_SAVE}),
-    ('scratchpad',): (command_scratchpad, 1, None, {'--tree': 'NAME@LANG', '--comment': 'TEXT', '--show': None,
+    ('scratchpad',): (command_scratchpad, 1, None, {'--tree': 'NAME@LANG', '--comment': 'TEXT', '--preview': None,
                                                     '--dangerously-unreviewed': None,
                                                     **_CLI_SAVE}),
     ('worklog', 'new'): (command_worklog_new, 0, None, {'--message': 'TEXT'}),
@@ -12204,6 +12204,8 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
             if any(key == f'--{report}' for key, _ in keywords):
                 cli_refuse(f"there is no --{report}: use bb glossary {report}")
     if words[:1] in (['edit'], ['scratchpad']):
+        if any(key == '--show' for key, _ in keywords):
+            cli_refuse("there is no --show: use --preview")
         gone = next((key for key, _ in keywords if key in ('--refactor', '--update', '--at')), None)
         if gone:
             cli_refuse(f"there is no {gone}: save first, then bb update app@LANG (all that app uses) "
@@ -12335,13 +12337,13 @@ def main_dispatch():
             term_picks = glossary_parse_terms(option('--term'))
             command_edit(first, comment=comment, unreviewed=unreviewed, fork=option('--fork', False),
                          file=second,
-                         picks=helper_parse_picks(option('--pick')), ask=ask, show=option('--show', False),
+                         picks=helper_parse_picks(option('--pick')), ask=ask, show=option('--preview', False),
                          term_picks=term_picks, glossary=glossary)
         case ('scratchpad',):
             term_picks = glossary_parse_terms(option('--term'))
             command_scratchpad(arguments[:-1], arguments[-1], comment=comment, tree=option('--tree'),
                                unreviewed=unreviewed,
-                               picks=helper_parse_picks(option('--pick')), show=option('--show', False),
+                               picks=helper_parse_picks(option('--pick')), show=option('--preview', False),
                                term_picks=term_picks, glossary=glossary)
         case ('worklog', 'new'):
             command_worklog_new(arguments, message=option('--message'))

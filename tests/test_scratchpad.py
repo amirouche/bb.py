@@ -230,8 +230,8 @@ def test_a_scratchpad_whose_sections_give_a_name_two_meanings_is_refused(tmp_pat
     assert 'path means 2 things: `from os import path` (section here), `from sys import path` (section there)' \
         in refused.stderr
     assert not latest(pool, 'here') and not latest(pool, 'there')  # nothing saved, not even the first
-    # --show says so without refusing to show
-    shown = pool.bb('scratchpad', 'here@eng', str(pad), '--show')
+    # --preview says so without refusing to show
+    shown = pool.bb('scratchpad', 'here@eng', str(pad), '--preview')
     assert shown.returncode == 0 and 'Not ready: path means 2 things' in shown.stderr
 
     # An import under the name of a function of the file, or of a pool name another section uses
