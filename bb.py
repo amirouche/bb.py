@@ -4072,7 +4072,7 @@ def log_show_mapping(mapping_hash: str):
         data = data if isinstance(data, dict) else {}
         status = mapping_signatures(func_hash, lang, mapping_hash)
         if (data.get('function'), data.get('lang')) != (func_hash, lang):
-            status = 'invalid'
+            status = [('invalid', '')]
         names = data.get('name_mapping')
         name = names.get('_bb_v_0') if isinstance(names, dict) else None
         print(f"Mapping: 0x{mapping_hash}")

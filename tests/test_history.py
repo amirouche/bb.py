@@ -100,3 +100,18 @@ def test_dates_of_two_pools_merge_with_git(tmp_path):
         git('commit', '-q', '-m', branch)
     git('merge', '-q', '--no-edit', 'one')
     assert len(list((repository / 'created').rglob('*.json'))) == 6
+
+
+def test_history_of_an_altered_mapping_says_it_is_invalid(tmp_path):
+    """A mapping file naming another function is reported INVALID, not a traceback"""
+    pool = Pool(tmp_path)
+    assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
+    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/eng/*.json')
+    data = json.loads(path.read_text(encoding='utf-8'))
+    data['function'] = '0' * 64
+    path.write_text(json.dumps(data), encoding='utf-8')
+
+    result = pool.bb('history', '0x' + path.stem)
+
+    assert result.returncode == 0, result.stderr
+    assert 'Signed: INVALID' in result.stdout
