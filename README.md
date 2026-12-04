@@ -62,7 +62,7 @@ bb.py is a tool for sharing content-addressed knowledge that is verifiable, main
 - **Share across languages** — retrieve any function in any language with `bb show 0x<hash>@lang` (a hash or prefix is always written with `0x`)
 - **Verify identity** — same logic always produces the same hash, no matter who wrote it or in what language
 - **Preserve lineage** — every function is traceable; who made what, who built on whom
-- **Prove when** — `bb anchor` anchors every record in Bitcoin with OpenTimestamps: a date that is evidence, not a claim
+- **Prove when** — `bb anchor stamp` anchors every record in Bitcoin with OpenTimestamps: a date that is evidence, not a claim
 - **Name things alike** — `bb glossary` records what identifiers mean in each language; mappings say which sense they use, and bb reports synonyms and homonyms
 - **Compose and build** — functions import other pool functions; dependencies are tracked, compiled, and runnable
 - **Single file, zero dependencies** — the entire tool is one Python file
@@ -90,6 +90,35 @@ uv tool install beyondbabel
 ```
 
 Requires Python 3.11+. No runtime dependencies.
+
+## First day
+
+Put one function in `hello.py`:
+
+```python
+def hello(who):
+    """Greet who."""
+    print("hello", who)
+```
+
+```bash
+bb init                        # create your pool
+bb whoami name Ada             # also: email, language
+bb add hello.py@eng            # save it
+bb show hello@eng              # read it back
+bb review do hello@eng         # approve it: answer y three times
+bb run hello@eng world         # hello world
+```
+
+`bb run` refuses code you have not reviewed, your own included. `bb --help` lists every command by task, with the terms bb uses. A value is written `--option=VALUE`, as in `--comment="why"`.
+
+### Which one do I want?
+
+| You want | Use |
+|---|---|
+| Everything `app` uses brought up to date | `bb update app@eng` |
+| To edit `f`, then move `app` to that change only | `bb edit f@eng --refactor=app@eng` |
+| To swap one version for another, by hash | `bb refactor 0xAPP 0xOLD 0xNEW` |
 
 ## About
 
