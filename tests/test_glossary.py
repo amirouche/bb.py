@@ -173,6 +173,40 @@ def test_a_translation_settles_its_own_language_and_saving_it_again_is_a_no_op(t
     assert refused.returncode == 1 and 'not of fra' in refused.stderr
 
 
+def test_reports_log_validate_and_links_kept_by_update(tmp_path):
+    pool = Pool(tmp_path)
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    add(pool, tmp_path, CHARGE)
+    add(pool, tmp_path, 'def refund(price):\n    """Refund."""\n    return -price\n',
+        '--pick', f'price=0x{money}')
+    assert 'No homonyms.' in pool.bb('glossary', '--homonyms', 'eng').stdout
+    synonyms = pool.bb('glossary', '--synonyms').stdout
+    assert 'amount in charge@eng' in synonyms and 'price in refund@eng' in synonyms
+    sense(pool, 'amount@eng', 'How many there are.')
+    assert 'amount@eng' in pool.bb('glossary', '--homonyms').stdout
+    add(pool, tmp_path, 'def count(amount):\n    """Count."""\n    return amount + 1\n')
+    assert 'Unlinked: amount in count@eng' in pool.bb('glossary', 'amount@eng').stdout
+    logged = pool.bb('log', f'0x{money}')
+    assert 'amount in charge@eng' in logged.stdout, logged.stderr
+    assert pool.bb('validate', '--all').returncode == 0
+    entry(tmp_path, money).unlink()
+    invalid = pool.bb('validate', '--all')
+    assert invalid.returncode == 1 and 'not in the pool' in invalid.stdout + invalid.stderr
+
+
+def test_update_keeps_links(tmp_path):
+    pool = Pool(tmp_path)
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    first = hash_of(pool.edit('double', 'def double(n):\n    """Twice."""\n    return 2 * n\n'))
+    add(pool, tmp_path, 'import bb\ndouble = bb.resolve("double")\n\n\ndef charge(amount):\n'
+                        '    """Charge."""\n    return double(amount)\n')
+    assert pool.edit('double', 'def double(n):\n    """Twice."""\n    return n + n\n').returncode == 0
+    updated = pool.bb('update', 'charge@eng', '-m', 'update')
+    assert updated.returncode == 0, updated.stderr
+    shown = pool.bb('show', 'charge@eng').stdout
+    assert first not in shown and f'# bb: term amount: 0x{money[:12]}' in shown
+
+
 def test_senses_are_content_addressed_and_listed(tmp_path):
     pool = Pool(tmp_path)
     money = sense(pool, 'amount@eng', 'A sum of money.')

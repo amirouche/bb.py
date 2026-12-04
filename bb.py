@@ -1801,14 +1801,102 @@ def glossary_split_identifier(identifier: str) -> Tuple[str, str]:
         sys.exit(1)
 
 
-def command_glossary(args: List[str], comment: str = ""):
+def glossary_uses(lang: str = None) -> List[Dict[str, Any]]:
+    """
+    How current mappings use their names: one entry per name of each.
+
+    Returns:
+        [{'lang', 'name' (the identifier), 'sense' (hash or None),
+        'function' (hash), 'called' (the function's name)}]
+    """
+    index = lineage_index()
+    uses = []
+    for step_id in sorted(index['current']):
+        record = index['steps'][step_id]
+        if lang not in (None, record['lang']):
+            continue
+        key = (record['function'], record['lang'], record['mapping'])
+        data = mapping_load_json(*key)
+        terms = mapping_terms(*key)
+        uses += [{'lang': record['lang'], 'name': name, 'sense': terms.get(name),
+                  'function': record['function'], 'called': record['name']}
+                 for name in mapping_visible_names(data.get('name_mapping', {}), data.get('alias_mapping', {}))]
+    return uses
+
+
+def glossary_describe_use(use: Dict[str, Any]) -> str:
+    """One use of a name, for the reports."""
+    return helper_one_line(f"{use['name']} in {use['called']}@{use['lang']} (0x{use['function'][:12]}...)")
+
+
+def glossary_report_synonyms(lang: str = None):
+    """One sense under several names; and one definition recorded under several identifiers."""
+    uses = glossary_uses(lang)
+    found = False
+    for sense_hash, record in sorted(glossary_scan().items()):
+        mine = [u for u in uses if u['sense'] == sense_hash]
+        if len({u['name'] for u in mine}) > 1:
+            found = True
+            print(f"0x{sense_hash[:12]}...  {glossary_describe(sense_hash)}")
+            for use in mine:
+                print(f"    {glossary_describe_use(use)}")
+    same: Dict[Tuple[str, str], List[str]] = {}
+    for sense_hash, record in glossary_scan().items():
+        if lang in (None, record['lang']):
+            same.setdefault((record['lang'], record['definition']), []).append(sense_hash)
+    for (_, definition), senses in sorted(same.items()):
+        if len({glossary_scan()[h]['identifier'] for h in senses}) > 1:
+            found = True
+            print(f"One definition, several identifiers: {helper_one_line(definition)}")
+            for sense_hash in sorted(senses):
+                print(f"    0x{sense_hash[:12]}...  {glossary_describe(sense_hash)}")
+    if not found:
+        print("No synonyms.")
+
+
+def glossary_report_homonyms(lang: str = None):
+    """One identifier with several senses, with who uses which."""
+    uses = glossary_uses(lang)
+    senses: Dict[Tuple[str, str], Set[str]] = {}
+    for sense_hash, record in glossary_scan().items():
+        if lang in (None, record['lang']):
+            senses.setdefault((record['lang'], record['identifier']), set()).add(sense_hash)
+    for use in uses:
+        if use['sense'] in glossary_scan():
+            senses.setdefault((use['lang'], use['name']), set()).add(use['sense'])
+    several = {key: found for key, found in senses.items() if len(found) > 1}
+    for (language, name), found in sorted(several.items()):
+        print(f"{name}@{language}")
+        for sense_hash in sorted(found):
+            print(f"  0x{sense_hash[:12]}...  {glossary_describe(sense_hash)}")
+            for use in uses:
+                if (use['sense'], use['name'], use['lang']) == (sense_hash, name, language):
+                    print(f"      {glossary_describe_use(use)}")
+    if not several:
+        print("No homonyms.")
+
+
+def command_glossary(args: List[str], comment: str = "", synonyms: bool = False, homonyms: bool = False):
     """
     The glossary: what identifiers mean, per language.
 
     `bb glossary new NAME@lang "definition"` adds a sense; several senses
     of one identifier are several records. `bb glossary NAME@lang` lists
-    them. Senses never change what runs.
+    them, with the current mappings using each and those using the name
+    unlinked. `bb glossary --synonyms [LANG]` and `--homonyms [LANG]`
+    report where a language's naming has not converged. Senses never
+    change what runs.
     """
+    if synonyms or homonyms:
+        if len(args) > 1:
+            print("Error: --synonyms and --homonyms take at most one language", file=sys.stderr)
+            sys.exit(1)
+        lang = args[0].lstrip('@') if args else None
+        if synonyms:
+            glossary_report_synonyms(lang)
+        if homonyms:
+            glossary_report_homonyms(lang)
+        return
     if args[:1] == ['new']:
         if len(args) != 3:
             print('Error: usage: bb glossary new NAME@lang "definition"', file=sys.stderr)
@@ -1833,6 +1921,12 @@ def command_glossary(args: List[str], comment: str = ""):
         signed = signature_describe(*glossary_signature_status(sense_hash))
         if signed:
             print(f"    signed: {signed}")
+        for use in glossary_uses(lang):
+            if use['sense'] == sense_hash:
+                print(f"    used: {glossary_describe_use(use)}")
+    for use in glossary_uses(lang):
+        if use['name'] == name and use['sense'] is None:
+            print(f"Unlinked: {glossary_describe_use(use)}")
 
 
 def code_save(hash_value: str, lang: str, normalized_code: str, docstring: str,
@@ -3388,6 +3482,13 @@ def anchor_list_files(func_hash: str = None) -> List[Path]:
         files = [storage_object_path(func_hash), *storage_mapping_directory(func_hash).rglob('*.json'),
                  *review_dir.rglob('*.json')]
         files += [storage_step_path(step_id) for step_id in lineage_index()['by_function'].get(func_hash, [])]
+        # The senses its mappings link to
+        senses = set()
+        for path in storage_mapping_directory(func_hash).glob('*/*.json'):
+            terms = mapping_load_json(func_hash, path.parent.name, path.stem).get('terms')
+            if isinstance(terms, dict):
+                senses |= {h for h in terms.values() if h in glossary_scan()}
+        files += [storage_sense_path(h) for h in senses]
     else:
         files = [*storage_get_pool_directory().rglob('*.json'),
                  *storage_get_worklog_directory().rglob('*.json'),
@@ -3885,7 +3986,8 @@ def command_anchor(identifier: str = None, upgrade: bool = False, verify: bool =
 def log_resolve_hash(written: str) -> Tuple[str, str]:
     """
     What a hash given to bb log names: (kind, full hash), the kind being
-    'function', 'step', 'message', 'snapshot', 'mapping' or 'review'.
+    'function', 'step', 'message', 'snapshot', 'mapping', 'review' or
+    'sense'.
 
     written is 0x and a full hash or a prefix (6 to 64 hex characters).
     Exits with error if nothing or several things match.
@@ -3900,7 +4002,8 @@ def log_resolve_hash(written: str) -> Tuple[str, str]:
                          for h, _ in translations],
              'snapshot': snapshot_scan()[0],
              'mapping': [path.stem for path in log_mapping_paths()],
-             'review': [path.stem for path in log_review_paths()]}
+             'review': [path.stem for path in log_review_paths()],
+             'sense': glossary_scan()}
     matches = sorted({(kind, h) for kind, hashes in known.items() for h in hashes
                       if h.startswith(prefix) and _HASH_RE.fullmatch(h)})
     if not matches:
@@ -3995,6 +4098,18 @@ def log_show_review(review_id: str):
             print(line)
 
 
+def log_show_sense(sense_hash: str):
+    """bb log of one sense: what it says, its signature and the mappings using it."""
+    print(f"Sense: 0x{sense_hash}")
+    print(f"Meaning: {glossary_describe(sense_hash)}")
+    for line in (anchor_log_lines(storage_sense_path(sense_hash))
+                 + signature_log_lines(glossary_signature_status(sense_hash)[0])):
+        print(line)
+    for use in glossary_uses():
+        if use['sense'] == sense_hash:
+            print(f"    {glossary_describe_use(use)}")
+
+
 def log_show_snapshot(snapshot_id: str):
     """bb log of one snapshot: what it is and what it added and removed."""
     record = snapshot_scan()[0][snapshot_id]
@@ -4044,7 +4159,8 @@ def command_log(identifier: str = None):
         kind = None
         if name.startswith(('0x', '0X')):
             kind, name = log_resolve_hash(name)
-        alone = {'snapshot': log_show_snapshot, 'mapping': log_show_mapping, 'review': log_show_review}
+        alone = {'snapshot': log_show_snapshot, 'mapping': log_show_mapping, 'review': log_show_review,
+                 'sense': log_show_sense}
         if kind in alone:
             alone[kind](name)
             return
@@ -12243,6 +12359,10 @@ def _build_parser():
     glossary_parser.add_argument('args', nargs='*', metavar='ARG',
                                  help='NAME@lang to list its senses, or: new NAME@lang "definition"')
     glossary_parser.add_argument('--comment', '-m', default="", help='Comment of the new sense')
+    glossary_parser.add_argument('--synonyms', action='store_true',
+                                 help='One sense under several names (ARG: only this language)')
+    glossary_parser.add_argument('--homonyms', action='store_true',
+                                 help='One identifier with several senses (ARG: only this language)')
 
     # Skills command
     skills_parser = subparsers.add_parser('skills', help='Generate skills reference for AI agents')
@@ -12295,7 +12415,7 @@ def main_dispatch():
             command_translate(args.identifier, args.target_lang, recursive=args.recursive,
                               file=args.file, comment=args.comment, **linking)
     elif args.command == 'glossary':
-        command_glossary(args.args, comment=args.comment)
+        command_glossary(args.args, comment=args.comment, synonyms=args.synonyms, homonyms=args.homonyms)
     elif args.command == 'rm':
         command_rm(args.identifier)
     elif args.command == 'run':
