@@ -57,6 +57,7 @@ def test_a_group_alone_prints_the_usage_text_and_fails(group):
     (['worklog', 'new', '-m', 'x'], 'write --message=TEXT'),
     (['search', 'query', '--json=1'], '--json takes no value'),
     (['search', 'near', 'a@eng', '--limit=x'], '--limit takes a number'),
+    (['scratchpad', 'pad.md', '--refactor=app@eng'], '--update=ROOT'),
     (['search', 'word'], 'bb search query'),
     (['search', '--outdated'], 'bb search query'),
     (['search', '--near=a@eng'], 'bb search near'),

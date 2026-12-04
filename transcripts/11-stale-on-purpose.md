@@ -2,7 +2,7 @@
 
 ## Metadata
 - ID: 11
-- Feature: bb scratchpad (--refactor), bb search query --outdated, bb update, bb.ref pins
+- Feature: bb scratchpad (--update), bb search query --outdated, bb update, bb.ref pins
 - Date: 2026-11-14
 - Status: draft
 - Complexity: intermediate
@@ -233,7 +233,7 @@ old [1, 2, 3] new [1, 1, 1, 2, 3]
 
 # Chapter 5: Fix and Refactor in One Command
 
-Staleness is the default, not a rule. `bb scratchpad --refactor=ROOT` saves and then runs `bb update ROOT`, for whoever wants the fix to follow at once. Only the root you name moves. A second program, `summary`, uses `top` and is added now, on the current versions. Then `sort_numbers` gets a second version, the same behavior written as a copy that is sorted in place, and only `report` follows it.
+Staleness is the default, not a rule. `bb scratchpad --update=ROOT` saves and then runs `bb update ROOT`, for whoever wants the fix to follow at once. Only the root you name moves. A second program, `summary`, uses `top` and is added now, on the current versions. Then `sort_numbers` gets a second version, the same behavior written as a copy that is sorted in place, and only `report` follows it.
 
 ## Source Files
 
@@ -291,7 +291,7 @@ top 3
 $ bb scratchpad sort_numbers@eng pad.md > /dev/null
 $ PARENT=$(grep -m1 'bb:parent' pad.md | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" again.md > pad.md
-$ bb scratchpad sort_numbers@eng pad.md --comment="sort a copy in place" --refactor=report@eng | grep 'Scratchpad\|Updated'
+$ bb scratchpad sort_numbers@eng pad.md --comment="sort a copy in place" --update=report@eng | grep 'Scratchpad\|Updated'
 Scratchpad pad.md: saved sort_numbers
 Updated 3 function(s), deepest first:
 ```

@@ -119,6 +119,7 @@ bb run hello@eng world         # hello world
 | Everything `app` uses brought up to date | `bb update app@eng` |
 | To edit `f`, then move `app` to that change only | `bb edit f@eng --refactor=app@eng` |
 | To swap one version for another, by hash | `bb refactor 0xAPP 0xOLD 0xNEW` |
+| To save a scratchpad, then bring `app` up to date | `bb scratchpad pad.md --update=app@eng` |
 
 ## About
 

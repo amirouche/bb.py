@@ -42,7 +42,7 @@ WRITE
     --tree=NAME@LANG          add NAME and everything it uses
     --comment=TEXT            comment on every version saved
     --show                    save nothing: show the --pick and --term choices
-    --refactor=ROOT           then bring all that ROOT uses up to date
+    --update=ROOT             then bring all that ROOT uses up to date
     --pick=NAME=0xHASH        the function NAME means; repeatable
     --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
     --no-glossary             link no new name to a sense
@@ -168,6 +168,7 @@ WHICH ONE?
   bb update app@eng                   bring all that app uses up to date
   bb edit f@eng --refactor=app@eng    edit f, move app to that change only
   bb refactor 0xAPP 0xOLD 0xNEW       swap one version for another
+  bb scratchpad p.md --update=app@eng save p.md, then bb update app@eng
 
 Only review decides what may run. Signing and anchoring do not.
 """
@@ -10464,12 +10465,12 @@ def scratchpad_compact_report(report: str) -> str:
 
 
 def command_scratchpad(identifiers: List[str], file: str, comment: str = None, tree: str = None,
-                       unreviewed: bool = False, refactor: str = None, picks: Dict[str, str] = None,
+                       unreviewed: bool = False, update: str = None, picks: Dict[str, str] = None,
                        show: bool = False, term_picks: Dict[str, Optional[str]] = None, glossary: bool = True):
     """
     Edit several functions in one markdown file, then save every one that changed.
 
-    With refactor (--refactor=ROOT, e.g. app@eng), a save that went through
+    With update (--update=ROOT, e.g. app@eng), a save that went through
     then brings ROOT and everything between it and the saved functions up
     to date, as bb update ROOT does, with the same comment (all or nothing:
     what was saved stays saved when the update is refused).
@@ -10523,8 +10524,8 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
         print("Error: name every function with one language, e.g. bb scratchpad a@eng b@eng FILE "
               "(one language per scratchpad)", file=sys.stderr)
         sys.exit(1)
-    if show and (comment is not None or refactor):
-        print("Error: --show saves nothing: it goes without --comment and --refactor", file=sys.stderr)
+    if show and (comment is not None or update):
+        print("Error: --show saves nothing: it goes without --comment and --update", file=sys.stderr)
         sys.exit(1)
     if not names and not os.path.exists(file):
         print("Error: name the functions to write into the scratchpad", file=sys.stderr)
@@ -10722,8 +10723,8 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
         print(f"Scratchpad {file}: {summary}")
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    if refactor:
-        command_update(refactor, comment, unreviewed)
+    if update:
+        command_update(update, comment, unreviewed)
 
 
 def refactor_save(old_hash: str, new_hash: str, new_code: str, checks: List[str], comment: str,
@@ -12053,7 +12054,7 @@ Writing functions for the pool:
   (`--tree=name@lang` adds a function and everything it uses); when it
   exists, bb saves every section that changed, functions before the
   sections that use them, and stops at the first that cannot be saved.
-  `--comment=why --refactor=app@lang` then brings app and everything between it and
+  `--comment=why --update=app@lang` then brings app and everything between it and
   the saved functions up to date (bb update app@lang).
   Add a function by adding a `# new_name` section (a section that is only
   a ```python def block needs no `## Implementation` heading). Edit related functions
@@ -12177,7 +12178,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
                                      '--at': 'AT', '--no-ask': None, '--dangerously-unreviewed': None,
                                      **_CLI_SAVE}),
     ('scratchpad',): (command_scratchpad, 1, None, {'--tree': 'NAME@LANG', '--comment': 'TEXT', '--show': None,
-                                                    '--refactor': 'ROOT', '--dangerously-unreviewed': None,
+                                                    '--update': 'ROOT', '--dangerously-unreviewed': None,
                                                     **_CLI_SAVE}),
     ('worklog', 'new'): (command_worklog_new, 0, None, {'--message': 'TEXT'}),
     ('worklog', 'translate'): (command_worklog_translate, 2, 2, {'--message': 'TEXT'}),
@@ -12262,6 +12263,8 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
         for report in ('synonyms', 'homonyms'):
             if any(key == f'--{report}' for key, _ in keywords):
                 cli_refuse(f"there is no --{report}: use bb glossary {report}")
+    if words[:1] == ['scratchpad'] and any(key == '--refactor' for key, _ in keywords):
+        cli_refuse("bb scratchpad has no --refactor: use --update=ROOT, which runs bb update")
     if words[:1] == ['search'] and words[1:2] not in (['query'], ['near']):
         if any(key == '--near' for key, _ in keywords):
             cli_refuse("there is no --near: use bb search near X")
@@ -12394,7 +12397,7 @@ def main_dispatch():
         case ('scratchpad',):
             term_picks = glossary_parse_terms(option('--term'))
             command_scratchpad(arguments[:-1], arguments[-1], comment=comment, tree=option('--tree'),
-                               unreviewed=unreviewed, refactor=option('--refactor'),
+                               unreviewed=unreviewed, update=option('--update'),
                                picks=helper_parse_picks(option('--pick')), show=option('--show', False),
                                term_picks=term_picks, glossary=glossary)
         case ('worklog', 'new'):
