@@ -2,13 +2,13 @@
 
 ## Metadata
 - ID: 11
-- Feature: bb scratchpad (--refactor), bb search --outdated, bb update, bb.ref pins
+- Feature: bb scratchpad (--refactor), bb search query --outdated, bb update, bb.ref pins
 - Date: 2026-11-14
 - Status: draft
 - Complexity: intermediate
 
 ## Overview
-A fix to a function is a new version. It never rewrites the versions that use the old one, so nothing breaks and nobody is forced to refactor the whole pool in one go. Callers stay on what they were saved with, which is staleness on purpose: `bb search --outdated` lists the debt, and `bb update` pays it when you decide. Because a name is resolved when saving and never when running, two different `sort_numbers` can live in one program, one pinned with `bb.ref`, the other found by name. This transcript fixes a sort that drops duplicates, shows the callers still running the old one, uses both versions in one function, then pays the debt of one program.
+A fix to a function is a new version. It never rewrites the versions that use the old one, so nothing breaks and nobody is forced to refactor the whole pool in one go. Callers stay on what they were saved with, which is staleness on purpose: `bb search query --outdated` lists the debt, and `bb update` pays it when you decide. Because a name is resolved when saving and never when running, two different `sort_numbers` can live in one program, one pinned with `bb.ref`, the other found by name. This transcript fixes a sort that drops duplicates, shows the callers still running the old one, uses both versions in one function, then pays the debt of one program.
 
 ## Prerequisites
 - `bb` installed and in PATH
@@ -145,11 +145,11 @@ median 2 top 3
 
 ### Step 5: The debt is listed, not forced
 ```bash
-$ bb search --outdated | grep '^Name:' | sort
+$ bb search query --outdated | grep '^Name:' | sort
 Name: median (eng)
 Name: report (eng)
 Name: top (eng)
-$ bb search --outdated report | grep '^Status:'
+$ bb search query --outdated report | grep '^Status:'
 Status: no checks, reviewed, behind: uses median, top, which is out of date
 ```
 
@@ -223,7 +223,7 @@ median 2 top 3
 
 ### Step 11: Nothing is behind, and the pin stayed
 ```bash
-$ bb search --outdated | tail -1
+$ bb search query --outdated | tail -1
 No matches found: nothing outdated
 $ bb run compare@eng 3,1,1,1,2
 old [1, 2, 3] new [1, 1, 1, 2, 3]
@@ -297,13 +297,13 @@ Updated 3 function(s), deepest first:
 ```
 
 ### Step 14: Only the root we named followed
-`summary` was not named, so it is behind and runs with what it was saved with. So is `compare`: its `new_sort` is found by name, so it follows the current version only when updated (its pin never moves). `bb search --outdated` lists both.
+`summary` was not named, so it is behind and runs with what it was saved with. So is `compare`: its `new_sort` is found by name, so it follows the current version only when updated (its pin never moves). `bb search query --outdated` lists both.
 
 ```bash
 $ yes | bb review do report@eng > /dev/null
 $ bb run report@eng 3,1,1,1,2
 median 1 top 3
-$ bb search --outdated | grep '^Name:' | sort
+$ bb search query --outdated | grep '^Name:' | sort
 Name: compare (eng)
 Name: summary (eng)
 $ bb run summary@eng 3,1,1,1,2
@@ -316,7 +316,7 @@ $ bb update summary@eng --comment="follow the sort" | head -1
 Updated 1 function(s), deepest first:
 $ bb update compare@eng --comment="follow the sort" | head -1
 Updated 1 function(s), deepest first:
-$ bb search --outdated | tail -1
+$ bb search query --outdated | tail -1
 No matches found: nothing outdated
 ```
 

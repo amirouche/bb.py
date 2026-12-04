@@ -41,7 +41,7 @@ def test_help_prints_the_usage_text(args):
     assert result.returncode == 0 and result.stdout.strip() == bb.__doc__.strip()
 
 
-@pytest.mark.parametrize('group', ['whoami', 'review', 'glossary', 'trust', 'worklog', 'anchor'])
+@pytest.mark.parametrize('group', ['whoami', 'review', 'glossary', 'search', 'trust', 'worklog', 'anchor'])
 def test_a_group_alone_prints_the_usage_text_and_fails(group):
     result = cli_run([group])
     assert result.returncode == 1 and result.stderr.strip() == bb.__doc__.strip()
@@ -55,8 +55,11 @@ def test_a_group_alone_prints_the_usage_text_and_fails(group):
     (['edit', 'f@eng', '--comment', 'fix'], '--comment=TEXT'),
     (['edit', 'f@eng', '-m', 'fix'], 'write --comment=TEXT'),
     (['worklog', 'new', '-m', 'x'], 'write --message=TEXT'),
-    (['search', '--json=1'], '--json takes no value'),
-    (['search', '--near=a@eng', '--limit=x'], '--limit takes a number'),
+    (['search', 'query', '--json=1'], '--json takes no value'),
+    (['search', 'near', 'a@eng', '--limit=x'], '--limit takes a number'),
+    (['search', 'word'], 'bb search query'),
+    (['search', '--outdated'], 'bb search query'),
+    (['search', '--near=a@eng'], 'bb search near'),
     (['run', 'f', '-5'], 'bb run FUNCTION -- -5'),
     (['run', 'f', '-r'], 'bb run FUNCTION -- -r'),
     (['reviews', 'f'], 'bb review list'),

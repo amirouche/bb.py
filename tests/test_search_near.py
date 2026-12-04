@@ -1,4 +1,4 @@
-"""bb search --near and bb audit: functions close by structure, words and shared dependencies."""
+"""bb search near and bb audit: functions close by structure, words and shared dependencies."""
 import json
 
 import bb
@@ -57,13 +57,13 @@ def snapshot(directory):
 
 def test_near_by_name_finds_the_french_twin_first(tmp_path):
     pool, hashes = pool_with(tmp_path)
-    out = pool.bb('search', '--near=order_total@eng')
+    out = pool.bb('search', 'near', 'order_total@eng')
     assert out.returncode == 0, out.stderr
     names = [line for line in out.stdout.splitlines() if line.startswith('Name: ')]
     assert names[0] == 'Name: somme_commande (fra)'
     assert 'Name: order_total' not in out.stdout
     assert 'structure ' in out.stdout and 'words ' in out.stdout
-    [first] = json.loads(pool.bb('search', '--near=order_total@eng', '--limit=1', '--json').stdout)
+    [first] = json.loads(pool.bb('search', 'near', 'order_total@eng', '--limit=1', '--json').stdout)
     assert first['hash'] == f"0x{hashes['somme_commande']}" and first['structure'] > 0.5
 
 
@@ -72,24 +72,24 @@ def test_near_a_file_reads_only_and_takes_your_language(tmp_path):
     draft = tmp_path / 'draft.py'
     draft.write_text('import bb\nhelper = bb.resolve("nobody")\n\n\n'
                      + ENGLISH.replace('round(total, 2)', 'helper(total)'))
-    refused = pool.bb('search', '--near=' + str(draft))
+    refused = pool.bb('search', 'near', str(draft))
     assert refused.returncode == 1 and 'bb whoami language' in refused.stderr
     before = snapshot(tmp_path / 'bb')
-    out = pool.bb('search', f'--near={draft}@eng')
+    out = pool.bb('search', 'near', f'{draft}@eng')
     assert out.returncode == 0, out.stderr
     assert "no function called 'nobody'" in out.stderr
     assert 'Name: order_total (eng)' in out.stdout and 'Name: somme_commande (fra)' in out.stdout
     assert snapshot(tmp_path / 'bb') == before
     pool.bb('whoami', 'language', 'eng')
-    assert pool.bb('search', '--near=' + str(draft)).returncode == 0
+    assert pool.bb('search', 'near', str(draft)).returncode == 0
     draft.write_text(ENGLISH)
-    assert 'Near: same code' in pool.bb('search', '--near=' + str(draft)).stdout
+    assert 'Near: same code' in pool.bb('search', 'near', str(draft)).stdout
 
 
 def test_near_takes_no_words_or_filters(tmp_path):
     pool, _ = pool_with(tmp_path)
-    for args in (('price', '--near=shout@eng'), ('--near=shout@eng', '--unused'),
-                 ('--limit=3',), ('--near=shout@eng', '--limit=0')):
+    for args in (('near', 'shout@eng', 'price'), ('near', 'shout@eng', '--unused'),
+                 ('query', '--limit=3'), ('near', 'shout@eng', '--limit=0')):
         refused = pool.bb('search', *args)
         assert refused.returncode == 1 and 'Error' in refused.stderr, args
 
@@ -105,7 +105,7 @@ def test_audit_pairs_your_functions_with_any_language(tmp_path):
     assert pair['structure'] >= 0.5 and found['same_code'] == []
     pool.bb('whoami', 'language', 'swh')
     assert json.loads(pool.bb('audit', '--json').stdout)['pairs'] == []
-    assert pool.bb('search', '--similar').returncode != 0
+    assert pool.bb('search', 'query', '--similar').returncode != 0
 
 
 def add(pool, tmp_path, name, code):
@@ -138,9 +138,9 @@ def test_near_and_audit_leave_out_a_fork_and_its_origin(tmp_path):
                        .replace('def net_total', 'def order_total'), '--fork')
     assert forked.returncode == 0, forked.stderr
     fork = hash_of(forked)
-    assert len(json.loads(pool.bb('search', '--json').stdout)) == 2  # both current
+    assert len(json.loads(pool.bb('search', 'query', '--json').stdout)) == 2  # both current
     for one, other in ((first, fork), (fork, first)):
-        found = json.loads(pool.bb('search', f'--near=0x{one}', '--json').stdout)
+        found = json.loads(pool.bb('search', 'near', f'0x{one}', '--json').stdout)
         assert f'0x{other}' not in [r['hash'] for r in found]
     assert json.loads(pool.bb('audit', '--json').stdout)['pairs'] == []
 
@@ -157,7 +157,7 @@ def test_near_a_file_counts_every_function_an_ambiguous_name_means(tmp_path):
     add(pool, tmp_path, 'uses_two', caller_of.format(two, 'uses_two', 'B'))
     draft = tmp_path / 'draft.py'
     draft.write_text('import bb\nrate = bb.resolve("rate")\n\n\ndef mine(x):\n    return rate(x)\n')
-    out = pool.bb('search', f'--near={draft}@eng', '--json')
+    out = pool.bb('search', 'near', f'{draft}@eng', '--json')
     assert out.returncode == 0, out.stderr
     assert "2 functions answer to 'rate'" in out.stderr
     shared = {r['name']: r['shared_dependencies'] for r in json.loads(out.stdout)}

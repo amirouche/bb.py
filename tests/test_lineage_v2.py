@@ -45,7 +45,7 @@ def test_two_names_share_one_code_and_each_follows_its_own_edits(tmp_path):
     # name is out of date by its own lineage
     callers = heads(pool, 'show_login@eng')
     assert callers == heads(pool, 'show_register@eng')
-    assert 'uses 1 out-of-date version(s)' in pool.bb('search', '--outdated').stdout
+    assert 'uses 1 out-of-date version(s)' in pool.bb('search', 'query', '--outdated').stdout
     assert f'saving picks 0x{login[:12]}' in pool.bb('show', 'show_login@eng').stdout
     assert f'saving picks 0x{register[:12]}' in pool.bb('show', 'show_register@eng').stdout
 
@@ -86,7 +86,7 @@ def test_update_moves_every_name_of_a_shared_version(tmp_path):
     assert new != shared
     # The code both names share moved, so both names moved
     assert heads(pool, 'login_page@eng') == [new] and heads(pool, 'register_page@eng') == [new]
-    assert 'nothing outdated' in pool.bb('search', '--outdated').stdout
+    assert 'nothing outdated' in pool.bb('search', 'query', '--outdated').stdout
 
 
 def test_a_french_name_waits_for_the_translation_of_an_english_edit(tmp_path):
@@ -102,7 +102,7 @@ def test_a_french_name_waits_for_the_translation_of_an_english_edit(tmp_path):
     assert heads(pool, 'double@eng') == [v2]
     assert heads(pool, 'doubler@fra') == [v1]  # no French step: it waits
     assert 'Note: newer version in eng, not yet translated to fra' in pool.bb('latest', 'doubler@fra').stdout
-    assert 'newer version in eng, not yet translated to fra' in pool.bb('search', '--outdated').stdout
+    assert 'newer version in eng, not yet translated to fra' in pool.bb('search', 'query', '--outdated').stdout
     assert 'not yet translated to fra (newer in eng)' in pool.bb('tree', 'doubler@fra').stdout
     assert 'not yet translated' not in pool.bb('tree', 'double@eng').stdout
 
@@ -113,7 +113,7 @@ def test_a_french_name_waits_for_the_translation_of_an_english_edit(tmp_path):
     assert pool.bb('translate', 'double@eng', 'fra', str(draft)).returncode == 0
     assert heads(pool, 'doubler@fra') == [v2]
     assert 'Note:' not in pool.bb('latest', 'doubler@fra').stdout
-    assert 'nothing outdated' in pool.bb('search', '--outdated').stdout
+    assert 'nothing outdated' in pool.bb('search', 'query', '--outdated').stdout
 
 
 def test_resolve_falls_back_through_your_languages(tmp_path):
@@ -144,7 +144,7 @@ def test_outdated_names_each_dependency_by_the_callers_own_name(tmp_path):
     pool.edit('register_page', PAGE.format(name='register_page'))
     pool.edit('show_register', USES.format(name='show_register', dep='register_page'))
     pool.edit('register_page', 'def register_page():\n    """Sign up."""\n    return "register"\n')
-    status = [line for line in pool.bb('search', '--outdated').stdout.splitlines()
+    status = [line for line in pool.bb('search', 'query', '--outdated').stdout.splitlines()
               if 'out-of-date version' in line]
     # The old code also carries login_page: the caller's own name is shown
     assert status and status[0].endswith('out-of-date version(s): register_page')
@@ -182,8 +182,8 @@ def test_caller_follows_a_switch_between_two_names_of_one_code(tmp_path):
     assert hash_of(pool.edit('page', USES.format(name='page', dep='stat_card'))) == first
     assert first not in pool.bb('caller', 'stats_card@eng').stdout
     assert first in pool.bb('caller', 'stat_card@eng').stdout
-    assert first not in pool.bb('search', '--uses=stats_card@eng').stdout
-    assert first in pool.bb('search', '--uses=stat_card@eng').stdout
+    assert first not in pool.bb('search', 'query', '--uses=stats_card@eng').stdout
+    assert first in pool.bb('search', 'query', '--uses=stat_card@eng').stdout
 
 
 def test_audit_lists_one_code_saved_under_two_names(tmp_path):

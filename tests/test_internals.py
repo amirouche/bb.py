@@ -2170,7 +2170,7 @@ def test_a_class_defined_inside_a_function_is_renamed_with_its_uses(mock_bb_dir)
 
 
 def test_search_compare_tells_namesakes_apart_by_their_checks(mock_bb_dir, capsys):
-    """bb search --compare runs functions sharing a name against each other's checks, approved code only"""
+    """bb search query --compare runs functions sharing a name against each other's checks, approved code only"""
     def check(name, body):
         return _pool_add(f"def {name}(f):\n    assert {body}\n")
 

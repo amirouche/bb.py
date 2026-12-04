@@ -145,7 +145,7 @@ Now that we have functions in the pool, let's use `bb search` to find them by co
 
 ### Step 10: Search for "text" functions
 ```bash
-$ bb search text | grep "^Hash:" | wc -l
+$ bb search query text | grep "^Hash:" | wc -l
 3
 ```
 
@@ -153,7 +153,7 @@ All three functions match "text"! Even `tokenize`'s docstring mentions "Split te
 
 ### Step 11: Search for "frequency"
 ```bash
-$ bb search frequency | grep "^Hash:"
+$ bb search query frequency | grep "^Hash:"
 Hash: $COUNT_HASH
 ```
 
@@ -161,13 +161,13 @@ Only `count_words` mentions "frequency" in its docstring.
 
 ### Step 12: Search for "tokenize" (exact name)
 ```bash
-$ bb search tokenize | grep "^Hash:"
+$ bb search query tokenize | grep "^Hash:"
 Hash: $TOK_HASH
 ```
 
 ### Step 13: Search with multiple terms
 ```bash
-$ bb search word count | grep "^Hash:" | wc -l
+$ bb search query word count | grep "^Hash:" | wc -l
 2
 ```
 
@@ -247,9 +247,9 @@ nobody reviewed them.
 
 ### Step 21: What has no checks? What is not reviewed?
 ```bash
-$ bb search --untested | grep "^Hash:" | wc -l
+$ bb search query --untested | grep "^Hash:" | wc -l
 3
-$ bb search --unreviewed text | grep "^Hash:" | wc -l
+$ bb search query --unreviewed text | grep "^Hash:" | wc -l
 3
 ```
 
@@ -257,15 +257,15 @@ $ bb search --unreviewed text | grep "^Hash:" | wc -l
 `summarize_text` is the top of the chain: nothing imports it.
 
 ```bash
-$ bb search --unused | grep "^Hash:"
+$ bb search query --unused | grep "^Hash:"
 Hash: $SUMM_HASH
-$ bb search --uses=$TOK_HASH | grep "^Hash:"
+$ bb search query --uses=$TOK_HASH | grep "^Hash:"
 Hash: $COUNT_HASH
 ```
 
 ### Step 23: Each result tells its status
 ```bash
-$ bb search frequency | grep "^Status:"
+$ bb search query frequency | grep "^Status:"
 Status: no checks, not reviewed, 1 pinned
 ```
 
@@ -273,7 +273,7 @@ Status: no checks, not reviewed, 1 pinned
 `--json` works on `search`, `caller`, `tree`, `latest` and `reviews`.
 
 ```bash
-$ bb search frequency --json | python3 -c "import json, sys; print(json.load(sys.stdin)[0]['name'])"
+$ bb search query frequency --json | python3 -c "import json, sys; print(json.load(sys.stdin)[0]['name'])"
 count_words
 $ bb tree $SUMM_HASH --json | python3 -c "import json, sys; t = json.load(sys.stdin); print(t['name'], '->', t['dependencies'][0]['name'])"
 summarize_text -> count_words
@@ -311,10 +311,10 @@ Note: split_words looks like these other functions:
 |---------|---------|-------------------|
 | `bb whoami name <value>` | Set user name | Identity for commits |
 | `bb whoami language <langs>` | Set language preferences | Affects display in other commands |
-| `bb search <terms>` | Find functions by content | Found 2 "text" functions, 1 "frequency" function |
+| `bb search query <terms>` | Find functions by content | Found 2 "text" functions, 1 "frequency" function |
 | `bb latest <name>` | Get most recent version | Found latest `tokenize`, `count_words` |
 | `bb caller 0x<hash>` | Find reverse dependencies | `tokenize` → 1 caller, `count_words` → 1 caller, `summarize_text` → 0 callers |
-| `bb search --untested/--unreviewed/--unused/--uses=X/--diverged` | Architecture questions | 3 untested, `summarize_text` unused, `count_words` uses `tokenize` |
+| `bb search query --untested/--unreviewed/--unused/--uses=X/--diverged` | Architecture questions | 3 untested, `summarize_text` unused, `count_words` uses `tokenize` |
 | `... --json` | Output for agents | Names and dependency trees as JSON |
 | `bb add` near-copy note | Reuse before rewriting | `split_words` is 55% `tokenize` |
 
@@ -324,7 +324,7 @@ Note: split_words looks like these other functions:
 
 2. **`bb search` is content-aware**: It searches names, docstrings, documentation, variable names and code, in every language, and shows results in yours. Multiple search terms narrow results (AND logic). Only current versions are listed unless `--all`.
 
-3. **`bb latest` follows lineage**: it lists the current versions of a name. Several of them means several functions answer to it (forks, or functions of another origin): `bb search NAME` tells them apart, and commands need a hash.
+3. **`bb latest` follows lineage**: it lists the current versions of a name. Several of them means several functions answer to it (forks, or functions of another origin): `bb search query NAME` tells them apart, and commands need a hash.
 
 4. **`bb caller` provides actionable output**: The output is formatted as ready-to-run `bb show` commands, making it easy to inspect each caller.
 

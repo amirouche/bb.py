@@ -99,9 +99,9 @@ def test_diverged_lists_forks_not_unrelated_namesakes(tmp_path):
     set_code(one, 'def validates(f):\n    """First."""\n    return f(1) == 2\n')
     pool.bb('edit', 'validates@eng', str(one), '--comment=one')
     other = hash_of(pool.add('validates', 'def validates(f):\n    """Second."""\n    return f(2) == 4\n'))
-    diverged = pool.bb('search', '--diverged')
+    diverged = pool.bb('search', 'query', '--diverged')
     assert other not in diverged.stdout
-    assert 'another origin' in pool.bb('search', 'validates').stdout
+    assert 'another origin' in pool.bb('search', 'query', 'validates').stdout
     # A fork: two saves from the same version
     first = tmp_path / 'first.md'
     second = tmp_path / 'second.md'
@@ -111,7 +111,7 @@ def test_diverged_lists_forks_not_unrelated_namesakes(tmp_path):
     set_code(second, 'def validates(f):\n    """Second."""\n    return f(3) == 6\n')
     assert pool.bb('edit', f'0x{other}@eng', str(first), '--comment=a').returncode == 0
     assert pool.bb('edit', f'0x{other}@eng', str(second), '--comment=b').returncode == 0
-    assert 'the same lineage, another end' in pool.bb('search', '--diverged').stdout
+    assert 'the same lineage, another end' in pool.bb('search', 'query', '--diverged').stdout
 
 
 def fork(pool, tmp_path, identifier, code, comment, name='fork.md'):
@@ -136,14 +136,14 @@ def test_a_fork_leaves_its_origin_current_and_nothing_out_of_date(tmp_path):
     other = hash_of(forked)
     # Both answer to the name; neither is a newer version of the other
     assert sorted(pool.bb('latest', 'is_weekend@eng', '--hash').stdout.replace('0x', '').split()) == sorted([origin, other])
-    assert 'nothing outdated' in pool.bb('search', '--outdated').stdout
-    assert 'No matches found' in pool.bb('search', '--diverged').stdout
-    found = load_bb_json(pool.bb('search', 'is_weekend', '--json').stdout)
+    assert 'nothing outdated' in pool.bb('search', 'query', '--outdated').stdout
+    assert 'No matches found' in pool.bb('search', 'query', '--diverged').stdout
+    found = load_bb_json(pool.bb('search', 'query', 'is_weekend', '--json').stdout)
     relatives = {r['hash']: r['relatives'] for r in found if r['name'] == 'is_weekend'}
     assert [(r['hash'], r['relation'], r['comment']) for r in relatives[other]] == \
         [(origin, 'fork', 'Friday and Saturday, as in Algeria')]
     assert [(r['hash'], r['relation']) for r in relatives[origin]] == [(other, 'forked')]
-    shown = pool.bb('search', 'is_weekend').stdout
+    shown = pool.bb('search', 'query', 'is_weekend').stdout
     assert f'Also is_weekend: 0x{origin}, this one forked from it (Friday and Saturday, as in Algeria)' in shown
     assert f'Also is_weekend: 0x{other}, forked from this one (Friday and Saturday, as in Algeria)' in shown
     # The name is not guessed; a hash picks one, and each goes on along its own lineage
@@ -155,7 +155,7 @@ def test_a_fork_leaves_its_origin_current_and_nothing_out_of_date(tmp_path):
     later = pool.bb('edit', f'0x{other}@eng', str(draft), '--comment=a range')
     assert later.returncode == 0 and f'Parent: 0x{other}' in later.stdout
     assert sorted(pool.bb('latest', 'is_weekend@eng', '--hash').stdout.replace('0x', '').split()) == sorted([origin, hash_of(later)])
-    assert 'No matches found' in pool.bb('search', '--diverged').stdout
+    assert 'No matches found' in pool.bb('search', 'query', '--diverged').stdout
 
 
 def test_a_fork_needs_other_code_and_a_function_to_leave(tmp_path):
@@ -183,7 +183,7 @@ def test_two_forks_of_one_function_are_kin(tmp_path):
                        'sums', 'one.md'))
     two = hash_of(fork(pool, tmp_path, f'0x{origin}@eng', 'def double(n):\n    """Twice n."""\n    return n << 1\n',
                        'shifts', 'two.md'))
-    found = {r['hash']: r for r in load_bb_json(pool.bb('search', 'double', '--json').stdout)}
+    found = {r['hash']: r for r in load_bb_json(pool.bb('search', 'query', 'double', '--json').stdout)}
     assert {r['hash']: r['relation'] for r in found[one]['relatives']} == {origin: 'fork', two: 'kin'}
     assert not found[one]['diverged']
 
@@ -206,7 +206,7 @@ def test_a_fork_that_changes_a_check_leaves_the_origin_its_check(tmp_path):
     # The origin's check is still current beside the fork's, and neither is an undeclared split
     both = pool.bb('latest', 'saturday@eng', '--hash').stdout.replace('0x', '').split()
     assert len(both) == 2 and check[0] in both
-    assert 'No matches found' in pool.bb('search', '--diverged').stdout
+    assert 'No matches found' in pool.bb('search', 'query', '--diverged').stdout
     # The origin goes on editing its check along its own lineage
     again = tmp_path / 'again.md'
     pool.bb('edit', f'0x{hash_of(origin)}@eng', str(again))
@@ -214,7 +214,7 @@ def test_a_fork_that_changes_a_check_leaves_the_origin_its_check(tmp_path):
     later = pool.bb('edit', f'0x{hash_of(origin)}@eng', str(again), '--comment=Sunday too')
     assert later.returncode == 0, later.stderr
     assert len(pool.bb('latest', 'saturday@eng', '--hash').stdout.replace('0x', '').split()) == 2
-    assert 'No matches found' in pool.bb('search', '--diverged').stdout
+    assert 'No matches found' in pool.bb('search', 'query', '--diverged').stdout
 
 
 def test_a_fork_edited_to_its_origins_code_is_refused_and_to_an_older_version_restores_nothing(tmp_path):

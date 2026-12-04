@@ -104,7 +104,7 @@ def test_search_alone_lists_functions_log_names_them_latest_hash_prints_hashes(t
     saved = bb(editor_env(tmp_path, f'cp {draft}'), 'edit', 'slugify@eng', '--comment=new')
     func_hash = saved.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
 
-    listed = bb(read, 'search')
+    listed = bb(read, 'search', 'query')
     assert listed.returncode == 0 and 'Functions (1 current versions)' in listed.stdout
     assert 'Name: slugify (eng)' in listed.stdout
     assert 'Names: slugify@eng' in bb(read, 'log').stdout

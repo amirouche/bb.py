@@ -77,7 +77,7 @@ Normalization renames all local variables to a canonical form, sorts imports, an
 
 The original names, docstrings, and language metadata are stored alongside the hash — one mapping per language. This separates identity (the logic) from presentation (the language).
 
-Exact matching is the foundation — the clean case where two people write the same logic independently and the hash proves it. For the realistic case where two people solve the same problem differently, `bb search --near` ranks near-matches by similar structure, shared words and shared dependencies, and says why each is near; `bb audit` lists the functions in your languages whose structure nearly duplicates another, in any language. Convergence isn't forced. It's discovered. The hash is the meeting point — independent teams who solve the same problem find each other through identity, not coordination.
+Exact matching is the foundation — the clean case where two people write the same logic independently and the hash proves it. For the realistic case where two people solve the same problem differently, `bb search near` ranks near-matches by similar structure, shared words and shared dependencies, and says why each is near; `bb audit` lists the functions in your languages whose structure nearly duplicates another, in any language. Convergence isn't forced. It's discovered. The hash is the meeting point — independent teams who solve the same problem find each other through identity, not coordination.
 
 ## Install
 

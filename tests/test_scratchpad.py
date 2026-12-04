@@ -146,7 +146,7 @@ def test_refactor_brings_the_root_up_to_date_after_the_save(tmp_path):
     saved = pool.bb('scratchpad', 'money@eng', str(pad), '--comment=one decimal', '--refactor=app@eng')
     assert saved.returncode == 0, saved.stderr
     assert 'Updated 2 function(s)' in saved.stdout
-    assert 'nothing outdated' in pool.bb('search', '--outdated').stdout
+    assert 'nothing outdated' in pool.bb('search', 'query', '--outdated').stdout
 
 
 CHECKED = ('# money\n\n## Implementation\n\n```python def\n' + MONEY + '```\n\n## Checks\n\n### check_money\n\n'

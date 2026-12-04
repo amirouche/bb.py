@@ -25,7 +25,7 @@ def chain(tmp_path):
 
 def test_outdated_lists_every_function_still_to_reach_and_suggests_update(tmp_path):
     pool, _, _ = chain(tmp_path)
-    outdated = pool.bb('search', '--outdated').stdout
+    outdated = pool.bb('search', 'query', '--outdated').stdout
     # mid uses an old qux; top uses the current mid, but must follow once mid is saved
     assert 'Name: mid (eng)' in outdated and 'Name: top (eng)' in outdated
     assert 'behind: uses mid, which is out of date' in outdated
@@ -38,7 +38,7 @@ def test_update_rewrites_the_chain_deepest_first_in_one_step(tmp_path):
     assert updated.returncode == 0, updated.stderr
     assert 'Updated 2 function(s)' in updated.stdout
     assert updated.stdout.index('mid:') < updated.stdout.index('top:')
-    assert 'nothing outdated' in pool.bb('search', '--outdated').stdout
+    assert 'nothing outdated' in pool.bb('search', 'query', '--outdated').stdout
     assert f"bb.ref('0x{v2}')" in pool.bb('show', current(pool, 'mid') + '@eng').stdout or \
         "qux = bb.resolve('qux')" in pool.bb('show', 'mid@eng').stdout
     assert current(pool, 'top') == hash_of(updated)
@@ -59,7 +59,7 @@ def test_rm_name_without_lang_removes_the_whole_function(tmp_path):
     removed = pool.bb('rm', 'lonely')
     assert removed.returncode == 0 and 'Removed function' in removed.stdout, removed.stdout + removed.stderr
     assert 'No language mappings remain' not in removed.stdout
-    assert 'Functions (0 current versions)' in pool.bb('search').stdout
+    assert 'Functions (0 current versions)' in pool.bb('search', 'query').stdout
 
 
 def test_refactor_lists_the_functions_it_rewrote(tmp_path):
@@ -101,7 +101,7 @@ def test_rm_name_says_when_its_previous_version_is_current_again(tmp_path):
     assert 'Warning' not in removed.stdout and 'has no name left' in removed.stdout
     again = pool.bb('rm', 'card@eng')
     assert again.returncode == 0 and 'current again' not in again.stdout
-    assert 'Functions (0 current versions)' in pool.bb('search').stdout
+    assert 'Functions (0 current versions)' in pool.bb('search', 'query').stdout
 
 
 TWO_STRINGS = ('import bb\nqux = bb.latest("qux")\n\n\ndef noted(n):\n    """Noted."""\n'
@@ -212,7 +212,7 @@ def test_update_without_checks_needs_review_too(tmp_path):
 def older(pool, name):
     """The superseded versions of name."""
     import json
-    found = json.loads(pool.bb('search', name, '--all', '--json').stdout)
+    found = json.loads(pool.bb('search', 'query', name, '--all', '--json').stdout)
     return [r['hash'].removeprefix('0x') for r in found if r['name'] == name and not r['current']]
 
 

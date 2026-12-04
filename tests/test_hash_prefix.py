@@ -157,7 +157,7 @@ def test_a_hash_without_0x_is_refused_and_nothing_is_written(tmp_path):
                  ['edit', f'{func_hash}@eng', str(tmp_path / 'draft.md')],
                  ['worklog', 'new', f'{func_hash}@eng', '--message=no'],
                  ['worklog', 'new', f'{func_hash}@eng@0x{mapping_hash}', '--message=no'],
-                 ['refactor', func_hash, full, full], ['search', '--uses=' + func_hash], ['rm', func_hash],
+                 ['refactor', func_hash, full, full], ['search', 'query', '--uses=' + func_hash], ['rm', func_hash],
                  ['scratchpad', f'{func_hash}@eng', str(tmp_path / 'pad.md')]):
         refused = pool.bb(*args)
         assert refused.returncode == 1 and f'with 0x: {full}' in refused.stderr, (args, refused.stderr)
@@ -195,7 +195,7 @@ def test_json_output_carries_0x(tmp_path):
     app = hash_of(pool.add('app', f'import bb\necho = bb.ref("0x{echo}")\n\n\ndef app(a):\n'
                                   '    """App."""\n    return echo(a)\n'))
 
-    for args in (('latest', 'app@eng'), ('caller', f'0x{echo}'), ('tree', f'0x{app}'), ('search', 'app'),
+    for args in (('latest', 'app@eng'), ('caller', f'0x{echo}'), ('tree', f'0x{app}'), ('search', 'query', 'app'),
                  ('review', 'list', f'0x{app}')):
         res = pool.bb(*args, '--json')
         assert res.returncode == 0, (args, res.stderr)
@@ -208,8 +208,8 @@ def test_search_refuses_a_bare_hash_and_finds_a_0x_one(tmp_path):
     pool.add('app', f'import bb\necho = bb.ref("0x{echo}")\n\n\ndef app(a):\n    """App."""\n    return echo(a)\n')
 
     for term in (f'0x{echo}', f'0x{echo[:12]}'):
-        assert 'Name: app (eng)' in pool.bb('search', term).stdout, term
-    refused = pool.bb('search', echo)
+        assert 'Name: app (eng)' in pool.bb('search', 'query', term).stdout, term
+    refused = pool.bb('search', 'query', echo)
     assert refused.returncode == 1 and f'with 0x: 0x{echo}' in refused.stderr
 
 
@@ -235,7 +235,7 @@ def test_no_command_prints_a_bare_hash(tmp_path):
     draft, translation = tmp_path / 'draft.md', tmp_path / 'fra.md'
     commands = [('edit', 'app@eng', str(draft)), ('translate', 'echo@eng', 'fra', str(translation)),
                 ('worklog', 'new', 'app@eng', '--message=note'), ('worklog', 'list'), ('log',), ('show', 'app@eng'),
-                ('show', 'app'), ('latest', 'app@eng'), ('search', 'app'), ('search', 'app', '--json'),
+                ('show', 'app'), ('latest', 'app@eng'), ('search', 'query', 'app'), ('search', 'query', 'app', '--json'),
                 ('caller', f'0x{echo}'), ('caller', f'0x{echo}', '--json'), ('tree', 'app@eng'),
                 ('tree', 'app@eng', '--json'), ('review', 'list', 'app@eng'), ('review', 'list', 'app@eng', '--json'),
                 ('validate',), ('validate', f'0x{app}'), ('validate', '--checks'), ('anchor', 'stamp',),
