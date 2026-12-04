@@ -2499,17 +2499,31 @@ def command_reviews(identifier: str, as_json: bool = False):
         print("No shared reviews.")
         return
     for record in reviews:
-        reviewer = record.get('reviewer', {})
-        mark = 'current' if record['current'] else ('earlier' if record['status'] == 'trusted' else 'hint')
-        line = (f"{mark:<8}  {record['status']}  {record.get('verdict', '?')}  "
-                f"{reviewer.get('name', '')} <{reviewer.get('email', '')}>  {record.get('created', '')}")
-        print(line + (f"  {record['comment']}" if record.get('comment') else ""))
-        if record.get('verdict') == 'approve' or review_acks(record):
-            print(f"    acknowledged: {', '.join(review_acks(record) or []) or 'nothing'}")
-        if isinstance(record.get('lang'), str) and isinstance(record.get('mapping'), str):
-            name = mapping_name(func_hash, record['lang'], record['mapping'])
-            print(f"    read as {name or '(a mapping no longer in the pool)'}@{record['lang']} "
-                  f"(mapping 0x{record['mapping'][:12]}...)")
+        for line in review_lines(func_hash, record):
+            print(line)
+
+
+def review_lines(func_hash: str, record: Dict[str, Any]) -> List[str]:
+    """
+    How one shared review (as review_list_shared returns it) is shown.
+
+    An invalid review holds whatever its file does, so no field is assumed
+    to have the right type.
+    """
+    reviewer = record.get('reviewer')
+    reviewer = reviewer if isinstance(reviewer, dict) else {}
+    mark = 'current' if record['current'] else ('earlier' if record['status'] == 'trusted' else 'hint')
+    line = (f"{mark:<8}  {record['status']}  {record.get('verdict', '?')}  "
+            f"{reviewer.get('name', '')} <{reviewer.get('email', '')}>  {record.get('created', '')}")
+    lines = [line + (f"  {record['comment']}" if record.get('comment') else ""),
+             f"    id: 0x{record['id']}"]
+    if record.get('verdict') == 'approve' or review_acks(record):
+        lines.append(f"    acknowledged: {', '.join(review_acks(record) or []) or 'nothing'}")
+    if isinstance(record.get('lang'), str) and isinstance(record.get('mapping'), str):
+        name = mapping_name(func_hash, record['lang'], record['mapping'])
+        lines.append(f"    read as {name or '(a mapping no longer in the pool)'}@{record['lang']} "
+                     f"(mapping 0x{record['mapping'][:12]}...)")
+    return lines
 
 
 def command_trust_add(email: str, key: str):
@@ -3451,7 +3465,7 @@ def command_anchor(identifier: str = None, upgrade: bool = False, verify: bool =
 def log_resolve_hash(written: str) -> Tuple[str, str]:
     """
     What a hash given to bb log names: (kind, full hash), the kind being
-    'function', 'step', 'message' or 'snapshot'.
+    'function', 'step', 'message', 'snapshot', 'mapping' or 'review'.
 
     written is 0x and a full hash or a prefix (6 to 64 hex characters).
     Exits with error if nothing or several things match.
@@ -3464,11 +3478,13 @@ def log_resolve_hash(written: str) -> Tuple[str, str]:
              'step': lineage_index()['steps'],
              'message': [h for worklog in worklog_list() for translations in worklog['messages'].values()
                          for h, _ in translations],
-             'snapshot': snapshot_scan()[0]}
+             'snapshot': snapshot_scan()[0],
+             'mapping': [path.stem for path in log_mapping_paths()],
+             'review': [path.stem for path in log_review_paths()]}
     matches = sorted({(kind, h) for kind, hashes in known.items() for h in hashes
                       if h.startswith(prefix) and _HASH_RE.fullmatch(h)})
     if not matches:
-        print(f"Error: No function, step, message or snapshot matches {written}", file=sys.stderr)
+        print(f"Error: No function, step, message, snapshot, mapping or review matches {written}", file=sys.stderr)
         sys.exit(1)
     if len(matches) > 1:
         print(f"Error: Several hashes match {written}:", file=sys.stderr)
@@ -3476,6 +3492,76 @@ def log_resolve_hash(written: str) -> Tuple[str, str]:
             print(f"  {kind} 0x{found}", file=sys.stderr)
         sys.exit(1)
     return matches[0]
+
+
+def log_mapping_paths() -> List[Path]:
+    """Every mapping file: pool/mappings/xx/<rest>/<lang>/<mapping hash>.json."""
+    return sorted(storage_get_mappings_directory().glob('*/*/*/*.json'))
+
+
+def log_review_paths() -> List[Path]:
+    """Every review file: review/xx/<rest>/<key id>/<review id>.json."""
+    return sorted(storage_get_review_directory().glob('*/*/*/*.json'))
+
+
+def log_show_mapping(mapping_hash: str):
+    """
+    bb log of one mapping: what it maps, in which language, and its signature.
+
+    A file holding the hash in several places is shown once per place, so a
+    copy under another function or language is seen, as invalid.
+    """
+    for path in log_mapping_paths():
+        if path.stem != mapping_hash:
+            continue
+        prefix, rest, lang = path.parts[-4:-1]
+        func_hash = prefix + rest
+        data = mapping_load_json(func_hash, lang, mapping_hash)
+        data = data if isinstance(data, dict) else {}
+        status = mapping_signature_status(func_hash, lang, mapping_hash)[0]
+        if (data.get('function'), data.get('lang')) != (func_hash, lang):
+            status = 'invalid'
+        names = data.get('name_mapping')
+        name = names.get('_bb_v_0') if isinstance(names, dict) else None
+        print(f"Mapping: 0x{mapping_hash}")
+        print(f"Function: 0x{func_hash}")
+        print(f"Name: {name or '(unreadable)'}@{lang}")
+        for line in anchor_log_lines(path) + signature_log_lines(status):
+            print(line)
+        for title, text in (('Comment', data.get('comment')), ('Docstring', data.get('docstring'))):
+            if text:
+                print(f"{title}:")
+                for line in str(text).split('\n'):
+                    print(f"    {line}".rstrip())
+
+
+def log_show_review(review_id: str):
+    """
+    bb log of one review: its function, then the review as bb reviews shows it.
+
+    A file of that name in several places is shown once per place.
+    """
+    for path in log_review_paths():
+        if path.stem != review_id:
+            continue
+        prefix, rest = path.parts[-4:-2]
+        func_hash = prefix + rest
+        print(f"Review: 0x{review_id}")
+        print(f"Function: 0x{func_hash}")
+        # Two key directories of one function may hold the name: take this file's
+        record = next((r for r in review_list_shared(func_hash)
+                       if r['id'] == review_id and isinstance(r.get('public_key'), str)
+                       and helper_key_id(r['public_key']) == path.parent.name), None)
+        if record is None:
+            record = next((r for r in review_list_shared(func_hash)
+                           if r['id'] == review_id and r['status'] == 'invalid'), None)
+        for line in anchor_log_lines(path):
+            print(line)
+        if record is None:
+            print("Signed: INVALID (not a readable review)")
+            continue
+        for line in review_lines(func_hash, record):
+            print(line)
 
 
 def log_show_snapshot(snapshot_id: str):
@@ -3503,7 +3589,9 @@ def command_log(identifier: str = None):
     them. With a hash (0x..., in full or a prefix) of a function, the
     steps on that function; of a lineage step, that step; of a worklog
     message, that message and its worklog; of a snapshot (bb anchor
-    --snapshots), what it added and removed.
+    --snapshots), what it added and removed; of a mapping, its function,
+    language, signature, comment and docstring; of a review (the id bb
+    reviews prints), that review.
 
     Functions show their names, author and languages. Lineage steps show
     what happened to a name in a language (add, edit, document, rename,
@@ -3524,8 +3612,9 @@ def command_log(identifier: str = None):
         kind = None
         if name.startswith(('0x', '0X')):
             kind, name = log_resolve_hash(name)
-        if kind == 'snapshot':
-            log_show_snapshot(name)
+        alone = {'snapshot': log_show_snapshot, 'mapping': log_show_mapping, 'review': log_show_review}
+        if kind in alone:
+            alone[kind](name)
             return
         if kind == 'step':
             keep_steps, keep_functions = {name}, set()
@@ -10818,7 +10907,7 @@ def _build_parser():
     log_parser = subparsers.add_parser('log', help='Show functions and worklogs, newest first')
     log_parser.add_argument('identifier', nargs='?', help="Only this name's history (NAME or NAME@lang), or what "
                                                     "a 0x... hash or prefix names: a function, lineage step, worklog "
-                                                    "message or snapshot")
+                                                    "message, snapshot, mapping or review")
 
     # Search command
     search_parser = subparsers.add_parser('search', help='Search functions by words, status and architecture')
