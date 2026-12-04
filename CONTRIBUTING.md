@@ -40,7 +40,6 @@ bb show
 ### 4. Where to Look Next
 
 - **Transcripts**: Explore `transcripts/` to understand real command behavior and test scenarios.
-- **Project Roadmap**: Review `TODO.md` for planned features, refactors, and open tasks.
 - **Good First Issues**: Check out GitHub issues with the [`good first issue`](https://github.com/amirouche/bb.py/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) label for bite-sized contributions.
 
 ## Learning bb Features

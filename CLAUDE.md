@@ -323,11 +323,6 @@ Public hashes in Beyond Babel refer to content-addressed identifiers that follow
 
 ## Chore
 
-### TODO.md Maintenance
-
-- **Format**: TODO.md should remain a bullet list with topic, type names, and intended feature - no more than one sentence per item
-- **Cleanup**: Regularly remove implemented entries in atomic commits (separate from feature commits)
-
 ### Regular Maintenance
 
 - Regularly analyze type_name statistics and semantics
