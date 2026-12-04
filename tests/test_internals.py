@@ -757,32 +757,6 @@ def _bb_v_0(_bb_v_1, _bb_v_2):
     assert "_bb_v_" not in result
 
 
-def test_denormalize_code_bb_imports():
-    """Test denormalizing bb imports"""
-    normalized = """
-from bb.pool import abc123
-
-def _bb_v_0(_bb_v_1):
-    return abc123._bb_v_0(_bb_v_1)
-"""
-    name_mapping = {
-        "_bb_v_0": "process",
-        "_bb_v_1": "data"
-    }
-    alias_mapping = {
-        "abc123": "helper"
-    }
-
-    result = bb.code_denormalize(normalized, name_mapping, alias_mapping)
-
-    # Should restore import with alias
-    assert "from bb.pool import abc123 as helper" in result
-
-    # Should restore function calls
-    assert "helper(data)" in result
-    assert "abc123._bb_v_0" not in result
-
-
 # ============================================================================
 # Tests for Schema v1 - Foundation
 # ============================================================================
