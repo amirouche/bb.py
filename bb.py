@@ -474,7 +474,7 @@ def code_extract_definition(tree: ast.Module) -> Tuple[Union[ast.FunctionDef, as
 
 
 def code_create_name_mapping(function_def: Union[ast.FunctionDef, ast.AsyncFunctionDef], imports: List[ast.stmt],
-                        bb_aliases: Set[str] = None) -> Tuple[Dict[str, str], Dict[str, str]]:
+                        bb_aliases: Set[str] | None = None) -> Tuple[Dict[str, str], Dict[str, str]]:
     """
     Create mapping from original names to normalized names.
     Returns (forward_mapping, reverse_mapping)
@@ -715,7 +715,7 @@ def hash_compute(code: str, algorithm: str = 'sha256') -> str:
         raise ValueError(f"Unsupported hash algorithm: {algorithm}")
 
 
-def code_compute_function_hash(normalized_code: str, checks: List[str] = None) -> str:
+def code_compute_function_hash(normalized_code: str, checks: List[str] | None = None) -> str:
     """
     Compute a function's hash: its identity in the pool.
 
@@ -814,7 +814,7 @@ def helper_require_hash(func_hash: str, action: str):
 
 def mapping_build(func_hash: str, lang: str, docstring: str, name_mapping: Dict[str, str],
                   alias_mapping: Dict[str, str], comment: str = "", markdown: str = "",
-                  pinned: List[str] = None, terms: Dict[str, str] = None) -> Dict[str, Any]:
+                  pinned: List[str] | None = None, terms: Dict[str, str] | None = None) -> Dict[str, Any]:
     """
     The content of a mapping file, as it is stored and hashed.
 
@@ -841,8 +841,8 @@ def mapping_build(func_hash: str, lang: str, docstring: str, name_mapping: Dict[
 
 def code_compute_mapping_hash(docstring: str, name_mapping: Dict[str, str],
                               alias_mapping: Dict[str, str], comment: str = "",
-                              markdown: str = "", pinned: List[str] = None,
-                              function: str = "", lang: str = "", terms: Dict[str, str] = None) -> str:
+                              markdown: str = "", pinned: List[str] | None = None,
+                              function: str = "", lang: str = "", terms: Dict[str, str] | None = None) -> str:
     """
     Compute content-addressed hash for a mapping.
 
@@ -883,7 +883,7 @@ def code_detect_schema(func_hash: str) -> int:
     return 1 if storage_object_path(func_hash).exists() else None
 
 
-def code_create_metadata(parent: str = None) -> Dict[str, any]:
+def code_create_metadata(parent: str | None = None) -> Dict[str, Any]:
     """
     Create default metadata for a function.
 
@@ -1066,7 +1066,7 @@ def storage_get_config_path() -> Path:
     return config_path
 
 
-def storage_read_config() -> Dict[str, any]:
+def storage_read_config() -> Dict[str, Any]:
     """
     Read the configuration file.
     Returns default config if file doesn't exist.
@@ -1091,7 +1091,7 @@ def storage_read_config() -> Dict[str, any]:
         sys.exit(1)
 
 
-def storage_write_config(config: Dict[str, any]):
+def storage_write_config(config: Dict[str, Any]):
     """
     Write the configuration file.
     """
@@ -1140,7 +1140,7 @@ def command_init():
     print(f"Initialized bb directory: {bb_dir}")
 
 
-def command_whoami(subcommand: str, value: list = None):
+def command_whoami(subcommand: str, value: list | None = None):
     """
     Get or set user configuration.
 
@@ -1195,7 +1195,7 @@ def command_whoami(subcommand: str, value: list = None):
             print(f"Set {subcommand}: {value[0]}")
 
 
-def object_save(hash_value: str, normalized_code: str, checks: List[str] = None) -> bool:
+def object_save(hash_value: str, normalized_code: str, checks: List[str] | None = None) -> bool:
     """
     Save function to bb directory.
 
@@ -1300,8 +1300,8 @@ def created_remove(record_hash: str):
 
 def mapping_save(func_hash: str, lang: str, docstring: str,
                  name_mapping: Dict[str, str], alias_mapping: Dict[str, str],
-                 comment: str = "", markdown: str = "", pinned: List[str] = None,
-                 terms: Dict[str, str] = None) -> str:
+                 comment: str = "", markdown: str = "", pinned: List[str] | None = None,
+                 terms: Dict[str, str] | None = None) -> str:
     """
     Save language mapping to bb directory.
 
@@ -1490,7 +1490,7 @@ def glossary_scan() -> Dict[str, Dict[str, str]]:
     return storage_cached('glossary', build)
 
 
-def glossary_senses(lang: str, identifier: str = None) -> List[str]:
+def glossary_senses(lang: str, identifier: str | None = None) -> List[str]:
     """Hashes of the senses of a language, of one identifier when given."""
     return sorted(h for h, record in glossary_scan().items()
                   if record['lang'] == lang and identifier in (None, record['identifier']))
@@ -1638,7 +1638,7 @@ def glossary_settle(lang: str, names: List[str], parent: Optional[Tuple[Set[str]
     return terms
 
 
-def glossary_parse_terms(arguments: List[str] = None) -> Dict[str, Optional[str]]:
+def glossary_parse_terms(arguments: List[str] | None = None) -> Dict[str, Optional[str]]:
     """
     {name: sense hash, or None to unlink} from --term=NAME=0xHASH|none arguments.
 
@@ -1765,7 +1765,7 @@ def glossary_split_identifier(identifier: str) -> Tuple[str, str]:
         sys.exit(1)
 
 
-def glossary_uses(lang: str = None) -> List[Dict[str, Any]]:
+def glossary_uses(lang: str | None = None) -> List[Dict[str, Any]]:
     """
     How current mappings use their names: one entry per name of each.
 
@@ -1793,7 +1793,7 @@ def glossary_describe_use(use: Dict[str, Any]) -> str:
     return helper_one_line(f"{use['name']} in {use['called']}@{use['lang']} (0x{use['function'][:12]}...)")
 
 
-def glossary_report_synonyms(lang: str = None):
+def glossary_report_synonyms(lang: str | None = None):
     """One sense under several names; and one definition recorded under several identifiers."""
     uses = glossary_uses(lang)
     found = False
@@ -1818,7 +1818,7 @@ def glossary_report_synonyms(lang: str = None):
         print("No synonyms.")
 
 
-def glossary_report_homonyms(lang: str = None):
+def glossary_report_homonyms(lang: str | None = None):
     """One identifier with several senses, with who uses which."""
     uses = glossary_uses(lang)
     senses: Dict[Tuple[str, str], Set[str]] = {}
@@ -1895,7 +1895,7 @@ def command_glossary_show(identifier: str):
 
 def code_save(hash_value: str, lang: str, normalized_code: str, docstring: str,
               name_mapping: Dict[str, str], alias_mapping: Dict[str, str], comment: str = "",
-              pinned: List[str] = None, terms: Dict[str, str] = None) -> str:
+              pinned: List[str] | None = None, terms: Dict[str, str] | None = None) -> str:
     """
     Save a new function (bb add): its object, its mapping and an 'add' step.
 
@@ -2751,8 +2751,8 @@ def review_next_created(latest: Optional[Dict[str, Any]]) -> str:
     return created
 
 
-def review_publish(func_hash: str, verdict: str, comment: str = "", lang: str = None,
-                   mapping_hash: str = None, ack: Iterable[str] = ()) -> Optional[Path]:
+def review_publish(func_hash: str, verdict: str, comment: str = "", lang: str | None = None,
+                   mapping_hash: str | None = None, ack: Iterable[str] = ()) -> Optional[Path]:
     """
     Write a signed review of a function into $BB_DIRECTORY/review/.
 
@@ -3478,13 +3478,13 @@ def anchor_new_proof_path(path: Path, kind: str, proof: bytes) -> Path:
     return Path(f"{path}.{hashlib.sha256(proof).hexdigest()[:ANCHOR_PROOF_ID]}.{kind}.ots")
 
 
-def anchor_proofs(path: Path, kind: str = None) -> List[Path]:
+def anchor_proofs(path: Path, kind: str | None = None) -> List[Path]:
     """The proofs next to a file, of one kind ('anchored' or 'pending') or of both, sorted."""
     named = re.compile(re.escape(path.name) + rf'\.[0-9a-f]{{{ANCHOR_PROOF_ID}}}\.({kind or "anchored|pending"})\.ots')
     return sorted(other for other in path.parent.glob(glob.escape(path.name) + '.*.ots') if named.fullmatch(other.name))
 
 
-def anchor_list_files(func_hash: str = None) -> List[Path]:
+def anchor_list_files(func_hash: str | None = None) -> List[Path]:
     """
     The files bb anchor covers: every JSON file of the pool, the worklogs
     and the reviews, and the signature next to each one that has one.
@@ -3872,7 +3872,7 @@ def snapshot_report(every: bool = False) -> bool:
     return not broken
 
 
-def command_anchor(identifier: str = None, upgrade: bool = False, verify: bool = False, status: bool = False,
+def command_anchor(identifier: str | None = None, upgrade: bool = False, verify: bool = False, status: bool = False,
                    snapshots: bool = False):
     """
     Anchor the records in Bitcoin with OpenTimestamps.
@@ -4219,7 +4219,7 @@ def history_records(identifier: Optional[str], functions: Dict[str, Any], steps:
     return found
 
 
-def command_history(identifier: str = None):
+def command_history(identifier: str | None = None):
     """
     Show the history of the pool: every record, newest first.
 
@@ -4358,7 +4358,7 @@ def command_history(identifier: str = None):
         print()
 
 
-def helper_previous_version(func_hash: str, lang: str = None, name: str = None) -> Optional[str]:
+def helper_previous_version(func_hash: str, lang: str | None = None, name: str | None = None) -> Optional[str]:
     """The function the current step of func_hash (in lang, called name) came from, when another one."""
     steps = lineage_index()['steps']
     for step_id in lineage_current_steps(lang, name, func_hash):
@@ -4552,7 +4552,7 @@ def worklog_resolve(identifier: str) -> str:
     return matches[0]
 
 
-def worklog_pick_message(worklog: Dict[str, Any], lang: str = None) -> Tuple[str, str]:
+def worklog_pick_message(worklog: Dict[str, Any], lang: str | None = None) -> Tuple[str, str]:
     """
     Pick the message to display: lang, then preferred languages, then the original.
 
@@ -4625,7 +4625,7 @@ def helper_edit_message(lang: str, context: str = "") -> str:
     return '\n'.join(kept).strip()
 
 
-def command_worklog_new(references: List[str], message: str = None):
+def command_worklog_new(references: List[str], message: str | None = None):
     """
     Create a worklog in your preferred language.
 
@@ -4657,7 +4657,7 @@ def command_worklog_new(references: List[str], message: str = None):
     print(f"Message hash: 0x{message_hash}")
 
 
-def command_worklog_translate(identifier: str, lang: str, message: str = None):
+def command_worklog_translate(identifier: str, lang: str, message: str | None = None):
     """
     Add a translation of a worklog message.
 
@@ -4836,8 +4836,8 @@ def lineage_step_id(record: Dict[str, Any]) -> str:
 
 
 def lineage_save(previous: Optional[str], func_hash: str, lang: str, mapping_hash: str, relation: str,
-                 comment: str = "", translates: str = None, metadata: Dict[str, Any] = None,
-                 follows: Dict[str, str] = None) -> str:
+                 comment: str = "", translates: str | None = None, metadata: Dict[str, Any] | None = None,
+                 follows: Dict[str, str] | None = None) -> str:
     """
     Record a lineage step: (func_hash, lang, mapping_hash) comes after previous.
 
@@ -4881,7 +4881,7 @@ def lineage_save(previous: Optional[str], func_hash: str, lang: str, mapping_has
     return step_id
 
 
-def lineage_write(step_id: str, record: Dict[str, Any], key_path: str = None) -> bool:
+def lineage_write(step_id: str, record: Dict[str, Any], key_path: str | None = None) -> bool:
     """
     Write a lineage step, once, and sign it when given a private key.
 
@@ -4963,7 +4963,7 @@ def lineage_created(step_id: str) -> str:
     return lineage_index()['steps'][step_id].get('metadata', {}).get('created', '')
 
 
-def lineage_steps_on(func_hash: str, lang: str = None, name: str = None, mapping: str = None) -> List[str]:
+def lineage_steps_on(func_hash: str, lang: str | None = None, name: str | None = None, mapping: str | None = None) -> List[str]:
     """Ids of the steps on func_hash, in lang, called name, with mapping (each when given)."""
     index = lineage_index()
     steps = index['steps']
@@ -4972,7 +4972,7 @@ def lineage_steps_on(func_hash: str, lang: str = None, name: str = None, mapping
             and (mapping is None or steps[s]['mapping'] == mapping)]
 
 
-def lineage_current_steps(lang: str = None, name: str = None, function: str = None) -> List[str]:
+def lineage_current_steps(lang: str | None = None, name: str | None = None, function: str | None = None) -> List[str]:
     """Ids of the current steps, in lang, called name, on function (each when given), sorted."""
     index = lineage_index()
     steps = index['steps']
@@ -4981,7 +4981,7 @@ def lineage_current_steps(lang: str = None, name: str = None, function: str = No
                   and (function is None or steps[s]['function'] == function))
 
 
-def lineage_follow(func_hash: str, lang: str = None, name: str = None) -> List[str]:
+def lineage_follow(func_hash: str, lang: str | None = None, name: str | None = None) -> List[str]:
     """
     The current steps reached from the steps on func_hash (in lang, called name).
 
@@ -5009,7 +5009,7 @@ def lineage_reach(start: List[str]) -> List[str]:
     return sorted(reached)
 
 
-def lineage_step_for(func_hash: str, lang: str, name: str = None, mapping: str = None) -> Optional[str]:
+def lineage_step_for(func_hash: str, lang: str, name: str | None = None, mapping: str | None = None) -> Optional[str]:
     """
     The step an edit of func_hash in lang continues from.
 
@@ -5157,7 +5157,7 @@ def lineage_newer_elsewhere(step_id: str) -> Set[Tuple[str, str]]:
     return newer
 
 
-def lineage_name_for(func_hash: str, lang: str, alias: str = None) -> Optional[str]:
+def lineage_name_for(func_hash: str, lang: str, alias: str | None = None) -> Optional[str]:
     """
     The name a caller follows func_hash by, in lang.
 
@@ -5180,7 +5180,7 @@ def lineage_preferred_language(func_hash: str) -> Optional[str]:
     return None
 
 
-def lineage_end_steps(func_hash: str, lang: str, alias: str = None, step: str = None) -> List[str]:
+def lineage_end_steps(func_hash: str, lang: str, alias: str | None = None, step: str | None = None) -> List[str]:
     """
     Where func_hash's lineage is now: the current steps a caller following it gets.
 
@@ -5209,7 +5209,7 @@ def lineage_end_steps(func_hash: str, lang: str, alias: str = None, step: str = 
     return [s for s in reached if steps[s]['function'] == func_hash] or reached
 
 
-def lineage_ends(func_hash: str, lang: str, alias: str = None, step: str = None) -> List[str]:
+def lineage_ends(func_hash: str, lang: str, alias: str | None = None, step: str | None = None) -> List[str]:
     """The functions a caller following func_hash gets, sorted (see lineage_end_steps)."""
     steps = lineage_index()['steps']
     return sorted({steps[s]['function'] for s in lineage_end_steps(func_hash, lang, alias, step)})
@@ -5360,9 +5360,9 @@ def lineage_step_in_use(dep: str, lang: str, followed: Optional[str]) -> Optiona
     return step_id
 
 
-def lineage_continue(old_hash: str, new_hash: str, comment: str, hash_map: Dict[str, str] = None,
-                     relation: str = 'refactor', keep: Callable[[Dict[str, Any]], bool] = None,
-                     follows: Dict[str, str] = None) -> str:
+def lineage_continue(old_hash: str, new_hash: str, comment: str, hash_map: Dict[str, str] | None = None,
+                     relation: str = 'refactor', keep: Callable[[Dict[str, Any]], bool] | None = None,
+                     follows: Dict[str, str] | None = None) -> str:
     """
     Move every name of old_hash on to new_hash, copying their mappings.
 
@@ -5485,7 +5485,7 @@ def storage_scan_functions() -> Dict[str, Dict[str, Any]]:
     return storage_cached('scan_functions', build)
 
 
-def helper_find_heads_by_name(name: str, lang: str = None) -> Tuple[List[str], Dict[str, Dict[str, Any]]]:
+def helper_find_heads_by_name(name: str, lang: str | None = None) -> Tuple[List[str], Dict[str, Dict[str, Any]]]:
     """
     Find the current versions of the functions called name.
 
@@ -5529,7 +5529,7 @@ def helper_resolve_heads(name: str, lang: str) -> Tuple[List[str], Dict[str, Dic
     return heads, functions, None
 
 
-def helper_describe_function(function: Dict[str, Any], lang: str = None) -> str:
+def helper_describe_function(function: Dict[str, Any], lang: str | None = None) -> str:
     """One line describing a function: hash, date, author, languages and comment."""
     comment = function['comments'].get(lang) or next((c for c in function['comments'].values() if c), '')
     parts = ['0x' + function['hash'], function['metadata'].get('created', 'unknown'),
@@ -5539,7 +5539,7 @@ def helper_describe_function(function: Dict[str, Any], lang: str = None) -> str:
     return '  '.join(parts)
 
 
-def helper_resolve_name(name: str, lang: str = None) -> Tuple[str, str]:
+def helper_resolve_name(name: str, lang: str | None = None) -> Tuple[str, str]:
     """
     Resolve a function name to its single current version.
 
@@ -5576,7 +5576,7 @@ def helper_resolve_name(name: str, lang: str = None) -> Tuple[str, str]:
     return head, langs[0]
 
 
-def command_latest(name: str, lang: str = None, as_json: bool = False, hash_only: bool = False):
+def command_latest(name: str, lang: str | None = None, as_json: bool = False, hash_only: bool = False):
     """
     List the current versions of a function by name.
 
@@ -5662,7 +5662,7 @@ def storage_pool_index() -> Dict[str, Any]:
             'importers': importers, 'checked_by': checked_by}
 
 
-def helper_display_language(function: Dict[str, Any], prefer: List[str] = None) -> Optional[str]:
+def helper_display_language(function: Dict[str, Any], prefer: List[str] | None = None) -> Optional[str]:
     """
     The language to show a function in: one where it is current first
     (your languages, then prefer, then any), then any it has.
@@ -5735,7 +5735,7 @@ def search_pins(function: Dict[str, Any]) -> Set[str]:
     return set.intersection(*(use['pins'] for use in uses)) if uses else set()
 
 
-def search_pinned_uses(function: Dict[str, Any], uses: List[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+def search_pinned_uses(function: Dict[str, Any], uses: List[Dict[str, Any]] | None = None) -> List[Dict[str, Any]]:
     """
     The versions a function pins on purpose (bb.ref), under any of its names.
 
@@ -5961,7 +5961,7 @@ def search_compare(func_hash: str, other: str, compared: Dict[Tuple[str, str], D
 
 
 def search_relatives(index: Dict[str, Any], func_hash: str, lang: str, name: str,
-                     compared: Dict[Tuple[str, str], Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+                     compared: Dict[Tuple[str, str], Dict[str, Any]] | None = None) -> List[Dict[str, Any]]:
     """
     The other current functions called name in lang, and how each relates to func_hash.
 
@@ -5998,9 +5998,9 @@ def search_relatives(index: Dict[str, Any], func_hash: str, lang: str, name: str
 
 
 def search_describe(index: Dict[str, Any], func_hash: str, approved: Set[str],
-                    head_counts: Dict[Tuple[str, str, str], Set[str]], match: List[str] = None,
-                    prefer: List[str] = None, behind: Dict[str, List[str]] = None,
-                    compared: Dict[Tuple[str, str], Dict[str, Any]] = None) -> Dict[str, Any]:
+                    head_counts: Dict[Tuple[str, str, str], Set[str]], match: List[str] | None = None,
+                    prefer: List[str] | None = None, behind: Dict[str, List[str]] | None = None,
+                    compared: Dict[Tuple[str, str], Dict[str, Any]] | None = None) -> Dict[str, Any]:
     """Everything search shows about one function, as a dict (also the --json form)."""
     function = index['functions'][func_hash]
     lang = helper_display_language(function, prefer)
@@ -6058,7 +6058,7 @@ def search_describe(index: Dict[str, Any], func_hash: str, approved: Set[str],
 
 def command_search(query: List[str], all_versions: bool = False, as_json: bool = False,
                    untested: bool = False, unreviewed: bool = False, diverged: bool = False,
-                   unused: bool = False, uses: str = None, outdated: bool = False,
+                   unused: bool = False, uses: str | None = None, outdated: bool = False,
                    pinned: bool = False, compare: bool = False):
     """
     Search the pool by words, by status, and by architecture.
@@ -6293,7 +6293,7 @@ def storage_list_languages(func_hash: str) -> list:
                   if item.is_dir() and 3 <= len(item.name) <= 256 and any(item.glob('*.json')))
 
 
-def command_run(identifier: str, func_args: list = None):
+def command_run(identifier: str, func_args: list | None = None):
     """
     Execute a function from the pool.
 
@@ -6325,7 +6325,7 @@ TRANSLATE_MARKER_RE = re.compile(r'^<!--\s*bb:translate\s+0x([0-9a-f]{64})@(\w+)
 TRANSLATE_LINE_RE = re.compile(r'^-\s+(\S+)(?:\s+\(0x([0-9a-f]{12,64})\.*\))?\s*->\s*(.*?)\s*$')
 
 
-def translate_render_file(hash_value: str, source_lang: str, target_lang: str, name: str = None) -> str:
+def translate_render_file(hash_value: str, source_lang: str, target_lang: str, name: str | None = None) -> str:
     """
     A translation file: the function in its source language, then what to fill in.
 
@@ -6369,7 +6369,7 @@ def translate_render_file(hash_value: str, source_lang: str, target_lang: str, n
 
 
 def translate_parse_file(text: str, hash_value: str, source_lang: str, target_lang: str,
-                         name: str = None) -> Dict[str, Any]:
+                         name: str | None = None) -> Dict[str, Any]:
     """
     Read a filled-in translation file into a mapping for target_lang.
 
@@ -6514,7 +6514,7 @@ def translate_terms(hash_value: str, source_lang: str, source_mapping: str, targ
 
 
 def translate_save_parsed(hash_value: str, source_lang: str, target_lang: str, parsed: Dict[str, Any],
-                          comment: str = None, term_picks: Dict[str, Optional[str]] = None, ask: bool = True,
+                          comment: str | None = None, term_picks: Dict[str, Optional[str]] | None = None, ask: bool = True,
                           glossary: bool = True) -> str:
     """Save a parsed translation file (translate_parse_file) as a mapping and a lineage step; returns the mapping hash."""
     pins = mapping_load_json(hash_value, source_lang, parsed['source_mapping']).get('pinned')
@@ -6616,8 +6616,8 @@ def translate_tree_split(text: str) -> Dict[str, str]:
     return sections
 
 
-def command_translate_tree(identifier: str, target_lang: str, file: str, comment: str = None,
-                           term_picks: Dict[str, Optional[str]] = None, ask: bool = True, glossary: bool = True):
+def command_translate_tree(identifier: str, target_lang: str, file: str, comment: str | None = None,
+                           term_picks: Dict[str, Optional[str]] | None = None, ask: bool = True, glossary: bool = True):
     """
     bb translate --tree ROOT@lang TARGET FILE: translate ROOT and everything it uses in one file.
 
@@ -6698,7 +6698,7 @@ def command_translate_tree(identifier: str, target_lang: str, file: str, comment
 
 
 def command_translate(identifier_with_lang: str, target_lang: str, recursive: bool = False,
-                      file: str = None, comment: str = None, term_picks: Dict[str, Optional[str]] = None,
+                      file: str | None = None, comment: str | None = None, term_picks: Dict[str, Optional[str]] | None = None,
                       ask: bool = True, glossary: bool = True):
     """
     Add a translation for an existing function.
@@ -6943,8 +6943,8 @@ def command_remove(identifier: str):
             print(f"Deleted {len(languages)} language mapping(s): {', '.join(languages)}")
 
 
-def code_add(file_path_with_lang: str, comment: str = "", picks: Dict[str, str] = None, ask: bool = True,
-             term_picks: Dict[str, Optional[str]] = None, glossary: bool = True):
+def code_add(file_path_with_lang: str, comment: str = "", picks: Dict[str, str] | None = None, ask: bool = True,
+             term_picks: Dict[str, Optional[str]] | None = None, glossary: bool = True):
     """
     Add a function to the pool.
 
@@ -7069,8 +7069,8 @@ def code_similarity(normalized_code: str, other_code: str) -> float:
     return len(mine & theirs) / len(mine | theirs) if mine | theirs else 1.0
 
 
-def code_find_similar(func_hash: str, exclude: Set[str] = None,
-                      threshold: float = None, min_size: int = None) -> List[Tuple[float, str]]:
+def code_find_similar(func_hash: str, exclude: Set[str] | None = None,
+                      threshold: float | None = None, min_size: int | None = None) -> List[Tuple[float, str]]:
     """
     Find current functions whose structure is close to func_hash.
 
@@ -7115,7 +7115,7 @@ def code_find_similar(func_hash: str, exclude: Set[str] = None,
     return sorted(found, reverse=True)[:3]
 
 
-def helper_report_similar(func_hash: str, exclude: Set[str] = None):
+def helper_report_similar(func_hash: str, exclude: Set[str] | None = None):
     """Tell, on stderr, about existing functions close to func_hash."""
     similar = code_find_similar(func_hash, exclude)
     if not similar:
@@ -7183,7 +7183,7 @@ def search_near_code_words(normalized_code: str) -> List[str]:
 
 
 def search_near_profile(normalized_code: str, mappings: List[Dict[str, Any]],
-                        dependencies: Iterable[str] = None) -> Dict[str, Any]:
+                        dependencies: Iterable[str] | None = None) -> Dict[str, Any]:
     """
     What one function is compared by, from its code and all its mappings
     (so a translated function is found through any of its languages).
@@ -7486,7 +7486,7 @@ def code_imports_bb(tree: ast.Module) -> bool:
                for node in tree.body)
 
 
-def resolve_describe_candidates(name: str, lang: str, candidates: List[str], followed: str = None,
+def resolve_describe_candidates(name: str, lang: str, candidates: List[str], followed: str | None = None,
                                 mark: str = "followed") -> List[str]:
     """
     One line per function answering to name, to choose between them.
@@ -7552,7 +7552,7 @@ def helper_ask_choice(question: str, options: List[str]) -> Optional[int]:
             return int(answer) - 1
 
 
-def helper_parse_picks(picks: List[str] = None) -> Dict[str, str]:
+def helper_parse_picks(picks: List[str] | None = None) -> Dict[str, str]:
     """{name: hash prefix, without 0x} from --pick=NAME=0xHASH arguments, HASH written 0x..."""
     parsed = {}
     for pick in picks or []:
@@ -7633,8 +7633,8 @@ def resolve_choose(search: str, alias: Optional[str], lang: str,
     return choice
 
 
-def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tuple[str, Optional[str]]] = None,
-                             picks: Dict[str, str] = None, pending: Set[str] = ()) -> Tuple[str, Dict[str, str]]:
+def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tuple[str, Optional[str]]] | None = None,
+                             picks: Dict[str, str] | None = None, pending: Set[str] = ()) -> Tuple[str, Dict[str, str]]:
     """
     Say, above each `NAME = bb.resolve("NAME")` of a draft, what saving it would do (--preview).
 
@@ -7698,8 +7698,8 @@ def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tup
 
 
 def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
-                            earlier: Dict[str, Tuple[str, Optional[str]]] = None,
-                            picks: Dict[str, str] = None, ask: bool = True) -> Tuple[str, Dict[str, str]]:
+                            earlier: Dict[str, Tuple[str, Optional[str]]] | None = None,
+                            picks: Dict[str, str] | None = None, ask: bool = True) -> Tuple[str, Dict[str, str]]:
     """
     Resolve `NAME = bb.resolve("NAME")` to the function it names, before the code is read.
 
@@ -7816,7 +7816,7 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
 CODE_DISPLAY_WIDTH = 100
 
 
-def code_pretty_expression(node: ast.AST, indent: int, width: int = CODE_DISPLAY_WIDTH, start: int = None) -> str:
+def code_pretty_expression(node: ast.AST, indent: int, width: int = CODE_DISPLAY_WIDTH, start: int | None = None) -> str:
     """
     An expression as source, broken over lines when it does not fit in width.
 
@@ -7968,7 +7968,7 @@ def code_pretty(source_code: str, width: int = CODE_DISPLAY_WIDTH) -> str:
 
 
 def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
-                         follows: Dict[str, str] = None) -> str:
+                         follows: Dict[str, str] | None = None) -> str:
     """
     Write the pool functions a displayed function uses by name.
 
@@ -8278,7 +8278,7 @@ def code_check_defined(source_code: str, tree: ast.Module, where: str):
     raise ValueError('\n'.join(lines))
 
 
-def code_prepare_source(source_code: str, lang: str, where: str = None) -> Dict[str, Any]:
+def code_prepare_source(source_code: str, lang: str, where: str | None = None) -> Dict[str, Any]:
     """
     Parse, normalize and hash a function's source, without saving it.
 
@@ -8638,7 +8638,7 @@ def markdown_render_edit(name: str, implementation: Dict[str, Any], checks: List
     return '\n'.join(out).rstrip('\n') + '\n'
 
 
-def object_load(hash_value: str) -> Dict[str, any]:
+def object_load(hash_value: str) -> Dict[str, Any]:
     """
     Load function object from bb directory.
 
@@ -8771,7 +8771,7 @@ def mapping_leaves(func_hash: str, lang: str) -> List[str]:
     return sorted(m for m in files if m not in superseded)
 
 
-def mapping_select(func_hash: str, lang: str, name: str = None) -> Optional[str]:
+def mapping_select(func_hash: str, lang: str, name: str | None = None) -> Optional[str]:
     """
     Pick the mapping used by default for a function in a language.
 
@@ -8800,7 +8800,7 @@ def mapping_select(func_hash: str, lang: str, name: str = None) -> Optional[str]
     return None
 
 
-def code_load(hash_value: str, lang: str, mapping_hash: str = None) -> Tuple[str, Dict[str, str], Dict[str, str], str]:
+def code_load(hash_value: str, lang: str, mapping_hash: str | None = None) -> Tuple[str, Dict[str, str], Dict[str, str], str]:
     """
     Load a function from the bb pool (v1 format only).
 
@@ -9199,7 +9199,7 @@ def command_tree(identifier: str, as_json: bool = False):
 
 
 def _tree_marks(index: Dict[str, Any], func_hash: str, lang: str, caller: Optional[str],
-                behind: Dict[str, List[str]], caller_name: str = None) -> List[str]:
+                behind: Dict[str, List[str]], caller_name: str | None = None) -> List[str]:
     """
     The marks of a tree node (see command_tree): how up to date func_hash is, as its caller uses it.
 
@@ -9252,9 +9252,9 @@ def _tree_print(node: Dict[str, Any], prefix: str, is_last: bool, is_root: bool)
         _tree_print(dep, child_prefix, i == len(deps) - 1, False)
 
 
-def _tree_build(func_hash: str, lang: str, visited: set, index: Dict[str, Any] = None,
-                caller: str = None, behind: Dict[str, List[str]] = None, caller_name: str = None,
-                name: str = None) -> Dict[str, Any]:
+def _tree_build(func_hash: str, lang: str, visited: set, index: Dict[str, Any] | None = None,
+                caller: str | None = None, behind: Dict[str, List[str]] | None = None, caller_name: str | None = None,
+                name: str | None = None) -> Dict[str, Any]:
     """
     The dependency tree of a function as nested dicts: hash, name, description, marks, dependencies.
 
@@ -9424,7 +9424,7 @@ def helper_identifier_name(identifier: str) -> Optional[str]:
 # hashes under 'checks', and they enter the function hash, so changing the
 # checks gives another function. bb edit writes them.
 
-def helper_pick_language(func_hash: str, lang: str = None) -> Optional[str]:
+def helper_pick_language(func_hash: str, lang: str | None = None) -> Optional[str]:
     """
     Pick the language to load a function in.
 
@@ -9494,7 +9494,7 @@ def check_has_assert(code: str) -> bool:
 
 
 def check_explain(source: str, check: Callable, error: AssertionError,
-                  names: Dict[str, str] = None) -> str:
+                  names: Dict[str, str] | None = None) -> str:
     """
     Say why a check failed, from the assert that raised.
 
@@ -9557,8 +9557,8 @@ def check_explain(source: str, check: Callable, error: AssertionError,
     return detail
 
 
-def check_run(check: Callable, implementation: Callable, source: str = None,
-              names: Dict[str, str] = None) -> Tuple[str, str]:
+def check_run(check: Callable, implementation: Callable, source: str | None = None,
+              names: Dict[str, str] | None = None) -> Tuple[str, str]:
     """
     Run one check against an implementation.
 
@@ -9633,8 +9633,8 @@ def code_load_refs(tree: ast.AST, cache: Dict[str, Callable]) -> types.SimpleNam
     return types.SimpleNamespace(ref=lambda written: loaded[written.removeprefix('0x')])
 
 
-def code_load_normalized(func_hash: str, cache: Dict[str, Callable] = None,
-                         source: str = None, like: str = None) -> Callable:
+def code_load_normalized(func_hash: str, cache: Dict[str, Callable] | None = None,
+                         source: str | None = None, like: str | None = None) -> Callable:
     """
     Load a pool function from its normalized code, exactly as hashed.
 
@@ -9717,8 +9717,8 @@ def helper_display_names(func_hash: str) -> Dict[str, str]:
     return mapping_load_json(func_hash, lang, mapping_select(func_hash, lang)).get('name_mapping', {})
 
 
-def check_run_all(func_hash: str, checks: List[str], source: str = None,
-                  like: str = None, cache: Dict[str, Callable] = None) -> List[Tuple[str, str, str]]:
+def check_run_all(func_hash: str, checks: List[str], source: str | None = None,
+                  like: str | None = None, cache: Dict[str, Callable] | None = None) -> List[Tuple[str, str, str]]:
     """
     Run checks against a function, already approved: results for check_report.
 
@@ -9748,7 +9748,7 @@ def check_run_all(func_hash: str, checks: List[str], source: str = None,
     return results
 
 
-def command_validate_checks(identifier: str = None, unreviewed: bool = False):
+def command_validate_checks(identifier: str | None = None, unreviewed: bool = False):
     """
     Run the checks of reviewed functions: one function, or the whole pool.
 
@@ -9797,7 +9797,7 @@ def command_validate_checks(identifier: str = None, unreviewed: bool = False):
         sys.exit(1)
 
 
-def edit_load_section(func_hash: str, lang: str, name: str = None) -> Dict[str, Any]:
+def edit_load_section(func_hash: str, lang: str, name: str | None = None) -> Dict[str, Any]:
     """
     Load a pool function as an edit-file section.
 
@@ -9853,14 +9853,14 @@ def edit_section_name(section: Dict[str, Any], prepared: Dict[str, Any]) -> str:
 
 
 def edit_fingerprint(func_hash: str, docstring: str, name_mapping: Dict[str, str],
-                     alias_mapping: Dict[str, str], markdown: str, pinned: List[str] = None,
-                     terms: Dict[str, str] = None) -> Tuple[str, str]:
+                     alias_mapping: Dict[str, str], markdown: str, pinned: List[str] | None = None,
+                     terms: Dict[str, str] | None = None) -> Tuple[str, str]:
     """Identify a section by function hash and mapping content (comment excluded)."""
     return func_hash, code_compute_mapping_hash(docstring, name_mapping, alias_mapping, "", markdown, pinned,
                                                 function=func_hash, terms=terms)
 
 
-def edit_marker_step(marker: Optional[str], lang: str, name: str = None) -> Optional[str]:
+def edit_marker_step(marker: Optional[str], lang: str, name: str | None = None) -> Optional[str]:
     """
     The lineage step a bb:parent marker stands for.
 
@@ -9917,7 +9917,7 @@ def edit_assign_parents(checks: List[Tuple[str, Optional[str]]], originals: List
     return parents
 
 
-def edit_prepare(text: str, lang: str, unreviewed: bool = False, picks: Dict[str, str] = None,
+def edit_prepare(text: str, lang: str, unreviewed: bool = False, picks: Dict[str, str] | None = None,
                  ask: bool = True) -> Dict[str, Any]:
     """
     Parse an edit file, normalize every section and run the checks.
@@ -9992,8 +9992,8 @@ def edit_prepare(text: str, lang: str, unreviewed: bool = False, picks: Dict[str
 
 
 def edit_save_section(section: Dict[str, Any], prepared: Dict[str, Any], lang: str,
-                      comment: str, checks: List[str] = None, unchanged: bool = False,
-                      fork: bool = False, picked: Dict[str, str] = None) -> Tuple[Optional[str], Optional[str]]:
+                      comment: str, checks: List[str] | None = None, unchanged: bool = False,
+                      fork: bool = False, picked: Dict[str, str] | None = None) -> Tuple[Optional[str], Optional[str]]:
     """
     Save one edit-file section to the pool, with its lineage step.
 
@@ -10064,7 +10064,7 @@ def edit_save_section(section: Dict[str, Any], prepared: Dict[str, Any], lang: s
     return lineage_save(parent, func_hash, lang, mapping_hash, relation, comment, follows=follows), relation
 
 
-def helper_report_show(report: Dict[str, Any], what: str, stale: Dict[str, str] = None):
+def helper_report_show(report: Dict[str, Any], what: str, stale: Dict[str, str] | None = None):
     """
     The summary of a --preview, on standard error (the draft itself went to standard output).
 
@@ -10107,10 +10107,10 @@ def helper_ask_yes(question: str) -> bool:
     return answer in ('', 'y', 'yes')
 
 
-def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
-                 file: str = None, fork: bool = False,
-                 picks: Dict[str, str] = None, ask: bool = True, picks_shared: bool = False,
-                 show: bool = False, pending: Set[str] = (), term_picks: Dict[str, Optional[str]] = None,
+def command_edit(identifier: str, comment: str | None = None, unreviewed: bool = False,
+                 file: str | None = None, fork: bool = False,
+                 picks: Dict[str, str] | None = None, ask: bool = True, picks_shared: bool = False,
+                 show: bool = False, pending: Set[str] = (), term_picks: Dict[str, Optional[str]] | None = None,
                  glossary: bool = True):
     """
     Edit a function and its checks as one markdown file, then save a new version.
@@ -10628,9 +10628,9 @@ def scratchpad_compact_report(report: str) -> str:
     return ''.join(lines)
 
 
-def command_scratchpad(identifiers: List[str], file: str, comment: str = None, tree: str = None,
-                       unreviewed: bool = False, picks: Dict[str, str] = None,
-                       show: bool = False, term_picks: Dict[str, Optional[str]] = None, glossary: bool = True):
+def command_scratchpad(identifiers: List[str], file: str, comment: str | None = None, tree: str | None = None,
+                       unreviewed: bool = False, picks: Dict[str, str] | None = None,
+                       show: bool = False, term_picks: Dict[str, Optional[str]] | None = None, glossary: bool = True):
     """
     Edit several functions in one markdown file, then save every one that changed.
 
@@ -10885,8 +10885,8 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
 
 
 def refactor_save(old_hash: str, new_hash: str, new_code: str, checks: List[str], comment: str,
-                  hash_map: Dict[str, str], keep: Callable[[Dict[str, Any]], bool] = None,
-                  follows: Dict[str, str] = None) -> str:
+                  hash_map: Dict[str, str], keep: Callable[[Dict[str, Any]], bool] | None = None,
+                  follows: Dict[str, str] | None = None) -> str:
     """
     Save new_hash as the version after old_hash; returns 'new', 'restored' or 'existing'.
 
@@ -10928,8 +10928,8 @@ def code_hash_rewritten(new_code: str, checks: List[str]) -> str:
 
 
 def update_check_rewritten(base: str, new_hash: str, new_code: str, checks: List[str],
-                           unreviewed: bool = False, planned: Dict[str, str] = None,
-                           cache: Dict[str, Callable] = None) -> List[str]:
+                           unreviewed: bool = False, planned: Dict[str, str] | None = None,
+                           cache: Dict[str, Callable] | None = None) -> List[str]:
     """
     What stands against saving a rewrite, one line each: what is not reviewed, else the failed checks.
 
@@ -10962,7 +10962,7 @@ def update_check_rewritten(base: str, new_hash: str, new_code: str, checks: List
             for status, name, detail in results if status != 'PASS']
 
 
-def command_update(identifier: str, comment: str = None, unreviewed: bool = False):
+def command_update(identifier: str, comment: str | None = None, unreviewed: bool = False):
     """
     Bring a function and everything it uses up to date, in one step.
 
@@ -11266,7 +11266,7 @@ def refactor_blockers(what_hash: str, from_hash: str, to_hash: str, all_deps: Li
     return {'bases': bases, 'problems': sorted(problems)}
 
 
-def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str = None, comment: str = None,
+def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str | None = None, comment: str | None = None,
                      unreviewed: bool = False, rewrite_pins: bool = False):
     """
     Replace a dependency hash with another in a function.
@@ -11728,7 +11728,7 @@ class CompileRenamer(ast.NodeTransformer):
         return node
 
 
-def compile_generate_python(func_hash: str, lang: str = None, debug_mode: bool = False) -> str:
+def compile_generate_python(func_hash: str, lang: str | None = None, debug_mode: bool = False) -> str:
     """
     Generate a single Python file that includes all dependencies.
 
