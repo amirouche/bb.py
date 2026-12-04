@@ -6638,8 +6638,8 @@ def command_audit(as_json: bool = False):
     languages is compared with every current function, in any language;
     checks and a function's own lineage are left out. Two functions are
     near duplicates when their structure is at least 50% alike (and both
-    are big enough to compare). Each pair is listed once, closest first
-    by the ranking of bb search --near, with its reasons. One code under
+    are big enough to compare). Each pair is listed once, the most alike
+    in structure first, with its reasons. One code under
     several of your names is listed too. To read side by side, then
     share, fork or leave apart. --json for machine-readable output.
     """
@@ -6661,17 +6661,10 @@ def command_audit(as_json: bool = False):
 
     pairs: Dict[Tuple[str, str], Dict[str, Any]] = {}
     for func_hash in mine:
-        near = {other for other in corpus if other != func_hash and alike(func_hash, other)}
-        if not near:
-            continue
-        others = {h: p for h, p in corpus.items() if h != func_hash and h not in lineages[func_hash]}
-        for r in search_near_rank(corpus[func_hash], others):
-            if r['hash'] not in near:
-                continue
-            key = tuple(sorted((func_hash, r['hash'])))
-            # Seen from both sides, the closer view of the pair is kept
-            if key not in pairs or r['score'] > pairs[key]['score']:
-                pairs[key] = dict(r, first=func_hash, second=r['hash'])
+        near = {other: corpus[other] for other in corpus if other != func_hash and alike(func_hash, other)}
+        # The reasons, as seen from the first of your functions in the pair
+        for r in search_near_rank(corpus[func_hash], near):
+            pairs.setdefault(tuple(sorted((func_hash, r['hash']))), dict(r, first=func_hash, second=r['hash']))
 
     def told(func_hash: str) -> Dict[str, Any]:
         function = functions[func_hash]
@@ -6680,7 +6673,7 @@ def command_audit(as_json: bool = False):
 
     found = [{'functions': [told(r['first']), told(r['second'])], 'structure': r['structure'],
               'words': r['words'], 'shared_dependencies': r['shared_dependencies']}
-             for key, r in sorted(pairs.items(), key=lambda item: (-item[1]['score'], -item[1]['structure'], item[0]))]
+             for key, r in sorted(pairs.items(), key=lambda item: (-item[1]['structure'], -item[1]['words'][0], item[0]))]
     same = [{'hash': h, 'lang': lang, 'names': functions[h]['current_names'][lang]}
             for h in mine for lang in languages if len(functions[h]['current_names'].get(lang, [])) > 1]
     if as_json:

@@ -106,3 +106,59 @@ def test_audit_pairs_your_functions_with_any_language(tmp_path):
     pool.bb('whoami', 'language', 'swh')
     assert json.loads(pool.bb('audit', '--json').stdout)['pairs'] == []
     assert pool.bb('search', '--similar').returncode != 0
+
+
+def add(pool, tmp_path, name, code):
+    source = tmp_path / f'{name}.py'
+    source.write_text(code)
+    added = pool.bb('add', f'{source}@eng')
+    assert added.returncode == 0, added.stderr
+    return hash_of(added)
+
+
+def test_audit_lists_the_most_alike_pair_first(tmp_path):
+    pool = Pool(tmp_path)
+    pool.bb('whoami', 'language', 'eng')
+    add(pool, tmp_path, 'order_total', ENGLISH)
+    add(pool, tmp_path, 'basket_total', ENGLISH.replace('order_total', 'basket_total').replace(', 2)', ', 3)'))
+    loop = ('def {name}(rows):\n    """{name}."""\n    seen = {{}}\n    for row in rows:\n'
+            '        key = row.split(",")[0].strip().lower()\n        if key:\n'
+            '            seen[key] = seen.get(key, 0) + 1\n    return sorted(seen.items())\n')
+    add(pool, tmp_path, 'tally', loop.format(name='tally'))
+    add(pool, tmp_path, 'count_keys', loop.format(name='count_keys').replace('if key:', 'if len(key) > 1:'))
+    scores = [p['structure'] for p in json.loads(pool.bb('audit', '--json').stdout)['pairs']]
+    assert len(scores) == 2 and scores == sorted(scores, reverse=True) and scores[0] > scores[1]
+
+
+def test_near_and_audit_leave_out_a_fork_and_its_origin(tmp_path):
+    pool = Pool(tmp_path)
+    pool.bb('whoami', 'language', 'eng')
+    first = hash_of(pool.edit('order_total', ENGLISH))
+    forked = pool.edit('order_total', ENGLISH.replace('order_total', 'net_total').replace(', 2)', ', 3)')
+                       .replace('def net_total', 'def order_total'), '--fork')
+    assert forked.returncode == 0, forked.stderr
+    fork = hash_of(forked)
+    assert len(json.loads(pool.bb('search', '--json').stdout)) == 2  # both current
+    for one, other in ((first, fork), (fork, first)):
+        found = json.loads(pool.bb('search', '--near', f'0x{one}', '--json').stdout)
+        assert f'0x{other}' not in [r['hash'] for r in found]
+    assert json.loads(pool.bb('audit', '--json').stdout)['pairs'] == []
+
+
+def test_near_a_file_counts_every_function_an_ambiguous_name_means(tmp_path):
+    pool = Pool(tmp_path)
+    caller_of = 'import bb\nrate = bb.ref("0x{}")\n\n\ndef {}(x):\n    """{}."""\n    return rate(x)\n'
+    one = add(pool, tmp_path, 'rate', 'def rate(x):\n    """One."""\n    return x * 2\n')
+    other_source = tmp_path / 'other' / 'rate.py'
+    other_source.parent.mkdir()
+    other_source.write_text('def rate(x):\n    """Other."""\n    return x * 3\n')
+    two = hash_of(pool.bb('add', f'{other_source}@eng'))
+    add(pool, tmp_path, 'uses_one', caller_of.format(one, 'uses_one', 'A'))
+    add(pool, tmp_path, 'uses_two', caller_of.format(two, 'uses_two', 'B'))
+    draft = tmp_path / 'draft.py'
+    draft.write_text('import bb\nrate = bb.resolve("rate")\n\n\ndef mine(x):\n    return rate(x)\n')
+    out = pool.bb('search', '--near', f'{draft}@eng', '--json')
+    assert out.returncode == 0, out.stderr
+    assert "2 functions answer to 'rate'" in out.stderr
+    shared = {r['name']: r['shared_dependencies'] for r in json.loads(out.stdout)}
+    assert shared['uses_one'] == 1 and shared['uses_two'] == 1
