@@ -144,7 +144,6 @@ TRUST
 MAINTAIN
 
   bb validate [FUNCTION]
-    --all                     the whole directory
     --checks                  run the checks of functions you approved
     --dangerously-unreviewed  with --checks: run unapproved checks too
 
@@ -12327,11 +12326,11 @@ def cli_read(arguments: List[str]) -> Tuple[List[Tuple[str, Any]], List[str], Li
     return (keywords, standalone, [])
 
 
-def main_validate(identifier: Optional[str], whole: bool, checks: bool, unreviewed: bool):
+def main_validate(identifier: Optional[str], checks: bool, unreviewed: bool):
     """
     Validate the bb directory, one function, or run the checks.
 
-    - bb validate (or --all): the whole directory: the pool is in the
+    - bb validate: the whole directory: the pool is in the
       current layout, every function's stored code is what its hash
       names, every mapping names its function and language, every
       dependency is in the pool, and every lineage step stands on a
@@ -12348,7 +12347,7 @@ def main_validate(identifier: Optional[str], whole: bool, checks: bool, unreview
         sys.exit(1)
     if checks:
         command_validate_checks(identifier, unreviewed=unreviewed)
-    elif whole or not identifier:
+    elif not identifier:
         # Validate entire directory
         is_valid, errors, stats = schema_validate_directory()
         print("BB Directory Validation")
@@ -12438,7 +12437,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('anchor', 'status'): (command_anchor, 0, 1, {}),
     ('anchor', 'verify'): (command_anchor, 0, 1, {}),
     ('anchor', 'snapshots'): (command_anchor, 0, 0, {}),
-    ('validate',): (main_validate, 0, 1, {'--all': None, '--checks': None,
+    ('validate',): (main_validate, 0, 1, {'--checks': None,
                                                       '--dangerously-unreviewed': None}),
     ('remove',): (command_remove, 1, 1, {}),
     ('skills',): (command_skills, 0, 0, {}),
@@ -12675,7 +12674,7 @@ def main_dispatch():
             command_anchor(first, upgrade=action == 'upgrade', verify=action == 'verify',
                            status=action == 'status', snapshots=action == 'snapshots')
         case ('validate',):
-            main_validate(first, whole=option('--all', False), checks=option('--checks', False),
+            main_validate(first, checks=option('--checks', False),
                           unreviewed=unreviewed)
         case ('remove',):
             command_remove(first)
