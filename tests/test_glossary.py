@@ -318,7 +318,7 @@ def test_a_signed_sense_says_so(tmp_path):
     assert pool.bb('whoami', 'email', 'me@example.org').returncode == 0
     assert pool.bb('whoami', 'signing-key', str(key)).returncode == 0
     money = sense(pool, 'amount@eng', 'A sum of money.')
-    assert (entry(tmp_path, money).parent / 'entry.json.sig').exists()
+    assert list(entry(tmp_path, money).parent.glob('entry.json.*.sig'))
     assert 'signed: trusted' in pool.bb('glossary', 'show', 'amount@eng').stdout
 
 

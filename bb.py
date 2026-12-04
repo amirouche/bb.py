@@ -929,7 +929,7 @@ def storage_get_bb_directory() -> Path:
         ├── pool/          # functions/, mappings/ and lineage/ (see storage_get_functions_directory)
         ├── worklog/       # Worklogs: <uuid7>/worklog.json and translated messages
         ├── edit/          # Unfinished bb edit files (a scratch pad)
-        ├── review/        # Signed reviews: XX/YYYY.../<key id>/<review id>.json and .sig
+        ├── review/        # Signed reviews: XX/YYYY.../<key id>/<review id>.json and .<id>.sig
         ├── anchor/        # Snapshots: the list of every anchored file, as what changed since the last
         └── trust/         # <hash>.signer: shared list of peers (not trusted by itself)
 
@@ -1339,7 +1339,7 @@ def mapping_save(func_hash: str, lang: str, docstring: str,
     return mapping_hash
 
 
-def mapping_signature_status(func_hash: str, lang: str, mapping_hash: str) -> Tuple[str, str]:
+def mapping_signatures(func_hash: str, lang: str, mapping_hash: str) -> List[Tuple[str, str]]:
     """
     Whether a mapping is signed, and by which key (see signature_status).
 
@@ -1350,10 +1350,15 @@ def mapping_signature_status(func_hash: str, lang: str, mapping_hash: str) -> Tu
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, json.JSONDecodeError):
-        return 'invalid', ''
+        return [('invalid', '')]
     if hash_compute(json.dumps(data, sort_keys=True, ensure_ascii=False)) != mapping_hash:
-        return 'invalid', ''
-    return signature_status(path, MAPPING_SIGNATURE_NAMESPACE, named=False)
+        return [('invalid', '')]
+    return signature_statuses(path, MAPPING_SIGNATURE_NAMESPACE, named=False)
+
+
+def mapping_signature_status(func_hash: str, lang: str, mapping_hash: str) -> Tuple[str, str]:
+    """The best signature of a mapping (see mapping_signatures)."""
+    return mapping_signatures(func_hash, lang, mapping_hash)[0]
 
 
 GLOSSARY_SIGNATURE_NAMESPACE = 'bb-glossary'
@@ -1486,11 +1491,16 @@ def glossary_senses(lang: str, identifier: str = None) -> List[str]:
                   if record['lang'] == lang and identifier in (None, record['identifier']))
 
 
-def glossary_signature_status(sense_hash: str) -> Tuple[str, str]:
+def glossary_signatures(sense_hash: str) -> List[Tuple[str, str]]:
     """Whether a sense is signed, and by which key; 'invalid' when altered (see signature_status)."""
     if sense_hash not in glossary_scan():
-        return 'invalid', ''
-    return signature_status(storage_sense_path(glossary_scan()[sense_hash]['lang'], sense_hash), GLOSSARY_SIGNATURE_NAMESPACE, named=False)
+        return [('invalid', '')]
+    return signature_statuses(storage_sense_path(glossary_scan()[sense_hash]['lang'], sense_hash), GLOSSARY_SIGNATURE_NAMESPACE, named=False)
+
+
+def glossary_signature_status(sense_hash: str) -> Tuple[str, str]:
+    """The best signature of a sense (see glossary_signatures)."""
+    return glossary_signatures(sense_hash)[0]
 
 
 def glossary_describe(sense_hash: str) -> str:
@@ -1865,7 +1875,8 @@ def command_glossary_show(identifier: str):
         print(f"No sense of {name}@{lang}.")
     for sense_hash in senses:
         print(f"0x{sense_hash}  {glossary_describe(sense_hash)}")
-        signed = signature_describe(*glossary_signature_status(sense_hash))
+        signed = ', '.join(signature_describe(*found) for found in glossary_signatures(sense_hash)
+                           if found[0] != 'unsigned')
         if signed:
             print(f"    signed: {signed}")
         for use in glossary_uses(lang):
@@ -2270,7 +2281,7 @@ def review_save_state(reviewed: set):
 # only counts when it is signed (ssh-keygen -Y sign) by a key you trust:
 #
 #     $BB_DIRECTORY/review/XX/YYYY.../<key id>/<review id>.json      a review
-#     $BB_DIRECTORY/review/XX/YYYY.../<key id>/<review id>.json.sig  its signature
+#     $BB_DIRECTORY/review/XX/YYYY.../<key id>/<review id>.json.<id>.sig  its signature
 #     $BB_DIRECTORY/trust/<hash>.signer                  one peer shared publicly
 #     <state directory>/allowed_signers                  peers YOU trust
 #
@@ -2388,21 +2399,26 @@ def helper_signing_identity(warn: bool = True) -> Optional[Tuple[str, str, str]]
 
 
 # What you save is signed when you have a signing key (bb whoami signing-key):
-# FILE.sig next to FILE, made by ssh-keygen in a namespace of its own for each
-# kind of record, so that a signature never passes for one of another kind.
+# FILE.<id>.sig next to FILE, <id> from the signature's own bytes (so two
+# people signing one file never write one name), made by ssh-keygen in a
+# namespace of its own for each kind of record, so that a signature never
+# passes for one of another kind. A file may have several.
 #
 # A record with an author names the key it is signed with ('public_key'): a
-# lineage step (the key is part of its id), a worklog.json, a review. Without a valid signature by that key, of that
-# author's email, it is invalid, not merely unsigned. A function's object.json
+# lineage step (the key is part of its id), a worklog.json, a review. Without a
+# valid signature by that key, of that author's email, it is invalid, not merely unsigned. A function's object.json
 # is not signed: the step naming its hash is. A mapping and a worklog
 # message have no author: they are content-addressed, the same bytes whoever
-# writes them. Their signature says which key wrote the file first, the key
+# writes them. Their signatures say which keys wrote the file, the key
 # being read from the signature itself; what vouches for them by name is the
 # signed step, or worklog, that names their hash.
 
 MAPPING_SIGNATURE_NAMESPACE = 'bb-mapping'
 WORKLOG_SIGNATURE_NAMESPACE = 'bb-worklog'
 MESSAGE_SIGNATURE_NAMESPACE = 'bb-worklog-message'
+
+# How much of the SHA256 of a signature is in its file name
+SIGNATURE_ID = 16
 
 _SIGNATURE_WARNED: Set[str] = set()
 
@@ -2414,9 +2430,19 @@ def signature_warn(message: str):
         print(f"Warning: {message}", file=sys.stderr)
 
 
-def signature_path(path: Path) -> Path:
-    """Where the signature of a file lives: next to it, FILE.sig."""
-    return Path(str(path) + '.sig')
+def signature_new_path(path: Path, signature: bytes) -> Path:
+    """
+    Where a signature of a file goes: next to it, FILE.<id>.sig, <id> being
+    the start of the SHA256 of the signature. Two people signing one file
+    write two names, so their pools merge.
+    """
+    return Path(f"{path}.{hashlib.sha256(signature).hexdigest()[:SIGNATURE_ID]}.sig")
+
+
+def signature_paths(path: Path) -> List[Path]:
+    """The signatures next to a file, sorted."""
+    named = re.compile(re.escape(path.name) + rf'\.[0-9a-f]{{{SIGNATURE_ID}}}\.sig')
+    return sorted(other for other in path.parent.glob(glob.escape(path.name) + '.*.sig') if named.fullmatch(other.name))
 
 
 def signature_author() -> Optional[Tuple[str, str, str]]:
@@ -2436,7 +2462,7 @@ def signature_author() -> Optional[Tuple[str, str, str]]:
 
 def signature_sign(path: Path, namespace: str, key_path: str) -> bool:
     """
-    Sign a file: writes FILE.sig.
+    Sign a file: writes FILE.<id>.sig, next to any signature already there.
 
     Whatever goes wrong is a signing failure, not an error of the save:
     ssh-keygen missing, not executable or refusing the key, a key file
@@ -2446,9 +2472,10 @@ def signature_sign(path: Path, namespace: str, key_path: str) -> bool:
 
     Returns:
         False, with a warning, when it could not be signed (a save never
-        fails because signing did): no FILE.sig is left then
+        fails because signing did): nothing is left of the attempt then
     """
-    signature = signature_path(path)
+    # Where ssh-keygen writes, before the signature is named by what it holds
+    signature = Path(str(path) + '.sig')
     try:
         if signature.exists():
             signature.unlink()
@@ -2467,6 +2494,7 @@ def signature_sign(path: Path, namespace: str, key_path: str) -> bool:
                 signature.unlink()
         signature_warn(f"could not sign what you save ({detail}); it is saved unsigned.")
         return False
+    signature.replace(signature_new_path(path, signature.read_bytes()))
     return True
 
 
@@ -2509,7 +2537,7 @@ def signature_verified_path() -> Path:
     return storage_get_state_directory() / 'verified.txt'
 
 
-def signature_verified_key(path: Path, namespace: str, public_key: str) -> Optional[str]:
+def signature_verified_key(path: Path, signature: Path, namespace: str, public_key: str) -> Optional[str]:
     """
     What a verification is of: these bytes, this signature, this namespace, this key.
 
@@ -2518,7 +2546,7 @@ def signature_verified_key(path: Path, namespace: str, public_key: str) -> Optio
     names is another key, never verified. None when a file cannot be read.
     """
     try:
-        parts = [path.read_bytes(), signature_path(path).read_bytes(),
+        parts = [path.read_bytes(), signature.read_bytes(),
                  namespace.encode('utf-8'), public_key.encode('utf-8')]
     except OSError:
         return None
@@ -2541,9 +2569,9 @@ def signature_verified_load() -> Set[str]:
     return _SIGNATURE_VERIFIED[where]
 
 
-def signature_verify(path: Path, namespace: str, public_key: str) -> bool:
+def signature_verify(path: Path, signature: Path, namespace: str, public_key: str) -> bool:
     """
-    True when FILE.sig is a signature of the file, in namespace, by public_key.
+    True when signature is a signature of the file, in namespace, by public_key.
 
     ssh-keygen checks it, once: a signature found valid is remembered in
     your private state (signature_verified_key), so that bb history, which
@@ -2551,7 +2579,7 @@ def signature_verify(path: Path, namespace: str, public_key: str) -> bool:
     process per record the first time and none afterwards. Only valid
     ones are remembered; a failure is checked again each time.
     """
-    known = signature_verified_key(path, namespace, public_key)
+    known = signature_verified_key(path, signature, namespace, public_key)
     if known is None:
         return False
     verified = signature_verified_load()
@@ -2562,14 +2590,14 @@ def signature_verify(path: Path, namespace: str, public_key: str) -> bool:
             named = Path(tmp) / 'allowed_signers'
             named.write_text(f"signer {public_key}\n", encoding='utf-8')
             result = subprocess.run(['ssh-keygen', '-Y', 'verify', '-f', str(named), '-I', 'signer',
-                                     '-n', namespace, '-s', str(signature_path(path))],
+                                     '-n', namespace, '-s', str(signature)],
                                     stdin=data, capture_output=True)
     except (OSError, ValueError):
         return False
     if result.returncode != 0:
         return False
     # The bytes may have changed while ssh-keygen ran: remember only what it was given
-    if signature_verified_key(path, namespace, public_key) == known:
+    if signature_verified_key(path, signature, namespace, public_key) == known:
         verified.add(known)
         with contextlib.suppress(OSError):
             signature_verified_path().parent.mkdir(parents=True, exist_ok=True)
@@ -2606,43 +2634,55 @@ def signature_trusted_signers() -> List[Tuple[str, str]]:
     return known[2]
 
 
-def signature_status(path: Path, namespace: str, public_key: Optional[str] = None, email: str = '',
-                     named: bool = True) -> Tuple[str, str]:
+def signature_statuses(path: Path, namespace: str, public_key: Optional[str] = None, email: str = '',
+                       named: bool = True) -> List[Tuple[str, str]]:
     """
-    Whether a file is signed, and by whom.
+    What each signature of a file says, the one saying the most first.
 
     Args:
         public_key, email: The key the record names and its author's email
         named: False for a record that names no key (a mapping, a worklog
-            message): the key is then the one its signature holds
+            message): the key is then the one each signature holds
 
     Returns:
-        (status, email of the signer): 'unsigned' (it names no key; for a
-        record that cannot, it has no signature), 'trusted' (signed by
+        (status, email of the signer) per signature: 'trusted' (signed by
         that key, which is yours or in your private list, under the
         author's email when there is one), 'untrusted' (signed by that
-        key, which you do not trust) or 'invalid' (the signature is
-        missing or is not of this content by that key)
+        key, which you do not trust) or 'invalid' (not of this content by
+        that key). A single ('unsigned', '') when the record names no key,
+        or cannot and has no signature; a single ('invalid', '') when it
+        names a key and has no signature
     """
-    signature = signature_path(path)
+    signatures = signature_paths(path)
     if named:
         if public_key is None:
-            return 'unsigned', ''
-        if not isinstance(public_key, str) or len(public_key.split()) != 2 or not email or not signature.exists():
+            return [('unsigned', '')]
+        if not isinstance(public_key, str) or len(public_key.split()) != 2 or not email or not signatures:
+            return [('invalid', '')]
+    elif not signatures:
+        return [('unsigned', '')]
+
+    def judge(signature: Path) -> Tuple[str, str]:
+        key = public_key if named else signature_read_key(signature)
+        if key is None or not signature_verify(path, signature, namespace, key):
             return 'invalid', ''
-    else:
-        if not signature.exists():
-            return 'unsigned', ''
-        public_key = signature_read_key(signature)
-        if public_key is None:
-            return 'invalid', ''
-    if not signature_verify(path, namespace, public_key):
-        return 'invalid', ''
-    peers = signature_trusted_signers()
-    if named:
-        return ('trusted' if (email, public_key) in peers else 'untrusted'), email
-    emails = sorted((e for e, k in peers if k == public_key), reverse=True)
-    return ('trusted', emails[0]) if emails else ('untrusted', '')
+        peers = signature_trusted_signers()
+        if named:
+            return ('trusted' if (email, key) in peers else 'untrusted'), email
+        emails = sorted((e for e, k in peers if k == key), reverse=True)
+        return ('trusted', emails[0]) if emails else ('untrusted', '')
+
+    rank = ('trusted', 'untrusted', 'invalid')
+    return sorted((judge(signature) for signature in signatures), key=lambda found: (rank.index(found[0]), found[1]))
+
+
+def signature_status(path: Path, namespace: str, public_key: Optional[str] = None, email: str = '',
+                     named: bool = True) -> Tuple[str, str]:
+    """
+    Whether a file is signed, and by whom: the best of its signatures (see
+    signature_statuses). One that is not valid hides none that is.
+    """
+    return signature_statuses(path, namespace, public_key, email, named)[0]
 
 
 def signature_describe(status: str, who: str = '') -> Optional[str]:
@@ -2672,7 +2712,8 @@ def storage_write_authored(path: Path, data: Dict[str, Any], namespace: str, sig
 
 def storage_unlink(path: Path):
     """Remove a record with what stands next to it: its signature and their proofs."""
-    for extra in (*anchor_proofs(signature_path(path)), signature_path(path), *anchor_proofs(path), path):
+    signed = [extra for signature in signature_paths(path) for extra in (*anchor_proofs(signature), signature)]
+    for extra in (*signed, *anchor_proofs(path), path):
         if extra.exists():
             extra.unlink()
 
@@ -3463,7 +3504,7 @@ def anchor_list_files(func_hash: str = None) -> List[Path]:
         files = [*storage_get_pool_directory().rglob('*.json'),
                  *storage_get_worklog_directory().rglob('*.json'),
                  *storage_get_review_directory().rglob('*.json')]
-    files += [signature_path(path) for path in files]
+    files += [signature for path in files for signature in signature_paths(path)]
     return sorted(path for path in files if path.is_file())
 
 
@@ -3604,10 +3645,9 @@ def anchor_log_lines(path: Path) -> List[str]:
     return [f"Anchored: {described}"] if described else []
 
 
-def signature_log_lines(status: str) -> List[str]:
-    """The 'Signed:' line of a record in bb history: none when it is unsigned."""
-    described = signature_describe(status)
-    return [f"Signed: {described}"] if described else []
+def signature_log_lines(signatures: List[Tuple[str, str]]) -> List[str]:
+    """The 'Signed:' lines of a record in bb history, one per signature, the best first: none when unsigned."""
+    return [f"Signed: {signature_describe(status)}" for status, _ in signatures if status != 'unsigned']
 
 
 def anchor_run(arguments: List[str]) -> subprocess.CompletedProcess:
@@ -4023,7 +4063,7 @@ def log_show_mapping(mapping_hash: str):
         func_hash = prefix + rest
         data = mapping_load_json(func_hash, lang, mapping_hash)
         data = data if isinstance(data, dict) else {}
-        status = mapping_signature_status(func_hash, lang, mapping_hash)[0]
+        status = mapping_signatures(func_hash, lang, mapping_hash)
         if (data.get('function'), data.get('lang')) != (func_hash, lang):
             status = 'invalid'
         names = data.get('name_mapping')
@@ -4087,7 +4127,7 @@ def log_show_sense(sense_hash: str):
     print(f"Meaning: {glossary_describe(sense_hash)}")
     print(f"Date: {created_load(sense_hash) or 'unknown'}")
     for line in (anchor_log_lines(storage_sense_path(glossary_scan()[sense_hash]['lang'], sense_hash))
-                 + signature_log_lines(glossary_signature_status(sense_hash)[0])):
+                 + signature_log_lines(glossary_signatures(sense_hash))):
         print(line)
     for use in glossary_uses():
         if use['sense'] == sense_hash:
@@ -4139,13 +4179,13 @@ def history_records(identifier: Optional[str], functions: Dict[str, Any], steps:
         add('mappings', created_load(mapping_hash), mapping_hash,
             [f"Mapping: 0x{mapping_hash}",
              f"Of: {helper_one_line(str(name or '(unreadable)'))}@{lang} 0x{func_hash}",
-             *signature_log_lines(mapping_signature_status(func_hash, lang, mapping_hash)[0])], path)
+             *signature_log_lines(mapping_signatures(func_hash, lang, mapping_hash))], path)
     for sense_hash, record in glossary_scan().items():
         if identifier and sense_hash not in senses:
             continue
         add('senses', created_load(sense_hash), sense_hash,
             [f"Sense: 0x{sense_hash}", f"Meaning: {glossary_describe(sense_hash)}",
-             *signature_log_lines(glossary_signature_status(sense_hash)[0])],
+             *signature_log_lines(glossary_signatures(sense_hash))],
             storage_sense_path(record['lang'], sense_hash))
     for path in log_review_paths():
         func_hash = path.parts[-4] + path.parts[-3]
@@ -4260,7 +4300,7 @@ def command_history(identifier: str = None):
         lines += [f"Date: {metadata.get('created', 'unknown')}",
                   *anchor_log_lines(storage_step_path(step_id)),
                   f"Author: {helper_format_author(metadata)}"]
-        lines += signature_log_lines(lineage_signature_status(step_id))
+        lines += signature_log_lines(lineage_signatures(step_id))
         if record.get('comment'):
             lines += ['', f"    {record['comment']}"]
         entries.append((metadata.get('created', ''), step_id, lines))
@@ -4281,7 +4321,7 @@ def command_history(identifier: str = None):
                  f"Date: {metadata.get('created', 'unknown')}",
                  *anchor_log_lines(storage_get_worklog_directory() / worklog['uuid'] / 'worklog.json'),
                  f"Author: {helper_format_author(metadata)}",
-                 *signature_log_lines(worklog_signature_status(worklog)[0]),
+                 *signature_log_lines(worklog_signatures(worklog)),
                  f"Languages: {', '.join(sorted(worklog['messages']))}"]
         lines += [f"Attached: {helper_show_reference(reference)}" for reference in worklog['references']]
         lines.append('')
@@ -4394,14 +4434,19 @@ def worklog_message_path(worklog_id: str, lang: str, message_hash: str) -> Path:
     return storage_get_worklog_directory() / worklog_id / lang / message_hash[:2] / message_hash[2:] / 'message.json'
 
 
-def worklog_signature_status(worklog: Dict[str, Any]) -> Tuple[str, str]:
+def worklog_signatures(worklog: Dict[str, Any]) -> List[Tuple[str, str]]:
     """Whether a worklog (as worklog_load returns it) is signed, and by whom (see signature_status)."""
-    return signature_status(storage_get_worklog_directory() / worklog['uuid'] / 'worklog.json',
-                            WORKLOG_SIGNATURE_NAMESPACE, worklog.get('public_key'),
-                            (worklog.get('metadata') or {}).get('email') or '')
+    return signature_statuses(storage_get_worklog_directory() / worklog['uuid'] / 'worklog.json',
+                              WORKLOG_SIGNATURE_NAMESPACE, worklog.get('public_key'),
+                              (worklog.get('metadata') or {}).get('email') or '')
 
 
-def worklog_message_signature_status(worklog_id: str, lang: str, message_hash: str) -> Tuple[str, str]:
+def worklog_signature_status(worklog: Dict[str, Any]) -> Tuple[str, str]:
+    """The best signature of a worklog (see worklog_signatures)."""
+    return worklog_signatures(worklog)[0]
+
+
+def worklog_message_signatures(worklog_id: str, lang: str, message_hash: str) -> List[Tuple[str, str]]:
     """
     Whether a worklog message is signed, and by which key (see signature_status).
 
@@ -4413,10 +4458,15 @@ def worklog_message_signature_status(worklog_id: str, lang: str, message_hash: s
         data = json.loads(path.read_text(encoding='utf-8'))
         actual = worklog_compute_message_hash(data['language'], data['message'])
     except (OSError, json.JSONDecodeError, KeyError, TypeError):
-        return 'invalid', ''
+        return [('invalid', '')]
     if actual != message_hash or data['language'] != lang:
-        return 'invalid', ''
-    return signature_status(path, MESSAGE_SIGNATURE_NAMESPACE, named=False)
+        return [('invalid', '')]
+    return signature_statuses(path, MESSAGE_SIGNATURE_NAMESPACE, named=False)
+
+
+def worklog_message_signature_status(worklog_id: str, lang: str, message_hash: str) -> Tuple[str, str]:
+    """The best signature of a worklog message (see worklog_message_signatures)."""
+    return worklog_message_signatures(worklog_id, lang, message_hash)[0]
 
 
 def worklog_save(lang: str, message: str, references: List[str]) -> Tuple[str, str]:
@@ -4664,11 +4714,12 @@ def command_worklog_show(identifier: str):
         print(f"Attached: {helper_show_reference(reference)}")
     for line in anchor_log_lines(storage_get_worklog_directory() / worklog['uuid'] / 'worklog.json'):
         print(line)
-    for line in signature_log_lines(worklog_signature_status(worklog)[0]):
+    for line in signature_log_lines(worklog_signatures(worklog)):
         print(line)
     # The message shown has its own signature: a translation may be someone else's
     message_hash = next(h for h, text in worklog['messages'][shown_lang] if text == message)
-    described = signature_describe(*worklog_message_signature_status(worklog['uuid'], shown_lang, message_hash))
+    described = ', '.join(signature_describe(*found) for found in
+                          worklog_message_signatures(worklog['uuid'], shown_lang, message_hash) if found[0] != 'unsigned')
     if described:
         print(f"Message signed: {described}")
     print()
@@ -4826,7 +4877,7 @@ def lineage_write(step_id: str, record: Dict[str, Any], key_path: str = None) ->
     Write a lineage step, once, and sign it when given a private key.
 
     A signed step names its key ('public_key'), so its signature, next to
-    it (FILE.sig), is part of what it says: without one it is invalid, not
+    it (FILE.<id>.sig), is part of what it says: without one it is invalid, not
     merely unsigned.
 
     Returns:
@@ -4845,28 +4896,26 @@ def lineage_write(step_id: str, record: Dict[str, Any], key_path: str = None) ->
     return True
 
 
-def lineage_signature_path(step_id: str) -> Path:
-    """Where the signature of a signed step lives: next to it, FILE.sig."""
-    return signature_path(storage_step_path(step_id))
-
-
-def lineage_signature_status(step_id: str) -> str:
+def lineage_signatures(step_id: str) -> List[Tuple[str, str]]:
     """
-    Whether a lineage step is signed, and by whom.
-
-    Returns:
-        'unsigned' (it names no key), 'trusted' (signed by the key it
-        names, which is yours or in your private list, under its author's email),
-        'untrusted' (signed by the key it names, which you do not trust)
-        or 'invalid' (the step was altered, or it names a key and the
-        signature is missing or is not of this content by that key)
+    What each signature of a lineage step says (see signature_statuses):
+    'unsigned' (it names no key), 'trusted' (signed by the key it names,
+    which is yours or in your private list, under its author's email),
+    'untrusted' (signed by the key it names, which you do not trust) or
+    'invalid' (the step was altered, or it names a key and the signature is
+    missing or is not of this content by that key).
     """
     record = lineage_index()['steps'][step_id]
     if lineage_step_id(record) != step_id:
         # Not the step its id names: altered, whatever it now says about a key
-        return 'invalid'
-    return signature_status(storage_step_path(step_id), LINEAGE_SIGNATURE_NAMESPACE, record.get('public_key'),
-                            (record.get('metadata') or {}).get('email') or '')[0]
+        return [('invalid', '')]
+    return signature_statuses(storage_step_path(step_id), LINEAGE_SIGNATURE_NAMESPACE, record.get('public_key'),
+                              (record.get('metadata') or {}).get('email') or '')
+
+
+def lineage_signature_status(step_id: str) -> str:
+    """The best signature of a lineage step (see lineage_signatures)."""
+    return lineage_signatures(step_id)[0][0]
 
 
 def lineage_index() -> Dict[str, Any]:
@@ -8770,7 +8819,7 @@ def code_load(hash_value: str, lang: str, mapping_hash: str = None) -> Tuple[str
     return normalized_code, name_mapping, alias_mapping, docstring
 
 
-def helper_record_note(label: str, path: Path, signed: Tuple[str, str]) -> Optional[str]:
+def helper_record_note(label: str, path: Path, signatures: List[Tuple[str, str]]) -> Optional[str]:
     """
     A '# bb:' comment line saying whether a record is anchored and signed.
 
@@ -8781,9 +8830,9 @@ def helper_record_note(label: str, path: Path, signed: Tuple[str, str]) -> Optio
     anchored = anchor_describe(path)
     if anchored:
         parts.append(f"anchored: {anchored}")
-    described = signature_describe(*signed)
+    described = [signature_describe(*found) for found in signatures if found[0] != 'unsigned']
     if described:
-        parts.append(f"signed: {described}")
+        parts.append(f"signed: {', '.join(described)}")
     return f"# bb: {label} {'; '.join(parts)}" if parts else None
 
 
@@ -8882,12 +8931,12 @@ def code_show(identifier: str):
 
     # What vouches for what is shown: comments, so the output is still the function's source
     notes = [helper_record_note(f"function 0x{hash_value[:12]}...", storage_object_path(hash_value),
-                                ('unsigned', '')),
+                                []),
              helper_record_note(f"mapping 0x{selected_hash[:12]}...", storage_mapping_path(hash_value, lang, selected_hash),
-                                mapping_signature_status(hash_value, lang, selected_hash))]
+                                mapping_signatures(hash_value, lang, selected_hash))]
     if step:
         notes.append(helper_record_note(f"step 0x{step[:12]}...", storage_step_path(step),
-                                        (lineage_signature_status(step), '')))
+                                        lineage_signatures(step)))
     for note in notes:
         if note:
             print(note)
