@@ -198,22 +198,6 @@ from typing import Dict, Set, Tuple, List, Union, Any, Generator, Callable, Opti
 # Get all Python built-in names
 PYTHON_BUILTINS = set(dir(builtins))
 
-# Version of the normalization that produced a function's code, and so its
-# hash. An identity holds under one normalization: the same source can hash
-# differently under another. Stored in object.json as 'normalization';
-# objects without it were produced by version 1.
-#   1: names bound by imports inside a function body were renamed (such
-#      functions no longer run: the repair read the mapping, which is not
-#      hashed, and so let it change what approved code does)
-#   2: they are kept, like top-level imports
-#   3: `import a.b` binds `a`, which is kept too (version 2 renamed it, so
-#      such functions failed at run time: there is nothing to repair)
-#   4: a pool function is referred to as bb.ref("<hash>") where it is used,
-#      instead of `from bb.pool import object_<hash>` and object_<hash>._bb_v_0
-#   5: the hash in bb.ref is written 0x..., as everywhere (versions 1 to 4
-#      are no longer read where they refer to pool functions)
-NORMALIZATION_VERSION = 5
-
 _HASH_RE = re.compile(r'^[0-9a-f]{64}$')
 _HASH_PREFIX_RE = re.compile(r'^[0-9a-f]{6,64}$')
 
@@ -969,8 +953,8 @@ def storage_get_pool_directory() -> Path:
 
 # Pool layout (storage v2):
 #
-#     pool/functions/XX/<rest>/object.json         a function: normalized code, checks,
-#                                                  author; written once
+#     pool/functions/XX/<rest>/object.json         a function: normalized code and checks,
+#                                                  what its hash determines; written once
 #     pool/mappings/XX/<rest>/<lang>/<mapping>.json  one language's names and documentation
 #                                                  of function XX<rest>, content-addressed
 #     pool/lineage/XX/<rest>.json                  one lineage step, content-addressed
@@ -1205,26 +1189,21 @@ def command_whoami(subcommand: str, value: list = None):
             print(f"Set {subcommand}: {value[0]}")
 
 
-def object_save(hash_value: str, normalized_code: str, metadata: Dict[str, any],
-                checks: List[str] = None, normalization: int = NORMALIZATION_VERSION) -> bool:
+def object_save(hash_value: str, normalized_code: str, checks: List[str] = None) -> bool:
     """
-    Save function object to bb directory.
+    Save function to bb directory.
 
     Writes $BB_DIRECTORY/pool/functions/XX/YYYYYY.../object.json.
 
-    object.json is written once: an existing object is never rewritten, so
-    adding the same function again keeps its original metadata (creation
-    time, author). Which version comes after which is told by lineage
-    steps, not by the object.
+    It holds only what the hash determines, so two people saving one
+    function write the same bytes and their pools merge. Who saved it and
+    when is told by its lineage steps (lineage_function_metadata), which
+    are signed; the object is not.
 
     Args:
         hash_value: Function hash (64-character hex), see code_compute_function_hash
         normalized_code: Normalized code with docstring
-        metadata: Metadata dict (created, author)
         checks: Hashes of the attached check functions, part of the definition
-        normalization: Version of the normalization that produced the code
-            (see NORMALIZATION_VERSION); code rewritten from a stored object
-            keeps that object's version
 
     Returns:
         True when the object was written, False when it already existed
@@ -1239,33 +1218,17 @@ def object_save(hash_value: str, normalized_code: str, metadata: Dict[str, any],
     data = {
         'schema_version': 1,
         'hash': hash_value,
-        'normalization': normalization,
-        'normalized_code': normalized_code,
-        'metadata': metadata
+        'normalized_code': normalized_code
     }
     if checks:
         data['checks'] = sorted(set(checks))
 
-    # Signed when it says you are its author: an object recorded for someone else is not
-    yours = storage_read_config()['user'].get('email') or ''
-    storage_write_authored(object_json, data, OBJECT_SIGNATURE_NAMESPACE,
-                           sign=bool(yours) and (metadata or {}).get('email') == yours)
+    with open(object_json, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
     storage_cache_clear()
 
     print(f"Hash: 0x{hash_value}")
     return True
-
-
-def object_signature_status(hash_value: str) -> Tuple[str, str]:
-    """Whether a function's object.json is signed, and by whom (see signature_status)."""
-    data = object_load(hash_value)
-    return signature_status(storage_object_path(hash_value), OBJECT_SIGNATURE_NAMESPACE,
-                            data.get('public_key'), (data.get('metadata') or {}).get('email') or '')
-
-
-def object_normalization(hash_value: str) -> int:
-    """The normalization version of a stored function (1 when not recorded)."""
-    return object_load(hash_value).get('normalization', 1)
 
 
 def object_load_checks(hash_value: str) -> List[str]:
@@ -1934,7 +1897,7 @@ def code_save(hash_value: str, lang: str, normalized_code: str, docstring: str,
     Returns:
         The mapping hash
     """
-    object_save(hash_value, normalized_code, code_create_metadata())
+    object_save(hash_value, normalized_code)
     previous = glossary_current_step(hash_value, lang, name_mapping.get('_bb_v_0'))
     mapping_hash = mapping_save(hash_value, lang, docstring, name_mapping, alias_mapping, comment, pinned=pinned,
                                 terms=terms)
@@ -2426,15 +2389,14 @@ def helper_signing_identity(warn: bool = True) -> Optional[Tuple[str, str, str]]
 # kind of record, so that a signature never passes for one of another kind.
 #
 # A record with an author names the key it is signed with ('public_key'): a
-# lineage step (the key is part of its id), a function's object.json, a
-# worklog.json, a review. Without a valid signature by that key, of that
-# author's email, it is invalid, not merely unsigned. A mapping and a worklog
+# lineage step (the key is part of its id), a worklog.json, a review. Without a valid signature by that key, of that
+# author's email, it is invalid, not merely unsigned. A function's object.json
+# is not signed: the step naming its hash is. A mapping and a worklog
 # message have no author: they are content-addressed, the same bytes whoever
 # writes them. Their signature says which key wrote the file first, the key
 # being read from the signature itself; what vouches for them by name is the
 # signed step, or worklog, that names their hash.
 
-OBJECT_SIGNATURE_NAMESPACE = 'bb-object'
 MAPPING_SIGNATURE_NAMESPACE = 'bb-mapping'
 WORKLOG_SIGNATURE_NAMESPACE = 'bb-worklog'
 MESSAGE_SIGNATURE_NAMESPACE = 'bb-worklog-message'
@@ -4258,8 +4220,7 @@ def command_history(identifier: str = None):
             lines.append(f"Names: {', '.join(f'{name}@{lang}' for lang, name in sorted(function['names'].items()))}")
         lines += [f"Date: {metadata.get('created', 'unknown')}",
                   *anchor_log_lines(storage_object_path(func_hash)),
-                  f"Author: {helper_format_author(metadata)}",
-                  *signature_log_lines(object_signature_status(func_hash)[0])]
+                  f"Author: {helper_format_author(metadata)}"]
         langs = storage_list_languages(func_hash)
         lines.append(f"Languages: {', '.join(langs) if langs else 'none'}")
         entries.append((metadata.get('created', ''), func_hash, lines))
@@ -5380,13 +5341,25 @@ def lineage_continue(old_hash: str, new_hash: str, comment: str, hash_map: Dict[
     return 'restored' if restored else 'new'
 
 
+def lineage_function_metadata(func_hash: str) -> Dict[str, Any]:
+    """
+    Who saved a function first, and when: the metadata of its earliest
+    step, by the date each says. {} when it has no step.
+    """
+    index = lineage_index()
+    found = index['by_function'].get(func_hash)
+    if not found:
+        return {}
+    return index['steps'][min(found, key=lambda s: (lineage_created(s), s))].get('metadata') or {}
+
+
 def storage_scan_functions() -> Dict[str, Dict[str, Any]]:
     """
     Read every function in the pool once: metadata, checks, normalized
     code, plus its default mapping in each language and its current names.
 
     Returns:
-        {hash: {'hash', 'metadata', 'checks', 'normalized_code', 'normalization',
+        {hash: {'hash', 'metadata', 'checks', 'normalized_code',
                 'names': {lang: name} (a display name per language),
                 'current_names': {lang: [names]} (the names it is current for),
                 'current': whether it is the current version of some name,
@@ -5421,9 +5394,8 @@ def storage_scan_functions() -> Dict[str, Dict[str, Any]]:
                     current_names.setdefault(steps[step_id]['lang'], set()).add(steps[step_id]['name'])
             functions[func_hash] = {
                 'hash': func_hash,
-                'metadata': data.get('metadata', {}),
+                'metadata': lineage_function_metadata(func_hash),
                 'checks': data.get('checks', []),
-                'normalization': data.get('normalization', 1),
                 'normalized_code': data.get('normalized_code', ''),
                 'names': names,
                 'current_names': {lang: sorted(n) for lang, n in sorted(current_names.items())},
@@ -5999,7 +5971,6 @@ def search_describe(index: Dict[str, Any], func_hash: str, approved: Set[str],
         # The other functions answering to this name here, and how each relates to this one
         'relatives': relatives,
         'checks': len(function['checks']),
-        'normalization': function['normalization'],
         'is_check': func_hash in index['checked_by'],
         'reviewed': func_hash in approved,
         'callers': len(index['importers'].get(func_hash, [])),
@@ -8892,7 +8863,7 @@ def code_show(identifier: str):
 
     # What vouches for what is shown: comments, so the output is still the function's source
     notes = [helper_record_note(f"function 0x{hash_value[:12]}...", storage_object_path(hash_value),
-                                object_signature_status(hash_value)),
+                                ('unsigned', '')),
              helper_record_note(f"mapping 0x{selected_hash[:12]}...", storage_mapping_path(hash_value, lang, selected_hash),
                                 mapping_signature_status(hash_value, lang, selected_hash))]
     if step:
@@ -8937,7 +8908,7 @@ def schema_validate(func_hash: str) -> tuple:
         with open(object_json, 'r', encoding='utf-8') as f:
             func_data = json.load(f)
 
-        for field in ['schema_version', 'hash', 'normalized_code', 'metadata']:
+        for field in ['schema_version', 'hash', 'normalized_code']:
             if field not in func_data:
                 errors.append(f"Missing required field in object.json: {field}")
 
@@ -9606,7 +9577,7 @@ def code_load_normalized(func_hash: str, cache: Dict[str, Callable] = None,
         # with other references, so that one must be what its hash names
         object_check_hash(like)
     # Nothing but the code decides what runs: no mapping is read, and no field of
-    # object.json outside the hash ('normalization' once repaired old objects here)
+    # object.json outside the hash
     tree = ast.parse(source)
 
     namespace: Dict[str, Any] = {'bb': code_load_refs(tree, cache)}
@@ -9954,7 +9925,7 @@ def edit_save_section(section: Dict[str, Any], prepared: Dict[str, Any], lang: s
         (the step now standing for the section, the relation recorded or None)
     """
     func_hash = prepared['hash']
-    object_save(func_hash, prepared['normalized_code'], code_create_metadata(), checks=checks)
+    object_save(func_hash, prepared['normalized_code'], checks=checks)
     steps = lineage_index()['steps']
     if unchanged:
         # Nothing the section holds changed; a pick may still have moved what it follows
@@ -10848,8 +10819,7 @@ def refactor_save(old_hash: str, new_hash: str, new_code: str, checks: List[str]
         review_approve_own([new_hash])
     existed = code_detect_schema(new_hash) is not None
     if not existed:
-        object_save(new_hash, new_code, code_create_metadata(), checks=checks,
-                    normalization=object_normalization(old_hash))
+        object_save(new_hash, new_code, checks=checks)
     if lineage_continue(old_hash, new_hash, comment, hash_map, keep=keep, follows=follows) == 'restored':
         return 'restored'
     return 'existing' if existed else 'new'

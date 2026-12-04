@@ -1105,7 +1105,7 @@ def _pool_add(source, lang='eng', checks=None):
     """Add a function to the mocked pool from source; returns its hash."""
     prepared = bb.code_prepare_source(source, lang)
     func_hash = bb.code_compute_function_hash(prepared['normalized_code'], checks)
-    bb.object_save(func_hash, prepared['normalized_code'], bb.code_create_metadata(), checks=checks)
+    bb.object_save(func_hash, prepared['normalized_code'], checks=checks)
     mapping = bb.mapping_save(func_hash, lang, prepared['docstring'], prepared['name_mapping'],
                               prepared['alias_mapping'])
     bb.lineage_save(None, func_hash, lang, mapping, 'add')  # as bb add does: the name is current
@@ -1784,7 +1784,6 @@ def test_lineage_step_is_saved_unsigned_when_signing_fails(mock_bb_dir, monkeypa
     func = _pool_add("def one():\n    return 1\n")
     step = _only_step(func)
     assert capsys.readouterr().err.count("could not sign what you save") == 1  # said once, not per record
-    assert 'public_key' not in bb.object_load(func) and bb.object_signature_status(func) == ('unsigned', '')
     assert not list(bb.storage_get_pool_directory().rglob('*.sig'))
     assert bb.lineage_signature_status(step) == 'unsigned'
     assert [p.name for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file()] == [step[2:] + '.json']
@@ -1815,49 +1814,35 @@ def test_log_says_who_signed(mock_bb_dir, monkeypatch, tmp_path, capsys):
 
 
 @needs_ssh_keygen
-def test_object_and_mapping_are_signed(mock_bb_dir, monkeypatch, tmp_path):
-    """What you add is signed: the object names your key, the mapping's signature holds it"""
+def test_what_you_add_is_signed(mock_bb_dir, monkeypatch, tmp_path):
+    """What you add is signed: the step names your key, the mapping's signature holds it; the object neither"""
     alice_key = _become(monkeypatch, tmp_path, 'alice')
     func = _pool_add("def one():\n    return 1\n")
     mapping = bb.lineage_index()['steps'][_only_step(func)]['mapping']
-    assert bb.object_load(func)['public_key'] == bb.helper_signing_identity()[1]
+    assert set(bb.object_load(func)) == {'schema_version', 'hash', 'normalized_code'}
+    assert not bb.signature_path(bb.storage_object_path(func)).exists()
     assert 'public_key' not in bb.mapping_load_json(func, 'eng', mapping)  # content-addressed: the same for all
-    assert bb.object_signature_status(func) == ('trusted', 'alice@example.org')
     assert bb.mapping_signature_status(func, 'eng', mapping) == ('trusted', 'alice@example.org')
     assert bb.signature_read_key(bb.signature_path(bb.storage_mapping_path(func, 'eng', mapping))) == \
         bb.helper_signing_identity()[1]
 
     _become(monkeypatch, tmp_path, 'bob')
-    assert bb.object_signature_status(func) == ('untrusted', 'alice@example.org')
     assert bb.mapping_signature_status(func, 'eng', mapping) == ('untrusted', '')
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
-    assert bb.object_signature_status(func)[0] == 'trusted'
     assert bb.mapping_signature_status(func, 'eng', mapping) == ('trusted', 'alice@example.org')
 
     # Bob saving the same code and names writes nothing: the files, and who signed them, stay
     _pool_add("def one():\n    return 1\n")
-    assert bb.object_signature_status(func) == ('trusted', 'alice@example.org')
+    assert bb.mapping_signature_status(func, 'eng', mapping) == ('trusted', 'alice@example.org')
     assert len(bb.lineage_index()['by_function'][func]) == 2  # his own step, signed by him
 
 
 @needs_ssh_keygen
-def test_object_and_mapping_tampering_is_invalid(mock_bb_dir, monkeypatch, tmp_path):
+def test_mapping_tampering_is_invalid(mock_bb_dir, monkeypatch, tmp_path):
     _become(monkeypatch, tmp_path, 'alice')
     func = _pool_add("def one():\n    return 1\n")
     mapping = bb.lineage_index()['steps'][_only_step(func)]['mapping']
-    object_path, mapping_path = bb.storage_object_path(func), bb.storage_mapping_path(func, 'eng', mapping)
-
-    # Signatures are for one kind of record: the mapping's does not sign the object
-    object_signature = bb.signature_path(object_path).read_bytes()
-    bb.signature_path(object_path).write_bytes(bb.signature_path(mapping_path).read_bytes())
-    assert bb.object_signature_status(func)[0] == 'invalid'
-    bb.signature_path(object_path).write_bytes(object_signature)
-    assert bb.object_signature_status(func)[0] == 'trusted'
-
-    object_path.write_text(object_path.read_text(encoding='utf-8').replace('alice', 'mallory', 1), encoding='utf-8')
-    assert bb.object_signature_status(func)[0] == 'invalid'
-    bb.signature_path(object_path).unlink()
-    assert bb.object_signature_status(func)[0] == 'invalid'  # it names a key: not merely unsigned
+    mapping_path = bb.storage_mapping_path(func, 'eng', mapping)
 
     mapping_path.write_text(mapping_path.read_text(encoding='utf-8').replace('one', 'won'), encoding='utf-8')
     assert bb.mapping_signature_status(func, 'eng', mapping)[0] == 'invalid'
@@ -1909,8 +1894,8 @@ def test_show_says_what_is_signed(mock_bb_dir, monkeypatch, tmp_path, capsys):
     capsys.readouterr()
     bb.code_show('one@eng')
     out = capsys.readouterr().out
-    assert [line.split()[2] for line in out.splitlines() if line.startswith('# bb:')] == ['function', 'mapping', 'step']
-    assert out.count('signed: trusted') == 3
+    assert [line.split()[2] for line in out.splitlines() if line.startswith('# bb:')] == ['mapping', 'step']
+    assert out.count('signed: trusted') == 2
     ast.parse(out)  # still the function's source
     assert func == bb.code_compute_function_hash(bb.code_prepare_source(out, 'eng')['normalized_code'], None)
 
@@ -1928,7 +1913,7 @@ def test_rm_takes_the_signatures_along(mock_bb_dir, monkeypatch, tmp_path):
     func = _pool_add("def one():\n    return 1\n")
     bb.command_remove('one@eng')
     assert sorted(p.name for p in bb.storage_get_pool_directory().rglob('*') if p.is_file()) == [
-        'object.json', 'object.json.sig']
+        'object.json']
     bb.command_remove(f'0x{func}')
     assert [p for p in bb.storage_get_pool_directory().rglob('*') if p.is_file()] == []
 
@@ -1985,32 +1970,28 @@ def _save_legacy_inner_import(module_name):
     # Legacy objects were content-addressed too: store under the real hash of the
     # code, so object_hash_matches (which guards execution) accepts it.
     func = bb.code_compute_function_hash(code)
-    bb.object_save(func, code, bb.code_create_metadata(), normalization=1)
+    bb.object_save(func, code)
     bb.mapping_save(func, 'eng', '', {'_bb_v_0': 'pick', '_bb_v_1': 'n', '_bb_v_2': module_name}, {})
     return func
 
 
 @pytest.mark.parametrize('module_name', ['random', 'os'])
 def test_legacy_inner_imports_are_not_repaired_from_the_mapping(mock_bb_dir, module_name):
-    """Neither a mapping nor the 'normalization' field is hashed: neither changes what runs"""
+    """A mapping is not hashed: it does not change what runs"""
     func = _save_legacy_inner_import(module_name)
     with pytest.raises(NameError):
         bb.code_load_normalized(func)(6)
 
 
-def test_normalization_field_cannot_change_what_approved_code_does(mock_bb_dir):
-    """Marking a function as old and mapping a variable to a module it imports renames nothing"""
+def test_a_mapping_cannot_change_what_approved_code_does(mock_bb_dir):
+    """Mapping a variable to a module the function imports renames nothing"""
     func = _pool_add("def pick(n):\n    import os\n    low = 1\n    return low + n\n")
-    path = bb.storage_object_path(func)
-    data = json.loads(path.read_text(encoding='utf-8'))
-    data['normalization'] = 1
-    path.write_text(json.dumps(data, indent=2), encoding='utf-8')
     [mapping] = bb.storage_mapping_directory(func).glob('eng/*.json')
     names = json.loads(mapping.read_text(encoding='utf-8'))
     names['name_mapping'] = {norm: ('os' if name == 'low' else name) for norm, name in names['name_mapping'].items()}
     mapping.write_text(json.dumps(names), encoding='utf-8')
     bb.storage_cache_clear()
-    assert bb.object_hash_matches(func, bb.object_load(func))  # neither is in the hash
+    assert bb.object_hash_matches(func, bb.object_load(func))  # a mapping is not in the hash
     assert bb.code_load_normalized(func)(6) == 7
 
 
@@ -2052,21 +2033,6 @@ def test_find_similar_survives_an_extra_early_variable(mock_bb_dir):
     [(score, found)] = bb.code_find_similar(shifted)
     assert found == original and score >= 0.75
 
-
-
-def test_objects_record_their_normalization(mock_bb_dir):
-    """New objects say which normalization produced them; old ones read as version 1"""
-    func = _pool_add("def one():\n    return 1\n")
-    assert bb.object_load(func)['normalization'] == bb.NORMALIZATION_VERSION == 5
-    assert bb.object_normalization(func) == 5
-
-    legacy = _save_legacy_inner_import('random')
-    assert bb.object_normalization(legacy) == 1
-    data = bb.object_load(legacy)
-    data.pop('normalization')
-    path = bb.storage_object_path(legacy)
-    path.write_text(json.dumps(data), encoding='utf-8')
-    assert bb.object_normalization(legacy) == 1
 
 
 @pytest.mark.parametrize("source, line", [
@@ -2402,10 +2368,6 @@ def test_a_signing_error_saves_unsigned_never_half_a_save(mock_bb_dir, monkeypat
 
     func = _pool_add("def one():\n    return 1\n")
     assert 'could not sign what you save' in capsys.readouterr().err
-    path = bb.storage_object_path(func)
-    assert 'public_key' not in json.loads(path.read_text(encoding='utf-8'))
-    assert not bb.signature_path(path).exists()
-    assert bb.object_signature_status(func)[0] == 'unsigned'
     step = _only_step(func)
     assert 'public_key' not in bb.lineage_index()['steps'][step]
     assert bb.lineage_signature_status(step) == 'unsigned'
@@ -2450,7 +2412,7 @@ def test_a_signature_is_verified_by_ssh_keygen_once(mock_bb_dir, monkeypatch, tm
         return capsys.readouterr().out
 
     first = log()
-    assert first.count('Signed: trusted') == 9 and len(verifications) == 9  # three objects, mappings and steps
+    assert first.count('Signed: trusted') == 6 and len(verifications) == 6  # three mappings and steps
     assert len(reads) == 1  # who you trust is read once, not once per record
     assert log() == first and verifications == []
 
@@ -2462,10 +2424,8 @@ def test_a_signature_is_verified_by_ssh_keygen_once(mock_bb_dir, monkeypatch, tm
     assert log() == first and verifications == []
 
     # A record altered since is another content: checked again, and found out
-    path = bb.storage_object_path(funcs[0])
-    data = json.loads(path.read_text(encoding='utf-8'))
-    data['metadata']['name'] = 'mallory'
-    path.write_text(json.dumps(data, indent=2), encoding='utf-8')
+    path = bb.storage_step_path(_only_step(funcs[0]))
+    path.write_text(path.read_text(encoding='utf-8') + '\n', encoding='utf-8')
     bb.storage_cache_clear()
     altered = log()
     assert altered.count('Signed: INVALID') == 1 and len(verifications) == 1
@@ -2475,6 +2435,6 @@ def test_a_signature_is_verified_by_ssh_keygen_once(mock_bb_dir, monkeypatch, tm
     # Someone else verifies for themselves, and trusts whom they trust
     _become(monkeypatch, tmp_path, 'bob')
     theirs = log()
-    assert theirs.count('Signed: untrusted') == 8 and len(verifications) == 9
+    assert theirs.count('Signed: untrusted') == 5 and len(verifications) == 6
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
-    assert log().count('Signed: trusted') == 8 and len(verifications) == 1
+    assert log().count('Signed: trusted') == 5 and len(verifications) == 1

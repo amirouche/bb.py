@@ -68,3 +68,40 @@ def test_two_people_publishing_their_key_merge(tmp_path):
     imported = subprocess.run([sys.executable, str(BB), 'trust', 'import'], input='y\ny\n', capture_output=True,
                               text=True, env=merged.env)
     assert 'Trusted: bob@example.org' in imported.stdout
+
+
+def same_function(tmp_path, **kwargs):
+    """Two people who each add the same function, as the same code."""
+    pools = [person(tmp_path, name, **kwargs) for name in ('alice', 'bob')]
+    for pool in pools:
+        result = pool.add('double', DOUBLE)
+        assert result.returncode == 0, result.stderr
+    return pools
+
+
+def test_two_people_adding_the_same_function_merge(tmp_path):
+    merged = merge(tmp_path, *same_function(tmp_path))
+    validate(merged)
+    out = merged.bb('history', 'double@eng').stdout
+    assert 'alice@example.org' in out and 'bob@example.org' in out
+
+
+def functions_without_a_step(pool):
+    root = pool.tmp / 'bb' / 'pool'
+    functions = {path.parent.parent.name + path.parent.name for path in root.glob('functions/*/*/object.json')}
+    stepped = {json.loads(path.read_text(encoding='utf-8'))['function'] for path in root.glob('lineage/*/*.json')}
+    return functions - stepped
+
+
+def test_every_function_saved_has_a_step_saying_who_and_when(tmp_path):
+    """The object names no author: a step does, however the function was saved"""
+    pool = person(tmp_path, 'alice')
+    assert pool.add('double', DOUBLE).returncode == 0
+    saved = pool.edit('quadruple', 'import bb\ndouble = bb.resolve("double")\n\n\ndef quadruple(n):\n'
+                      '    """Four times n."""\n    return double(double(n))\n')
+    assert saved.returncode == 0, saved.stderr
+    assert pool.edit('double', 'def double(n):\n    """Twice n."""\n    return n + n\n').returncode == 0
+    updated = pool.bb('update', 'quadruple@eng', '--comment=catch up')
+    assert updated.returncode == 0, updated.stderr
+    assert len(list((pool.tmp / 'bb' / 'pool').glob('functions/*/*/object.json'))) == 4
+    assert functions_without_a_step(pool) == set()

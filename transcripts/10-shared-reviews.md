@@ -83,17 +83,16 @@ Error: Refusing to run code you have not reviewed (1 function(s) to approve).
 ```
 
 Alice had her key when she added the function, so what she saved is signed
-too: the function, and the lineage step saying "Alice added `show_double`".
+too: the mapping, and the lineage step saying "Alice added `show_double`".
 To Bob they are, for now, signed by a stranger. `bb show` says the same
-above the code, of the function, the mapping shown and the step.
+above the code, of the mapping shown and the step.
 
 ```bash
 $ env BB_STATE_DIRECTORY=bob bb history show_double | grep '^Signed'
 Signed: untrusted (not a peer you trust: bb trust)
 Signed: untrusted (not a peer you trust: bb trust)
-Signed: untrusted (not a peer you trust: bb trust)
 $ env BB_STATE_DIRECTORY=bob bb show show_double@eng | grep -c '^# bb: .* signed: untrusted'
-3
+2
 ```
 
 ### Step 5: Bob imports Alice from the shared list
@@ -111,7 +110,6 @@ trusted approve Alice
 $ env BB_STATE_DIRECTORY=bob bb run show_double@eng 3
 6
 $ env BB_STATE_DIRECTORY=bob bb history show_double | grep '^Signed'
-Signed: trusted
 Signed: trusted
 Signed: trusted
 $ env BB_STATE_DIRECTORY=bob bb show show_double@eng | grep '^# bb: mapping' | cut -d' ' -f5-

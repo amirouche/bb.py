@@ -21,13 +21,7 @@ def test_object_save_creates_object_json(mock_bb_dir):
     """Test that object_save creates proper object.json"""
     test_hash = "abcd1234" + "0" * 56
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
-    metadata = {
-        'created': '2025-01-01T00:00:00Z',
-        'name': 'testuser',
-        'email': 'test@example.com'
-    }
-
-    bb.object_save(test_hash, normalized_code, metadata)
+    bb.object_save(test_hash, normalized_code)
 
     # Check that object.json was created: pool/functions/XX/YYYY.../object.json
     pool_dir = mock_bb_dir / '.bb' / 'pool'
@@ -42,17 +36,15 @@ def test_object_save_creates_object_json(mock_bb_dir):
 
     assert data['schema_version'] == 1
     assert data['hash'] == test_hash
-    assert data['normalized_code'] == normalized_code
-    assert data['metadata'] == metadata
+    assert data == {'schema_version': 1, 'hash': test_hash, 'normalized_code': normalized_code}
 
 
 def test_object_save_no_language_data(mock_bb_dir):
     """Test that object_save does NOT include language-specific data"""
     test_hash = "abcd1234" + "0" * 56
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
-    metadata = bb.code_create_metadata()
 
-    bb.object_save(test_hash, normalized_code, metadata)
+    bb.object_save(test_hash, normalized_code)
 
     object_json = mock_bb_dir / '.bb' / 'pool' / 'functions' / test_hash[:2] / test_hash[2:] / 'object.json'
 
@@ -76,8 +68,7 @@ def test_mapping_save_creates_mapping_json(mock_bb_dir):
 
     # First create the function (object.json must exist)
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
-    metadata = bb.code_create_metadata()
-    bb.object_save(func_hash, normalized_code, metadata)
+    bb.object_save(func_hash, normalized_code)
 
     # Now save the mapping
     mapping_hash = bb.mapping_save(func_hash, lang, docstring, name_mapping, alias_mapping, comment)
@@ -111,7 +102,7 @@ def test_mapping_save_returns_hash(mock_bb_dir):
     comment = ""
 
     # Create function first
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
 
     # Save mapping
     mapping_hash = bb.mapping_save(func_hash, lang, docstring, name_mapping, alias_mapping, comment)
@@ -137,8 +128,8 @@ def test_mapping_save_deduplication(mock_bb_dir):
     comment = "Same comment"
 
     # Create two different functions
-    bb.object_save(func_hash1, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
-    bb.object_save(func_hash2, normalize_code_for_test("def _bb_v_0(): return 42"), bb.code_create_metadata())
+    bb.object_save(func_hash1, normalize_code_for_test("def _bb_v_0(): pass"))
+    bb.object_save(func_hash2, normalize_code_for_test("def _bb_v_0(): return 42"))
 
     # Save identical mappings for both
     mapping_hash1 = bb.mapping_save(func_hash1, lang, docstring, name_mapping, alias_mapping, comment)
@@ -160,7 +151,7 @@ def test_mapping_save_different_comments_different_hashes(mock_bb_dir):
     alias_mapping = {}
 
     # Create function
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
 
     # Save two mappings with different comments
     hash1 = bb.mapping_save(func_hash, lang, docstring, name_mapping, alias_mapping, "Formal")
@@ -174,16 +165,8 @@ def test_write_integration_full_structure(mock_bb_dir):
     """Integration test: verify complete directory structure"""
     func_hash = "test1234" + "0" * 56
     normalized_code = normalize_code_for_test("def _bb_v_0(_bb_v_1): return _bb_v_1 * 2")
-    metadata = {
-        'created': '2025-01-01T00:00:00Z',
-        'name': 'testuser',
-        'email': 'test@example.com',
-        'tags': ['math'],
-        'dependencies': []
-    }
-
     # Save function
-    bb.object_save(func_hash, normalized_code, metadata)
+    bb.object_save(func_hash, normalized_code)
 
     # Save mappings in two languages
     eng_hash = bb.mapping_save(
@@ -227,16 +210,8 @@ def test_object_load_loads_object_json(mock_bb_dir):
     """Test that object_load loads object.json correctly"""
     func_hash = "test5678" + "0" * 56
     normalized_code = normalize_code_for_test("def _bb_v_0(_bb_v_1): return _bb_v_1 * 2")
-    metadata = {
-        'created': '2025-01-01T00:00:00Z',
-        'name': 'testuser',
-        'email': 'test@example.com',
-        'tags': ['test'],
-        'dependencies': []
-    }
-
     # Save function first
-    bb.object_save(func_hash, normalized_code, metadata)
+    bb.object_save(func_hash, normalized_code)
 
     # Load it back
     loaded_data = bb.object_load(func_hash)
@@ -245,7 +220,7 @@ def test_object_load_loads_object_json(mock_bb_dir):
     assert loaded_data['schema_version'] == 1
     assert loaded_data['hash'] == func_hash
     assert loaded_data['normalized_code'] == normalized_code
-    assert loaded_data['metadata'] == metadata
+    assert 'metadata' not in loaded_data
 
 
 def test_mappings_list_single_mapping(mock_bb_dir):
@@ -258,7 +233,7 @@ def test_mappings_list_single_mapping(mock_bb_dir):
     comment = "Test variant"
 
     # Create function and mapping
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
     bb.mapping_save(func_hash, lang, docstring, name_mapping, alias_mapping, comment)
 
     # List mappings
@@ -277,7 +252,7 @@ def test_mappings_list_multiple_mappings(mock_bb_dir):
     lang = "eng"
 
     # Create function
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
 
     # Add two mappings with different comments
     bb.mapping_save(func_hash, lang, "Doc 1", {"_bb_v_0": "func1"}, {}, "Formal")
@@ -300,7 +275,7 @@ def test_mappings_list_no_mappings(mock_bb_dir):
     func_hash = "nomaps12" + "0" * 56
 
     # Create function without any mappings
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
 
     # List mappings for a language that doesn't exist
     mappings = bb.mappings_list(func_hash, "fra")
@@ -319,7 +294,7 @@ def test_mapping_load_loads_correctly(mock_bb_dir):
     comment = "Test variant"
 
     # Create function and mapping
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
     mapping_hash = bb.mapping_save(func_hash, lang, docstring, name_mapping, alias_mapping, comment)
 
     # Load the mapping
@@ -362,7 +337,7 @@ def test_function_load_dispatch_multiple_mappings(mock_bb_dir):
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
 
     # Create function with two mappings
-    bb.object_save(func_hash, normalized_code, bb.code_create_metadata())
+    bb.object_save(func_hash, normalized_code)
     hash1 = bb.mapping_save(func_hash, lang, "Doc 1", {"_bb_v_0": "func1"}, {}, "First")
     hash2 = bb.mapping_save(func_hash, lang, "Doc 2", {"_bb_v_0": "func2"}, {}, "Second")
 
@@ -382,7 +357,7 @@ def test_function_load_dispatch_explicit_mapping(mock_bb_dir):
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
 
     # Create function with two mappings
-    bb.object_save(func_hash, normalized_code, bb.code_create_metadata())
+    bb.object_save(func_hash, normalized_code)
     hash1 = bb.mapping_save(func_hash, lang, "Doc 1", {"_bb_v_0": "func1"}, {}, "First")
     hash2 = bb.mapping_save(func_hash, lang, "Doc 2", {"_bb_v_0": "func2"}, {}, "Second")
 
@@ -414,7 +389,7 @@ def test_mapping_hash_includes_markdown():
 def test_mapping_save_markdown_key(mock_bb_dir):
     """mapping_save writes 'markdown' only when there is documentation"""
     func_hash = "abcd" + "0" * 60
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
 
     plain = bb.mapping_save(func_hash, "eng", "", {"_bb_v_0": "f"}, {}, "")
     documented = bb.mapping_save(func_hash, "eng", "", {"_bb_v_0": "f"}, {}, "", markdown="Prose")
@@ -428,7 +403,7 @@ def test_mapping_save_markdown_key(mock_bb_dir):
 def test_mapping_select(mock_bb_dir):
     """mapping_select returns None without mappings, else the first alphabetically"""
     func_hash = "abcd" + "0" * 60
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
     assert bb.mapping_select(func_hash, "eng") is None
 
     first = bb.mapping_save(func_hash, "eng", "", {"_bb_v_0": "f"}, {}, "one")
@@ -573,7 +548,7 @@ def test_mapping_hash_includes_function_and_language():
 def test_mapping_select_prefers_documented_over_previous(mock_bb_dir):
     """A 'document' step supersedes the mapping it comes after"""
     func_hash = "abcd" + "0" * 60
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
 
     # Find an original/child pair where the child sorts after the original,
     # so only lineage (not alphabetical order) can explain the choice
@@ -593,7 +568,7 @@ def test_mapping_select_prefers_documented_over_previous(mock_bb_dir):
 def test_translation_in_other_language_does_not_supersede(mock_bb_dir):
     """A translation is a step in another language, so both stay current"""
     func_hash = "abcd" + "0" * 60
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), bb.code_create_metadata())
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
     english = bb.mapping_save(func_hash, "eng", "", {"_bb_v_0": "f"}, {}, "")
     french = bb.mapping_save(func_hash, "fra", "", {"_bb_v_0": "f"}, {}, "")
     source = bb.lineage_save(None, func_hash, "eng", english, 'add')
@@ -624,16 +599,14 @@ def test_function_hash_covers_checks_in_any_order():
 
 
 def test_object_save_writes_once(mock_bb_dir):
-    """Saving an existing object keeps its original metadata and checks"""
+    """Saving an existing object keeps it and its checks"""
     code = normalize_code_for_test("def _bb_v_0(): return 1")
     func_hash = bb.code_compute_function_hash(code, ["a" * 64])
-    assert bb.object_save(func_hash, code, {'created': 'first', 'parent': 'p' * 64}, checks=["a" * 64]) is True
-    assert bb.object_save(func_hash, code, {'created': 'second'}) is False
+    assert bb.object_save(func_hash, code, checks=["a" * 64]) is True
+    assert bb.object_save(func_hash, code) is False
 
     data = bb.object_load(func_hash)
-    assert data['metadata'] == {'created': 'first', 'parent': 'p' * 64}
     assert data['checks'] == ["a" * 64]
-    assert 'checks' not in data['metadata']
 
 
 # ============================================================================
