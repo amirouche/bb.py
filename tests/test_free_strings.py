@@ -27,7 +27,7 @@ def test_add_refuses_with_the_line_and_saves_nothing(tmp_path, source, shown):
     pool = Pool(tmp_path)
     result = pool.add('f', source)
     assert result.returncode == 1
-    assert shown in result.stderr and '# comment' in result.stderr
+    assert shown in result.stderr and '# comments are not saved' in result.stderr
     assert not list((tmp_path / 'bb').rglob('object.json'))
 
 

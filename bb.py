@@ -7396,7 +7396,7 @@ def code_check_free_strings(source_code: str, tree: ast.Module, where: str):
         lines.append(f"  line {number}: {first}")
     if len(found) > 10:
         lines.append(f"  ... and {len(found) - 10} more")
-    lines.append("Use a # comment, or move the text into the function's docstring.")
+    lines.append("Move the text into the function's docstring (# comments are not saved).")
     raise ValueError('\n'.join(lines))
 
 
