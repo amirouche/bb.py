@@ -6105,6 +6105,10 @@ def translate_render_file(hash_value: str, source_lang: str, target_lang: str, n
     markdown = mapping_load_markdown(hash_value, source_lang, mapping_hash)
     source = code_denormalize(code_replace_docstring(normalized_code, docstring), names, aliases)
     title = names.get('_bb_v_0', '0x' + hash_value[:12])
+    # What the source's names mean, inside the code block: outside it a `#` line is a heading
+    source = glossary_annotate(source, [
+        f"# bb: term {n}: {glossary_describe(h)}"
+        for n, h in sorted(mapping_terms(hash_value, source_lang, mapping_hash).items())])
     out = [f"# Translate {title} from {source_lang} into {target_lang}", '',
            f"<!-- bb:translate 0x{hash_value}@{source_lang}@0x{mapping_hash} {target_lang} -->", '',
            f"Fill in each name after `->`, then the docstring and the documentation in {target_lang},",
@@ -6172,7 +6176,8 @@ def translate_parse_file(text: str, hash_value: str, source_lang: str, target_la
             m = TRANSLATE_LINE_RE.match(line.strip())
             if not m:
                 continue
-            source_name, target = m.group(1), m.group(3)
+            # NFKC, as Python reads identifiers
+            source_name, target = m.group(1), unicodedata.normalize('NFKC', m.group(3))
             if source_name not in known:
                 problems.append(f"{section}: '{source_name}' is not in the function")
             elif not target:
@@ -6222,14 +6227,26 @@ def translate_save_step(hash_value: str, source_lang: str, source_mapping: str, 
     superseded by guessing.
     """
     steps = lineage_index()['steps']
+    source_step, previous = translate_previous_step(
+        hash_value, source_lang, source_mapping, target_lang,
+        mapping_name(hash_value, target_lang, target_mapping), renames)
+    if previous and (steps[previous]['function'], steps[previous]['mapping']) == (hash_value, target_mapping):
+        return previous
+    return lineage_save(previous, hash_value, target_lang, target_mapping, 'translate', comment,
+                        translates=source_step)
+
+
+def translate_previous_step(hash_value: str, source_lang: str, source_mapping: str, target_lang: str,
+                            name: str, renames: bool = True) -> Tuple[Optional[str], Optional[str]]:
+    """(the source's step, the target step a translation called name comes after), see translate_save_step."""
+    steps = lineage_index()['steps']
     source_step = lineage_step_for(hash_value, source_lang, mapping=source_mapping)
     previous = None
     if source_step:
         family = lineage_root_step(source_step, translations=True)
         candidates = [s for s in lineage_current_steps(target_lang)
                       if lineage_root_step(s, translations=True) == family]
-        name = mapping_name(hash_value, target_lang, target_mapping)
-        named = [s for s in candidates if steps[s]['name'] == name]
+        named =[s for s in candidates if steps[s]['name'] == name]
         if not named and renames:
             origin = lineage_root_step(source_step)
             # Where each name began: a later edit of its documentation translates nothing
@@ -6240,19 +6257,36 @@ def translate_save_step(hash_value: str, source_lang: str, source_mapping: str, 
         candidates = named
         if candidates:
             previous = max(candidates, key=lambda s: (lineage_created(s), s))
-    if previous and (steps[previous]['function'], steps[previous]['mapping']) == (hash_value, target_mapping):
-        return previous
-    return lineage_save(previous, hash_value, target_lang, target_mapping, 'translate', comment,
-                        translates=source_step)
+    return source_step, previous
+
+
+def translate_terms(hash_value: str, source_lang: str, source_mapping: str, target_lang: str,
+                    name_mapping: Dict[str, str], alias_mapping: Dict[str, str],
+                    term_picks: Dict[str, Optional[str]], ask: bool, glossary: bool) -> Dict[str, str]:
+    """
+    The terms of a translation, settled in the target language.
+
+    The source's senses are not carried over: a sense is of one language.
+    The parent is the step this translation comes after, so saving the
+    same translation again changes nothing.
+    """
+    _, previous = translate_previous_step(hash_value, source_lang, source_mapping, target_lang,
+                                          name_mapping.get('_bb_v_0'))
+    return glossary_settle(target_lang, mapping_visible_names(name_mapping, alias_mapping),
+                           glossary_parent(previous), term_picks, ask=ask, enabled=glossary)
 
 
 def translate_save_parsed(hash_value: str, source_lang: str, target_lang: str, parsed: Dict[str, Any],
-                          comment: str = None) -> str:
+                          comment: str = None, term_picks: Dict[str, Optional[str]] = None, ask: bool = True,
+                          glossary: bool = True) -> str:
     """Save a parsed translation file (translate_parse_file) as a mapping and a lineage step; returns the mapping hash."""
     pins = mapping_load_json(hash_value, source_lang, parsed['source_mapping']).get('pinned')
+    terms = translate_terms(hash_value, source_lang, parsed['source_mapping'], target_lang, parsed['name_mapping'],
+                            parsed['alias_mapping'], dict(term_picks or {}), ask, glossary)
     with contextlib.redirect_stdout(io.StringIO()):
         mapping_hash = mapping_save(hash_value, target_lang, parsed['docstring'], parsed['name_mapping'],
-                                    parsed['alias_mapping'], comment or "", parsed['markdown'], pinned=pins)
+                                    parsed['alias_mapping'], comment or "", parsed['markdown'], pinned=pins,
+                                    terms=terms)
     translate_save_step(hash_value, source_lang, parsed['source_mapping'], target_lang, mapping_hash, comment or "")
     return mapping_hash
 
@@ -6345,7 +6379,8 @@ def translate_tree_split(text: str) -> Dict[str, str]:
     return sections
 
 
-def command_translate_tree(identifier: str, target_lang: str, file: str, comment: str = None):
+def command_translate_tree(identifier: str, target_lang: str, file: str, comment: str = None,
+                           term_picks: Dict[str, Optional[str]] = None, ask: bool = True, glossary: bool = True):
     """
     bb translate --tree ROOT@lang TARGET FILE: translate ROOT and everything it uses in one file.
 
@@ -6416,14 +6451,18 @@ def command_translate_tree(identifier: str, target_lang: str, file: str, comment
             print(f"  {problem}", file=sys.stderr)
         sys.exit(1)
 
+    # One file, one sense per name: a pick applies to every section using that name
+    glossary_refuse_unused_picks(term_picks or {}, {n for p in parsed.values() for n in mapping_visible_names(
+        p['name_mapping'], p['alias_mapping'])}, file)
     for h in todo:
-        translate_save_parsed(h, lang, target_lang, parsed[h], comment)
+        translate_save_parsed(h, lang, target_lang, parsed[h], comment, term_picks, ask, glossary)
     print(f"Saved {len(todo)} translation(s) into {target_lang}: "
           + ', '.join(f"{plan['source_names'][h]} -> {target_names[h]}" for h in todo))
 
 
 def command_translate(identifier_with_lang: str, target_lang: str, recursive: bool = False,
-                      file: str = None, comment: str = None):
+                      file: str = None, comment: str = None, term_picks: Dict[str, Optional[str]] = None,
+                      ask: bool = True, glossary: bool = True):
     """
     Add a translation for an existing function.
 
@@ -6476,7 +6515,10 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
             except ValueError as e:
                 print(f"Error: {file}: {e}\nNothing saved.", file=sys.stderr)
                 sys.exit(1)
-        mapping_hash = translate_save_parsed(hash_value, source_lang, target_lang, parsed, comment)
+        glossary_refuse_unused_picks(term_picks or {}, set(mapping_visible_names(
+            parsed['name_mapping'], parsed['alias_mapping'])), file)
+        mapping_hash = translate_save_parsed(hash_value, source_lang, target_lang, parsed, comment,
+                                             term_picks, ask, glossary)
         print(f"Translation: 0x{hash_value}@{target_lang}@0x{mapping_hash}")
         print(f"Name: {parsed['name_mapping'].get('_bb_v_0')}@{target_lang}")
         return
@@ -6510,7 +6552,7 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
         while True:
             target_name = input(f"Translate '{orig_name}' ({norm_name}): ").strip()
             if target_name:
-                name_mapping_target[norm_name] = target_name
+                name_mapping_target[norm_name] = unicodedata.normalize('NFKC', target_name)
                 break
             else:
                 print("  Name cannot be empty. Please try again.")
@@ -6530,7 +6572,10 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
     # Save the translation
     source_pins = mapping_load_json(hash_value, source_lang, source_mapping).get('pinned')
     mapping_hash = mapping_save(hash_value, target_lang, target_docstring, name_mapping_target, alias_mapping_target,
-                                comment, pinned=source_pins)
+                                comment, pinned=source_pins,
+                                terms=translate_terms(hash_value, source_lang, source_mapping, target_lang,
+                                                      name_mapping_target, alias_mapping_target,
+                                                      dict(term_picks or {}), ask, glossary))
     # The translation is a lineage step: the target name follows on to this version
     translate_save_step(hash_value, source_lang, source_mapping, target_lang, mapping_hash, comment)
 
@@ -6577,7 +6622,8 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
             print()
 
             # Recursively translate
-            command_translate(f"0x{dep_hash}@{source_lang}", target_lang, recursive=True)
+            command_translate(f"0x{dep_hash}@{source_lang}", target_lang, recursive=True,
+                              term_picks=term_picks, ask=ask, glossary=glossary)
 
 
 def command_rm(identifier: str):
@@ -11990,6 +12036,12 @@ def _build_parser():
     translate_parser.add_argument('--tree', action='store_true',
                                   help='Translate IDENTIFIER and everything it uses in one FILE (one name per function)')
     translate_parser.add_argument('--comment', '-m', default=None, help='Comment for the translation (with FILE)')
+    translate_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
+                                  help='The sense a target name is used in (NAME=none: no sense); repeatable')
+    translate_parser.add_argument('--no-ask', dest='no_ask', action='store_true',
+                                  help='Never ask which sense a name is used in')
+    translate_parser.add_argument('--no-glossary', dest='glossary', action='store_false',
+                                  help='Link no new name to a sense')
 
     # Rm command
     rm_parser = subparsers.add_parser('rm', help='Remove function or language mapping')
@@ -12223,14 +12275,25 @@ def main_dispatch():
     elif args.command == 'show':
         code_show(args.identifier)
     elif args.command == 'translate':
+        functions, term_picks = glossary_split_picks(args.pick)
+        if functions:
+            print(f"Error: --pick {functions[0]}: no sense has that hash (a translation picks senses only)",
+                  file=sys.stderr)
+            sys.exit(1)
+        other = [n for n, h in term_picks.items() if h and glossary_scan()[h]['lang'] != args.target_lang]
+        if other:  # before anything is saved: --tree saves one function after another
+            print(f"Error: --pick {other[0]}: that sense is not of {args.target_lang}. Nothing saved.",
+                  file=sys.stderr)
+            sys.exit(1)
+        linking = {'term_picks': term_picks, 'ask': not args.no_ask, 'glossary': args.glossary}
         if args.tree:
             if args.file is None or args.recursive:
                 print("Error: --tree needs a FILE, and does not go with --recursive", file=sys.stderr)
                 sys.exit(1)
-            command_translate_tree(args.identifier, args.target_lang, args.file, comment=args.comment)
+            command_translate_tree(args.identifier, args.target_lang, args.file, comment=args.comment, **linking)
         else:
             command_translate(args.identifier, args.target_lang, recursive=args.recursive,
-                              file=args.file, comment=args.comment)
+                              file=args.file, comment=args.comment, **linking)
     elif args.command == 'glossary':
         command_glossary(args.args, comment=args.comment)
     elif args.command == 'rm':
