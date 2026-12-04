@@ -342,7 +342,8 @@ def test_log_names_a_review(tmp_path):
     # Altered, even into the wrong types, it is still shown, as invalid
     path = next((tmp_path / 'bb' / 'review').glob(f'*/*/*/{review}.json'))
     record = json.loads(path.read_text(encoding='utf-8'))
-    for altered in (dict(record, reviewer='nobody', public_key=1), [record]):
+    for altered in (dict(record, reviewer='nobody', public_key=1), dict(record, public_key='x'),
+                    dict(record, public_key=''), [record]):
         path.write_text(json.dumps(altered), encoding='utf-8')
         shown = pool.bb('log', f'0x{review}')
         assert shown.returncode == 0, shown.stderr
