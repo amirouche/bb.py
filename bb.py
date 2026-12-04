@@ -4646,34 +4646,51 @@ def lineage_follows_build(func_hash: str, lang: str, mapping_hash: str, before: 
     return follows
 
 
-def lineage_newer_version(func_hash: str, lang: str = None, name: str = None, step: str = None) -> Optional[str]:
+def lineage_tree_versions(func_hash: str) -> Dict[str, Dict[str, Any]]:
     """
-    The one up-to-date version of func_hash, when it is not func_hash.
+    Where each pool function func_hash's tree uses would go, for all its names at once.
 
-    Follows func_hash's steps in lang (default: lineage_preferred_language),
-    called name when given (or the one step a caller recorded it follows),
-    to the current steps. A caller may use a
-    function that was edited since: rewriting the version it uses would
-    fork it beside that edit, so refactors and updates build on the
-    current version instead. With several current versions (its lineage split) there
-    is no single one: None, with a warning.
+    Each current name of func_hash, and of what it uses on the way down,
+    follows its references as bb show does (lineage_end_steps: in its
+    own language once the function has a name there). Pins are left out.
+    One code is rewritten for every language, so what they all arrive at
+    is what a rewrite may build on.
+
+    Returns:
+        {function used: {'heads': the functions its users arrive at,
+        'ends': the current steps they arrive at, 'split': the most
+        current versions one use has}}
     """
     steps = lineage_index()['steps']
-    if step in steps and steps[step]['function'] == func_hash:
-        reached = lineage_reach([step])
-    else:
-        lang = lang or lineage_preferred_language(func_hash)
-        if lang is None:
-            return None
-        reached = lineage_follow(func_hash, lang, name)
-    heads = sorted({steps[s]['function'] for s in reached})
-    if not heads or func_hash in heads:
-        return None
-    if len(heads) > 1:
-        print(f"Warning: {helper_function_label(func_hash)} has {len(heads)} current versions; "
-              f"keeping the one in use (0x{func_hash[:12]}...)", file=sys.stderr)
-        return None
-    return heads[0]
+    found: Dict[str, Dict[str, Any]] = {}
+    queue = lineage_current_steps(function=func_hash) or lineage_steps_on(func_hash)
+    seen: Set[str] = set()
+    while queue:
+        step_id = queue.pop(0)
+        if step_id in seen:
+            continue
+        seen.add(step_id)
+        lang = steps[step_id]['lang']
+        for alias, (dep, followed) in sorted(lineage_step_references(step_id).items()):
+            ends = lineage_end_steps(dep, lang, alias, followed)
+            heads = {steps[end]['function'] for end in ends}
+            info = found.setdefault(dep, {'heads': set(), 'ends': set(), 'split': 0})
+            info['heads'] |= heads
+            info['ends'] |= set(ends)
+            info['split'] = max(info['split'], len(heads))
+            in_use = lineage_step_in_use(dep, lang, followed)
+            if in_use:
+                queue.append(in_use)
+    return found
+
+
+def lineage_step_in_use(dep: str, lang: str, followed: Optional[str]) -> Optional[str]:
+    """The step of dep a reference in lang goes down the tree through: in lang where dep has one."""
+    steps = lineage_index()['steps']
+    step_id = followed if followed in steps and steps[followed]['function'] == dep else None
+    if step_id is None or steps[step_id]['lang'] != lang:
+        step_id = lineage_step_for(dep, lang) or step_id or next(iter(lineage_steps_on(dep)), None)
+    return step_id
 
 
 def lineage_continue(old_hash: str, new_hash: str, comment: str, hash_map: Dict[str, str] = None,
@@ -10348,6 +10365,59 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
         sys.exit(1)
 
 
+def refactor_base(dep_hash: str, info: Optional[Dict[str, Any]]) -> str:
+    """
+    The version of dep_hash a refactor rewrites: the newest its users arrive at.
+
+    Never an older one than some name is on: that would fork it beside
+    the newer version. info is dep_hash's entry of lineage_tree_versions
+    (None: only pinned, kept as it is). The newest is the one whose
+    history holds the others; when there is none (several current
+    versions, unrelated lineages) dep_hash is kept, with a warning.
+    """
+    if not info or not info['heads'] - {dep_hash}:
+        return dep_hash
+    steps = lineage_index()['steps']
+    if info['split'] == 1:
+        for head in sorted(info['heads'] - {dep_hash}):
+            history = {steps[s]['function'] for end in info['ends'] if steps[end]['function'] == head
+                       for s in lineage_ancestors(end)}
+            if info['heads'] <= history | {head}:
+                return head
+    why = f"has {info['split']} current versions" if info['split'] > 1 else "its users follow different versions"
+    print(f"Warning: {helper_function_label(dep_hash)} {why}; keeping the one in use (0x{dep_hash[:12]}...)",
+          file=sys.stderr)
+    return dep_hash
+
+
+def refactor_waiting(step_id: str, moved: Dict[str, str], memo: Dict[str, Set[str]]) -> Set[str]:
+    """
+    Why the name on step_id cannot move with a refactor yet; empty when it can.
+
+    moved maps each function on the way to the newer version the refactor
+    rewrites it from. A name whose language does not arrive there, for
+    what it uses or further down, stays where it is.
+    """
+    if step_id in memo:
+        return memo[step_id]
+    memo[step_id] = reasons = set()
+    steps = lineage_index()['steps']
+    lang = steps[step_id]['lang']
+    for alias, (dep, followed) in lineage_step_references(step_id).items():
+        ends = lineage_end_steps(dep, lang, alias, followed)
+        base = moved.get(dep, dep)
+        arrived = [end for end in ends if steps[end]['function'] == base]
+        if base != dep and (not arrived or len({steps[end]['function'] for end in ends}) > 1):
+            newer = sorted({other for end in ends for other in lineage_waiting(end)})
+            reasons.add(f"{alias}: newer in {', '.join(newer)}, not yet translated to {lang}" if newer
+                        else f"{alias}: not on 0x{base[:12]}... in {lang}")
+            continue
+        down = arrived[0] if base != dep else lineage_step_in_use(dep, lang, followed)
+        if down:
+            reasons |= refactor_waiting(down, moved, memo)
+    return reasons
+
+
 def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str = None, comment: str = None):
     """
     Replace a dependency hash with another in a function.
@@ -10365,6 +10435,13 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     alias_mappings to use the new hash key. Like a batch of bb edit, one
     comment (asked for when --comment is not given) goes on every new
     mapping.
+
+    A function on the way that was edited since WHAT saw it is rewritten
+    from its newest version, never an older one (that would fork it). Only
+    the names whose language arrives there move, each as bb show follows
+    its references; the others, waiting for a translation for instance,
+    stay on their version and are listed in a warning. When no name of
+    WHAT can move, nothing is saved and the exit status is 1.
 
     Args:
         what_hash: Function hash to modify (64-character hex)
@@ -10461,22 +10538,38 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
         # Filter all_deps to only include affected functions
         all_deps = [d for d in all_deps if d in affected_set or d == what_hash]
 
+    # Where the tree's references would go and which names can move there: asked of every
+    # name before anything is saved, as saving moves what the answers are read from
+    on_the_way = [d for d in all_deps[:all_deps.index(what_hash) if what_hash in all_deps else None]
+                  if d != from_hash]
+    versions = lineage_tree_versions(what_hash)
+    bases = {d: refactor_base(d, versions.get(d)) for d in on_the_way}
+    moved = {d: base for d, base in bases.items() if base != d}
+    memo: Dict[str, Set[str]] = {}
+    waiting: Dict[str, Set[str]] = {}
+    for func_hash in [bases[d] for d in on_the_way] + [what_hash]:
+        for step_id in lineage_current_steps(function=func_hash) or lineage_steps_on(func_hash):
+            waiting[step_id] = set(refactor_waiting(step_id, moved, memo))
+    names = lineage_current_steps(function=what_hash) or lineage_steps_on(what_hash)
+
+    def stays(step_id: str) -> str:
+        record = lineage_index()['steps'][step_id]
+        return f"{record['name']}@{record['lang']} ({'; '.join(sorted(waiting[step_id]))})"
+
+    if names and all(waiting[step_id] for step_id in names):
+        print(f"Error: no name of 0x{what_hash[:12]}... can move yet; nothing saved: "
+              f"{', '.join(stays(step_id) for step_id in names)}", file=sys.stderr)
+        sys.exit(1)
+
+    def keep(record: Dict[str, Any]) -> bool:
+        return not waiting.get(lineage_step_id(record))
+
     # One comment describes the whole refactor, like a bb edit comment
     if comment is None:
         try:
             comment = input("Comment (press Enter to skip): ").strip()
         except EOFError:
             comment = ""
-
-    # The step of each function the tree stands on, as its user recorded it (its step's
-    # 'follows'), from WHAT down: one code may sit in two lineages, the step says which
-    followed: Dict[str, str] = {}
-    queue = lineage_current_steps(function=what_hash) or lineage_steps_on(what_hash)
-    while queue:
-        for used, step_id in sorted(lineage_step_follows(queue.pop(0)).items()):
-            if used not in followed:
-                followed[used] = step_id
-                queue.append(step_id)
 
     # Build hash replacement map for recursive refactoring
     # We need to refactor all functions in the chain that depend on from_hash
@@ -10491,7 +10584,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
         if dep_hash in hash_map:
             continue  # what is being replaced (FROM), or already rewritten
         # Build on the function's current version when it was edited since the root saw it
-        base = lineage_newer_version(dep_hash, step=followed.get(dep_hash)) or dep_hash
+        base = bases.get(dep_hash, dep_hash)
         helper_require_hash(base, "refactor")
         dep_data = object_load(base)
         dep_code = dep_data['normalized_code']
@@ -10518,7 +10611,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
             dep_checks = object_load_checks(dep_hash)
             new_dep_hash = code_hash_rewritten(new_dep_code, dep_checks)
 
-            refactor_save(dep_hash, new_dep_hash, new_dep_code, dep_checks, comment, hash_map)
+            refactor_save(dep_hash, new_dep_hash, new_dep_code, dep_checks, comment, hash_map, keep=keep)
             rewritten.append((dep_hash, new_dep_hash))
 
             # Track this replacement for subsequent functions
@@ -10534,7 +10627,11 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     what_checks = object_load_checks(what_hash)
     new_hash = code_hash_rewritten(new_normalized_code, what_checks)
 
-    saved = refactor_save(what_hash, new_hash, new_normalized_code, what_checks, comment, hash_map)
+    saved = refactor_save(what_hash, new_hash, new_normalized_code, what_checks, comment, hash_map, keep=keep)
+    for step_id in sorted(waiting):
+        if waiting[step_id] and lineage_index()['steps'][step_id]['function'] in \
+                {what_hash, *(old for old, _ in rewritten)}:
+            print(f"Warning: left on its version: {stays(step_id)}", file=sys.stderr)
     if rewritten:
         print(f"Rewrote {len(rewritten)} function(s) on the way, deepest first:")
         for old, new in rewritten:

@@ -1,6 +1,110 @@
 """bb edit --refactor over a function edited since the root last saw it."""
 from tests.test_edit_file import fork, set_code
 from tests.test_import_by_name import Pool, hash_of
+from tests.test_translate_file import fill
+
+MID = 'import bb\nleaf = bb.resolve("leaf")\n\n\ndef mid(n):\n    """Mid."""\n    return leaf(n) * {k}\n'
+
+
+def translate(pool, tmp_path, identifier, filename, names):
+    draft = tmp_path / filename
+    pool.bb('translate', identifier, 'fra', str(draft))
+    fill(draft, names, docstring='Fr.')
+    saved = pool.bb('translate', identifier, 'fra', str(draft))
+    assert saved.returncode == 0, saved.stdout + saved.stderr
+
+
+def french_tree(pool, tmp_path):
+    """main -> mid -> leaf, mid and main named in French too, then mid edited in English only."""
+    leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
+    other = hash_of(pool.edit('other', 'def other(n):\n    """Other."""\n    return n + 10\n'))
+    mid1 = hash_of(pool.edit('mid', MID.format(k=2)))
+    translate(pool, tmp_path, 'leaf@eng', 'leaf.fra.md', {'leaf': 'feuille', 'n': 'nombre'})
+    translate(pool, tmp_path, 'mid@eng', 'mid.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'feuille'})
+    main = hash_of(pool.edit('main', 'import bb\nmid = bb.resolve("mid")\n\n\ndef main(n):\n    """Main."""\n'
+                             '    return mid(n)\n'))
+    translate(pool, tmp_path, 'main@eng', 'main.fra.md', {'main': 'principal', 'n': 'nombre', 'mid': 'milieu'})
+    mid2 = hash_of(pool.edit('mid', MID.format(k=3)))
+    return leaf, other, mid1, mid2, main
+
+
+def latest(pool, identifier):
+    out = pool.bb('latest', identifier).stdout
+    return out.split('Hash:')[1].split()[0].removeprefix('0x')
+
+
+def check_french_follows_once_translated(pool, tmp_path, new_main):
+    """English moved, French was left whole; the translation and bb update bring it along."""
+    assert '@fra' not in pool.bb('show', 'main@eng').stdout
+    assert 'not yet translated to fra' in pool.bb('search', '--outdated').stdout
+    translate(pool, tmp_path, 'other@eng', 'other.fra.md', {'other': 'autre', 'n': 'nombre'})
+    translate(pool, tmp_path, 'mid@eng', 'mid3.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'autre'})
+    updated = pool.bb('update', 'principal@fra', '-m', 'follow')
+    assert updated.returncode == 0, updated.stderr
+    assert latest(pool, 'principal@fra') == new_main
+    assert pool.run(new_main, 1) == '33'  # (1 + 10) * 3
+
+
+def test_bb_refactor_moves_only_the_names_that_are_ready(tmp_path):
+    pool = Pool(tmp_path)
+    leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
+    done = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '-m', 'other leaf')
+    assert done.returncode == 0, done.stderr
+    assert f'using its current version 0x{mid2[:12]}' in done.stdout
+    assert 'left on its version: principal@fra' in done.stderr, done.stderr
+    assert 'not yet translated to fra' in done.stderr
+    new_main = done.stdout.split('new hash:')[1].split()[0].removeprefix('0x')
+    assert latest(pool, 'main@eng') == new_main
+    assert latest(pool, 'principal@fra') == main
+    check_french_follows_once_translated(pool, tmp_path, new_main)
+
+
+def test_edit_refactor_moves_only_the_names_that_are_ready(tmp_path):
+    pool = Pool(tmp_path)
+    leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
+    draft = tmp_path / 'leaf.md'
+    pool.bb('edit', 'leaf@eng', str(draft))
+    set_code(draft, 'def leaf(n):\n    """Leaf."""\n    return n + 10\n')
+    saved = pool.bb('edit', 'leaf@eng', str(draft), '-m', 'plus ten', '--refactor', 'main@eng')
+    assert saved.returncode == 0, saved.stderr
+    assert 'left on its version: principal@fra' in saved.stderr, saved.stderr
+    assert latest(pool, 'principal@fra') == main
+    assert pool.run(latest(pool, 'main@eng'), 1) == '33'
+    assert '@fra' not in pool.bb('show', 'main@eng').stdout
+
+
+def test_bb_refactor_saves_nothing_when_no_name_is_ready(tmp_path):
+    pool = Pool(tmp_path)
+    leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
+    other = hash_of(pool.edit('other', 'def other(n):\n    """Other."""\n    return n + 10\n'))
+    pool.edit('mid', MID.format(k=2))
+    pool.edit('aux', 'def aux(n):\n    """Aux."""\n    return n\n')
+    translate(pool, tmp_path, 'leaf@eng', 'leaf.fra.md', {'leaf': 'feuille', 'n': 'nombre'})
+    translate(pool, tmp_path, 'mid@eng', 'mid.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'feuille'})
+    translate(pool, tmp_path, 'aux@eng', 'aux.fra.md', {'aux': 'autrement', 'n': 'nombre'})
+    main = hash_of(pool.edit('main', 'import bb\nmid = bb.resolve("mid")\naux = bb.resolve("aux")\n\n\n'
+                             'def main(n):\n    """Main."""\n    return aux(mid(n))\n'))
+    translate(pool, tmp_path, 'main@eng', 'main.fra.md',
+              {'main': 'principal', 'n': 'nombre', 'mid': 'milieu', 'aux': 'autrement'})
+    pool.edit('mid', MID.format(k=3))  # newer in English only
+    draft = tmp_path / 'autrement.md'  # newer in French only
+    pool.bb('edit', 'autrement@fra', str(draft))
+    set_code(draft, 'def autrement(nombre):\n    """Fr."""\n    return nombre + 1\n')
+    assert pool.bb('edit', 'autrement@fra', str(draft), '-m', 'plus un').returncode == 0
+    refused = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '-m', 'other leaf')
+    assert refused.returncode == 1, refused.stdout
+    assert 'nothing saved' in refused.stderr, refused.stderr
+    assert latest(pool, 'main@eng') == main and latest(pool, 'principal@fra') == main
+
+
+def test_bb_refactor_builds_on_a_translated_version(tmp_path):
+    pool = Pool(tmp_path)
+    leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
+    translate(pool, tmp_path, f'0x{mid2}@eng', 'mid2.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'feuille'})
+    done = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '-m', 'other leaf')
+    assert done.returncode == 0, done.stderr
+    assert f'using its current version 0x{mid2[:12]}' in done.stdout
+    assert pool.run(hash_of(done), 1) == '33'
 
 
 def current(pool, name):
