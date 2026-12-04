@@ -934,12 +934,13 @@ def helper_require_hash(func_hash: str, action: str):
 
 def mapping_build(func_hash: str, lang: str, docstring: str, name_mapping: Dict[str, str],
                   alias_mapping: Dict[str, str], comment: str = "", markdown: str = "",
-                  pinned: List[str] = None) -> Dict[str, Any]:
+                  pinned: List[str] = None, terms: Dict[str, str] = None) -> Dict[str, Any]:
     """
     The content of a mapping file, as it is stored and hashed.
 
-    'markdown' and 'pinned' are left out when empty. The function and the
-    language are part of it, so a mapping names what it maps.
+    'markdown', 'pinned' and 'terms' ({visible name: sense hash}, see the
+    glossary) are left out when empty. The function and the language are
+    part of it, so a mapping names what it maps.
     """
     data = {
         'function': func_hash,
@@ -953,13 +954,15 @@ def mapping_build(func_hash: str, lang: str, docstring: str, name_mapping: Dict[
         data['markdown'] = markdown
     if pinned:
         data['pinned'] = sorted(set(pinned))
+    if terms:
+        data['terms'] = dict(sorted(terms.items()))
     return data
 
 
 def code_compute_mapping_hash(docstring: str, name_mapping: Dict[str, str],
                               alias_mapping: Dict[str, str], comment: str = "",
                               markdown: str = "", pinned: List[str] = None,
-                              function: str = "", lang: str = "") -> str:
+                              function: str = "", lang: str = "", terms: Dict[str, str] = None) -> str:
     """
     Compute content-addressed hash for a mapping.
 
@@ -984,7 +987,8 @@ def code_compute_mapping_hash(docstring: str, name_mapping: Dict[str, str],
     Returns:
         64-character hex hash (SHA256)
     """
-    mapping_dict = mapping_build(function, lang, docstring, name_mapping, alias_mapping, comment, markdown, pinned)
+    mapping_dict = mapping_build(function, lang, docstring, name_mapping, alias_mapping, comment, markdown, pinned,
+                                 terms)
     return hash_compute(json.dumps(mapping_dict, sort_keys=True, ensure_ascii=False))
 
 
@@ -1381,7 +1385,8 @@ def object_load_checks(hash_value: str) -> List[str]:
 
 def mapping_save(func_hash: str, lang: str, docstring: str,
                  name_mapping: Dict[str, str], alias_mapping: Dict[str, str],
-                 comment: str = "", markdown: str = "", pinned: List[str] = None) -> str:
+                 comment: str = "", markdown: str = "", pinned: List[str] = None,
+                 terms: Dict[str, str] = None) -> str:
     """
     Save language mapping to bb directory.
 
@@ -1403,7 +1408,7 @@ def mapping_save(func_hash: str, lang: str, docstring: str,
     Returns:
         Mapping hash (64-character hex)
     """
-    data = mapping_build(func_hash, lang, docstring, name_mapping, alias_mapping, comment, markdown, pinned)
+    data = mapping_build(func_hash, lang, docstring, name_mapping, alias_mapping, comment, markdown, pinned, terms)
     mapping_hash = hash_compute(json.dumps(data, sort_keys=True, ensure_ascii=False))
 
     mapping_json = storage_mapping_path(func_hash, lang, mapping_hash)
@@ -1548,6 +1553,45 @@ def glossary_describe(sense_hash: str) -> str:
         return "(not in this pool)"
     comment = f" ({record['comment']})" if record['comment'] else ""
     return helper_one_line(f"{record['identifier']}@{record['lang']}: {record['definition']}{comment}")
+
+
+def mapping_terms(func_hash: str, lang: str, mapping_hash: str) -> Dict[str, str]:
+    """
+    {visible name: sense hash} of a mapping.
+
+    Raises:
+        MappingAlteredError: when it is not that (see glossary_check_terms)
+    """
+    terms = mapping_load_json(func_hash, lang, mapping_hash).get('terms', {})
+    glossary_check_terms(terms)
+    return dict(terms)
+
+
+def glossary_check_terms(terms: Any):
+    """
+    Raise MappingAlteredError unless terms is {identifier: 64 hex characters}.
+
+    Like names (code_check_mapping_names), terms go into what bb shows and
+    anyone able to commit can write them.
+    """
+    if not isinstance(terms, dict):
+        raise MappingAlteredError("Mapping altered: its terms are not an object")
+    for name, sense_hash in terms.items():
+        if not (name.isidentifier() and isinstance(sense_hash, str) and _HASH_RE.fullmatch(sense_hash)):
+            raise MappingAlteredError(f"Mapping altered: term {name[:40]!r} does not name a sense; "
+                                      f"refusing to show or use it")
+
+
+def glossary_term_problem(lang: str, names: Set[str], name: str, sense_hash: str) -> Optional[str]:
+    """What is wrong with one term of a mapping whose visible names are names, or None."""
+    if name not in names:
+        return f"term {name}: no such name in the mapping"
+    record = glossary_scan().get(sense_hash)
+    if record is None:
+        return f"term {name}: sense 0x{sense_hash[:12]}... is not in the pool"
+    if record['lang'] != lang:
+        return f"term {name}: sense 0x{sense_hash[:12]}... is of {record['lang']}, not {lang}"
+    return None
 
 
 def glossary_split_identifier(identifier: str) -> Tuple[str, str]:
@@ -4923,7 +4967,8 @@ def lineage_continue(old_hash: str, new_hash: str, comment: str, hash_map: Dict[
             new_mapping = mapping_save(new_hash, lang, data.get('docstring', ''), data.get('name_mapping', {}),
                                        {hash_map.get(h, h): a for h, a in data.get('alias_mapping', {}).items()},
                                        comment, data.get('markdown', ''),
-                                       pinned=[hash_map.get(h, h) for h in data.get('pinned') or []])
+                                       pinned=[hash_map.get(h, h) for h in data.get('pinned') or []],
+                                       terms=data.get('terms'))
         restored = restored or was
         followed = None
         if follows:
@@ -8464,6 +8509,14 @@ def schema_validate(func_hash: str) -> tuple:
                 continue
             if (data.get('function'), data.get('lang')) != (func_hash, lang):
                 errors.append(f"Mapping {lang}/{path.name} names another function or language")
+            terms = data.get('terms', {})
+            try:
+                glossary_check_terms(terms)
+                names = set(data.get('name_mapping', {}).values()) | set(data.get('alias_mapping', {}).values())
+                problems = [glossary_term_problem(lang, names, *item) for item in sorted(terms.items())]
+            except MappingAlteredError as e:
+                problems = [str(e)]
+            errors += [f"Mapping {lang}/{path.name}: {problem}" for problem in problems if problem]
 
     if errors:
         return False, errors
@@ -9271,7 +9324,8 @@ def edit_load_section(func_hash: str, lang: str, name: str = None) -> Dict[str, 
         'markdown': markdown,
         'parent': parent,
         'mapping': f"{func_hash}@{section_lang}@{mapping_hash}",
-        'fingerprint': edit_fingerprint(func_hash, docstring, name_mapping, alias_mapping, markdown, pinned),
+        'fingerprint': edit_fingerprint(func_hash, docstring, name_mapping, alias_mapping, markdown, pinned,
+                                        mapping_terms(func_hash, section_lang, mapping_hash)),
     }
 
 
@@ -9281,10 +9335,11 @@ def edit_section_name(section: Dict[str, Any], prepared: Dict[str, Any]) -> str:
 
 
 def edit_fingerprint(func_hash: str, docstring: str, name_mapping: Dict[str, str],
-                     alias_mapping: Dict[str, str], markdown: str, pinned: List[str] = None) -> Tuple[str, str]:
+                     alias_mapping: Dict[str, str], markdown: str, pinned: List[str] = None,
+                     terms: Dict[str, str] = None) -> Tuple[str, str]:
     """Identify a section by function hash and mapping content (comment excluded)."""
     return func_hash, code_compute_mapping_hash(docstring, name_mapping, alias_mapping, "", markdown, pinned,
-                                                function=func_hash)
+                                                function=func_hash, terms=terms)
 
 
 def edit_marker_step(marker: Optional[str], lang: str, name: str = None) -> Optional[str]:
@@ -9458,7 +9513,7 @@ def edit_save_section(section: Dict[str, Any], prepared: Dict[str, Any], lang: s
 
     mapping_hash = mapping_save(func_hash, lang, prepared['docstring'], prepared['name_mapping'],
                                 prepared['alias_mapping'], comment, section['markdown'],
-                                pinned=prepared.get('pinned'))
+                                pinned=prepared.get('pinned'), terms=prepared.get('terms'))
     parent = section.get('parent') if section.get('parent') in steps else None
     if parent and steps[parent]['lang'] != lang:
         parent = None  # loaded in another language: this language's lineage starts here
@@ -9825,7 +9880,8 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
 
     def unchanged(sec, prep):
         return edit_fingerprint(prep['hash'], prep['docstring'], prep['name_mapping'],
-                                prep['alias_mapping'], sec['markdown'], prep.get('pinned')) in original_prints
+                                prep['alias_mapping'], sec['markdown'], prep.get('pinned'),
+                                prep.get('terms')) in original_prints
 
     def picked_steps(sec, prep):
         """Where --pick moves the references of a section: {pool function used: the step followed from now on}."""
