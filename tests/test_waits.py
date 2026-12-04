@@ -24,7 +24,7 @@ def translate(pool, tmp_path, identifier, filename, names):
 
 
 def results(pool, *args):
-    found = json.loads(pool.bb('search', *args, '--json').stdout)
+    found = json.loads(pool.bb('search', 'query', *args, '--json').stdout)
     return {r['name']: r for r in (found['results'] if isinstance(found, dict) else found)}
 
 
@@ -48,13 +48,13 @@ def test_a_documentation_edit_does_not_hide_a_missing_translation(tmp_path):
     pool = double_in_two_languages(tmp_path)
     change(pool, tmp_path, 'doubler@fra', 'Analyse.', 'Autre texte.')
     change(pool, tmp_path, 'double@eng', 'n * 2', 'n + n')
-    assert 'newer version in eng, not yet translated to fra' in pool.bb('search', 'doubler').stdout
+    assert 'newer version in eng, not yet translated to fra' in pool.bb('search', 'query', 'doubler').stdout
 
 
 def test_an_edit_of_ones_own_does_not_wait_for_what_it_left(tmp_path):
     pool = double_in_two_languages(tmp_path)
     change(pool, tmp_path, 'doubler@fra', 'nombre * 2', 'nombre << 1')  # newer in French
-    assert 'not yet translated to fra' not in pool.bb('search', 'doubler').stdout
+    assert 'not yet translated to fra' not in pool.bb('search', 'query', 'doubler').stdout
 
 
 def test_one_waiting_branch_keeps_the_whole_tree_from_updating(tmp_path):
@@ -96,7 +96,7 @@ def test_callers_wait_for_a_translation(tmp_path):
     why = 'analyser_date, newer in eng, not yet translated to fra'
     assert f'# bb: waits: {why}' in pool.bb('show', 'annee@fra').stdout
     assert f'# bb: waits: {why}' in pool.bb('show', 'siecle@fra').stdout
-    assert f'waits: uses {why}' in pool.bb('search', 'annee').stdout
+    assert f'waits: uses {why}' in pool.bb('search', 'query', 'annee').stdout
     outdated = results(pool, '--outdated')
     assert outdated['annee']['waits'] and outdated['siecle']['waits']
     assert not outdated['year']['waits']  # English has the newer version: out of date, not waiting

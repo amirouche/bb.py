@@ -67,7 +67,7 @@ FIND
 
   bb show FUNCTION
 
-  bb search [WORD...]
+  bb search query [WORD...]               functions holding every word
     --all                     include superseded versions
     --untested                only functions without checks
     --unreviewed              only functions you have not approved
@@ -77,8 +77,9 @@ FIND
     --diverged                only lineages with several ends, forks aside
     --compare                 run same-named functions on each other's checks
     --uses=X                  only functions that import X directly
-    --near=X                  rank by closeness to name@lang, 0xHASH or FILE.py
-    --limit=N                 with --near: how many [default: 10]
+    --json                    machine-readable output
+  bb search near X                        closest to name@lang, 0xHASH, FILE.py
+    --limit=N                 how many [default: 10]
     --json                    machine-readable output
 
   bb latest NAME [LANG]
@@ -5366,7 +5367,7 @@ def helper_resolve_name(name: str, lang: str = None) -> Tuple[str, str]:
 
     if len(heads) > 1:
         print(f"Error: {len(heads)} functions answer to '{name}{lang_str}'. Name one by its hash "
-              f"(bb search {name} tells them apart):", file=sys.stderr)
+              f"(bb search query {name} tells them apart):", file=sys.stderr)
         for func_hash in heads:
             print(f"  {helper_describe_function(functions[func_hash], lang)}", file=sys.stderr)
         sys.exit(1)
@@ -5386,7 +5387,7 @@ def command_latest(name: str, lang: str = None, as_json: bool = False, hash_only
     A current version is the end of the name's lineage in its language:
     no edit, rename or refactor came after it there. One line per version
     means one function answers to the name; several mean forks, or
-    functions of another origin sharing it (bb search NAME tells them
+    functions of another origin sharing it (bb search query NAME tells them
     apart), and commands need a hash. A
     version waiting for the translation of a newer one (another language
     moved on) says so.
@@ -5773,7 +5774,7 @@ def search_relatives(index: Dict[str, Any], func_hash: str, lang: str, name: str
     history (see lineage_relation; a fork's comment says why it left),
     how alike their code is in shape (code_similarity) and how many
     checks they share (the same check on both: the same claim). With
-    compared (bb search --compare), also what running each against the
+    compared (bb search query --compare), also what running each against the
     other's checks says: 'behaviour', 'missing', 'failed' (search_compare).
 
     Returns:
@@ -5915,12 +5916,6 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
     --uses=X      functions that import X directly
     --compare     run functions sharing a name against each other's checks
                   (approved code only) and say what it shows
-    --near=X      the current functions closest to X (name@lang, 0x<hash>
-                  or FILE.py[@lang], a file without @lang being read in your
-                  first language), closest first, each with why: structure,
-                  words found, shared dependencies. Nothing is saved or run.
-                  --limit=N lists N (10)
-    --json        machine-readable output
     ```
     """
     uses_hash = helper_resolve_to_hash(uses) if uses else None
@@ -6936,7 +6931,7 @@ def helper_lineage(func_hash: str) -> Set[str]:
     return found
 
 
-# Near functions: three signals, fused by rank (bb search --near, bb audit)
+# Near functions: three signals, fused by rank (bb search near, bb audit)
 SIMILAR_THRESHOLD = 0.5         # structure alike from here (measured, see code_find_similar)
 NEAR_MIN_SHINGLES = 20          # smaller functions look alike by nature (see code_find_similar)
 NEAR_WEIGHTS = {'name': 3, 'docstring': 2, 'code': 1}
@@ -7142,7 +7137,7 @@ def search_near_draft(path: str, lang: str) -> Dict[str, Any]:
 
 def command_search_near(identifier: str, limit: int = 10, as_json: bool = False):
     """
-    bb search --near=X: the current functions closest to X, with why.
+    bb search near X: the current functions closest to X, with why.
 
     X is name@lang, 0x<hash> or FILE.py[@lang] (a file without @lang is
     read in your first bb whoami language). See search_near_rank.
@@ -7585,10 +7580,10 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
         if chosen is None:
             described = resolve_describe_candidates(name, only or lang, candidates)
             answer = helper_ask_choice(f"{where}, line {node.lineno}: {len(candidates)} functions answer to "
-                                       f"'{name}' (bb search {name} tells them apart):", described) if ask and helper_at_terminal() else None
+                                       f"'{name}' (bb search query {name} tells them apart):", described) if ask and helper_at_terminal() else None
             if answer is None:
                 problems.append(f"  line {node.lineno}: {len(candidates)} functions answer to '{name}'; say which "
-                                f"with --pick (bb search {name} tells them apart):")
+                                f"with --pick (bb search query {name} tells them apart):")
                 problems += [f"    {line}" for line in described]
                 continue
             chosen = picks[name] = candidates[answer]
@@ -8931,7 +8926,7 @@ def command_caller(identifier: str, as_json: bool = False, every: bool = False):
     under that name are listed. A caller that pins this version on
     purpose (bb.ref) is marked "pinned" (with the name that pins it when
     only one of its names does): it stays on it whatever comes after,
-    and bb search --outdated will not list it. --json gives hash, name,
+    and bb search query --outdated will not list it. --json gives hash, name,
     language, whether the caller is current, and pinned / pinned_as.
     """
     hash_value, lang = helper_parse_identifier(identifier)
@@ -9970,7 +9965,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     other premises, another purpose, under the same name or a new one. The
     edited function stays current, and nothing that uses it becomes out of
     date; the fork starts a lineage of its own, and its comment says why
-    it left. Both then answer to the name when it is kept: `bb search
+    it left. Both then answer to the name when it is kept: `bb search query
     NAME` shows how they relate, and commands take a hash. A fork changes
     the code or the checks (they are part of the definition); a check it
     changes is forked too, so the origin keeps its own: its code, and its
@@ -10816,7 +10811,7 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
 
     Every function reached from NAME that uses a version which is no
     longer current is rewritten to use the current one, deepest first,
-    then NAME itself: what `bb search --outdated` lists, paid at once,
+    then NAME itself: what `bb search query --outdated` lists, paid at once,
     as if each were edited and saved unchanged. The walk goes from lineage
     step to lineage step: each name's own step says what it pins, by
     which alias it uses a function and which step of it it follows, so a
@@ -11891,10 +11886,10 @@ Writing functions for the pool:
     app@lang --pick=name=0xHASH` moves app to another one; without
     --pick a save never moves it. The reference is still shown as
     bb.resolve("name"), never as bb.ref: choosing is not pinning, and
-    bb search --outdated goes on following the chosen function.
+    bb search query --outdated goes on following the chosen function.
   - bb.ref("0x<hash>") is that version, kept: it stays pinned across edits.
-    A pin is not debt: bb search --outdated does not list it. To find
-    pins: `bb search --pinned` lists the functions that hold one (a
+    A pin is not debt: bb search query --outdated does not list it. To find
+    pins: `bb search query --pinned` lists the functions that hold one (a
     `Pinned:` line each, saying whether that version's lineage went on),
     `bb caller X` marks the callers that pin X, bb tree marks them
     `[pinned]`, and a draft notes `# bb: pinned; the current name is
@@ -11907,7 +11902,7 @@ Writing functions for the pool:
   --pick and where it comes from, so a reader (or an agent) can choose
   from the draft alone. Saving an edit brings a function up to date: a
   function keeps the versions it was saved with until someone edits it
-  (its debt, listed by bb search --outdated and noted in drafts as
+  (its debt, listed by bb search query --outdated and noted in drafts as
   `# bb: out of date`). `bb update app@lang` pays the debt of app and
   everything it uses at once. What has a newer version in another
   language only is not debt yet: whatever uses it, however far up, is
@@ -11938,16 +11933,16 @@ Writing functions for the pool:
   of what it rewrites passes. Otherwise nothing is saved, what is missing
   is listed and the exit status is 1 (0 when bb update had nothing to
   save but a translation to wait for). The edit of --refactor stays saved.
-- Finding functions: `bb search` alone lists every current function;
-  `bb search WORDS` searches names, docs and code; `bb latest
+- Finding functions: `bb search query` alone lists every current function;
+  `bb search query WORDS` searches names, docs and code; `bb latest
   name@lang --hash` prints only the current hash (for scripts); `bb log`
   is the history, with names. After a save, a note may list other
   functions whose code looks like the one you saved ("NAME looks like
   these other functions"): use one instead, or ignore the note if yours
   is meant to be different. Small functions are never compared.
-  Before writing a function, `bb search --near=FILE.py@lang` ranks what
+  Before writing a function, `bb search near FILE.py@lang` ranks what
   is already there by closeness to your draft (nothing is saved or run;
-  --near also takes name@lang), each with why: structure, words found,
+  bb search near also takes name@lang), each with why: structure, words found,
   shared dependencies. `bb audit` lists the near duplicates of the
   functions in your languages, in any language.
   Functions sharing a name are listed together, each with one
@@ -11958,7 +11953,7 @@ Writing functions for the pool:
   One function may not use two names of one code (they would be one
   alias): use one name, or give them different code. An edit in one
   language leaves the other languages on their version until someone
-  translates it (bb latest, bb search --outdated and bb tree say "not yet
+  translates it (bb latest, bb search query --outdated and bb tree say "not yet
   translated", and what uses it is told it waits).
 - One name may hold several functions, each right on its own premises.
   `bb edit name@lang --fork --comment=why` saves another function on purpose
@@ -11966,10 +11961,10 @@ Writing functions for the pool:
   using it goes out of date, and the fork starts its own lineage (under
   a new name too, if you give it one: the old name is kept). A fork
   changes the code or the checks, and its comment says why it leaves.
-  `bb search name` then shows, for each function called name, the others
+  `bb search query name` then shows, for each function called name, the others
   and their relation: forked from it, a fork of it, another end of the
   same lineage (two edits of one version, nobody declared a fork;
-  `bb search --diverged` lists these), sharing part of its history, or
+  `bb search query --diverged` lists these), sharing part of its history, or
   of another origin; with how alike their code is and how many checks
   they share. Callers are not disturbed: each keeps following the
   function it uses (its draft says which, and lists the others).
@@ -12191,10 +12186,10 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('run',): (command_run, 1, None, {}),
     ('compile',): (command_compile, 1, 1, {'--output': 'FILE', '--debug': None}),
     ('show',): (code_show, 1, 1, {}),
-    ('search',): (command_search, 0, None, {
+    ('search', 'query'): (command_search, 0, None, {
         '--all': None, '--untested': None, '--unreviewed': None, '--unused': None, '--pinned': None,
-        '--outdated': None, '--diverged': None, '--compare': None, '--uses': 'X', '--near': 'X',
-        '--limit': 'N', **_CLI_JSON}),
+        '--outdated': None, '--diverged': None, '--compare': None, '--uses': 'X', **_CLI_JSON}),
+    ('search', 'near'): (command_search_near, 1, 1, {'--limit': 'N', **_CLI_JSON}),
     ('latest',): (command_latest, 1, 2, {'--hash': None, **_CLI_JSON}),
     ('log',): (command_log, 0, 1, {}),
     ('tree',): (command_tree, 1, 1, _CLI_JSON),
@@ -12267,6 +12262,11 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
         for report in ('synonyms', 'homonyms'):
             if any(key == f'--{report}' for key, _ in keywords):
                 cli_refuse(f"there is no --{report}: use bb glossary {report}")
+    if words[:1] == ['search'] and words[1:2] not in (['query'], ['near']):
+        if any(key == '--near' for key, _ in keywords):
+            cli_refuse("there is no --near: use bb search near X")
+        if len(words) > 1 or keywords:
+            cli_refuse("use bb search query [WORD...] to search, or bb search near X")
     if not words:
         cli_refuse("no command given")
     command = tuple(words[:1])
@@ -12313,31 +12313,6 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
     if most is not None and len(arguments) > most:
         cli_refuse(f"{name}: unexpected argument '{arguments[most]}'")
     return command, arguments, options
-
-
-def main_search(query: List[str], options: Dict[str, Any]):
-    """bb search: ranking by closeness (--near) or the filtered search."""
-    near, limit = options.get('--near'), options.get('--limit')
-    as_json = options.get('--json', False)
-    if limit is not None:
-        try:
-            limit = int(limit)
-        except ValueError:
-            cli_refuse(f"--limit takes a number, not '{limit}'")
-    if near is not None:
-        if query or set(options) - {'--near', '--limit', '--json'}:
-            print("Error: --near takes no words and no other filter (only --limit and --json)", file=sys.stderr)
-            sys.exit(1)
-        command_search_near(near, limit=10 if limit is None else limit, as_json=as_json)
-        return
-    if limit is not None:
-        print("Error: --limit goes with --near", file=sys.stderr)
-        sys.exit(1)
-    command_search(query, all_versions=options.get('--all', False), as_json=as_json,
-                   untested=options.get('--untested', False), unreviewed=options.get('--unreviewed', False),
-                   diverged=options.get('--diverged', False), unused=options.get('--unused', False),
-                   uses=options.get('--uses'), outdated=options.get('--outdated', False),
-                   pinned=options.get('--pinned', False), compare=options.get('--compare', False))
 
 
 def main_validate(identifier: Optional[str], whole: bool, checks: bool, unreviewed: bool):
@@ -12436,8 +12411,18 @@ def main_dispatch():
             command_compile(first, debug_mode=option('--debug', False), output_path=option('--output'))
         case ('show',):
             code_show(first)
-        case ('search',):
-            main_search(arguments, options)
+        case ('search', 'query'):
+            command_search(arguments, all_versions=option('--all', False), as_json=as_json,
+                           untested=option('--untested', False), unreviewed=option('--unreviewed', False),
+                           diverged=option('--diverged', False), unused=option('--unused', False),
+                           uses=option('--uses'), outdated=option('--outdated', False),
+                           pinned=option('--pinned', False), compare=option('--compare', False))
+        case ('search', 'near'):
+            try:
+                limit = int(option('--limit', 10))
+            except ValueError:
+                cli_refuse(f"--limit takes a number, not '{option('--limit')}'")
+            command_search_near(first, limit=limit, as_json=as_json)
         case ('latest',):
             name, lang = first, second
             if '@' in name and not lang:

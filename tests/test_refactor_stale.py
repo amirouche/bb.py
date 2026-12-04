@@ -154,7 +154,7 @@ def test_a_refactor_composes_with_an_edit_the_root_does_not_use_yet(tmp_path):
     assert mid3 != mid2
     main = current(pool, 'main')
     assert pool.run(main, 1) == '33'  # ...with both changes: (1 + 10) * 3
-    assert 'No matches found' in pool.bb('search', '--diverged').stdout
+    assert 'No matches found' in pool.bb('search', 'query', '--diverged').stdout
 
 
 def test_rm_refuses_a_function_still_in_use(tmp_path):
@@ -187,4 +187,4 @@ def test_bb_refactor_builds_on_the_lineage_the_root_follows_not_on_a_fork_with_t
     assert f'using its current version 0x{mid2[:12]}' in done.stdout
     new_main = done.stdout.split('new hash:')[1].split()[0].removeprefix('0x') if 'new hash:' in done.stdout else hash_of(done)
     assert pool.run(new_main, 1) == '33'  # (1 + 10) * 3
-    assert 'No matches found' in pool.bb('search', '--diverged').stdout
+    assert 'No matches found' in pool.bb('search', 'query', '--diverged').stdout

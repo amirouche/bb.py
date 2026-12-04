@@ -140,7 +140,7 @@ Scratchpad pad.md: saved sort_numbers
 
 ### Step 4: Both are behind
 ```bash
-$ bb search --outdated | grep '^Name:' | sort
+$ bb search query --outdated | grep '^Name:' | sort
 Name: count_distinct (eng)
 Name: dashboard (eng)
 Name: top (eng)
@@ -167,7 +167,7 @@ Translate (bb translate), review (bb review do) or adapt (bb edit) them, then up
 `dashboard` runs as before, on the versions it had. All three are still behind.
 
 ```bash
-$ bb search --outdated | grep '^Name:' | sort
+$ bb search query --outdated | grep '^Name:' | sort
 Name: count_distinct (eng)
 Name: dashboard (eng)
 Name: top (eng)
@@ -230,7 +230,7 @@ PASS check_count_distinct
 ```bash
 $ bb update dashboard@eng --comment="follow count_distinct" | head -1
 Updated 2 function(s), deepest first:
-$ bb search --outdated | tail -1
+$ bb search query --outdated | tail -1
 No matches found: nothing outdated
 $ yes | bb review do dashboard@eng > /dev/null
 $ bb run dashboard@eng 3,1,1,1,2

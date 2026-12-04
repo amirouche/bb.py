@@ -2,7 +2,7 @@
 
 ## Metadata
 - ID: 13
-- Feature: bb edit --fork, --pick, relations in bb search, bb search --compare
+- Feature: bb edit --fork, --pick, relations in bb search query, bb search query --compare
 - Date: 2026-11-21
 - Status: draft
 - Complexity: intermediate
@@ -92,9 +92,9 @@ An edit would have replaced the Dakar function and left `ouvert` behind. A fork 
 $ bb latest est_weekend@fra --hash | sort
 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
-$ bb search --outdated | tail -1
+$ bb search query --outdated | tail -1
 No matches found: nothing outdated
-$ bb search --diverged | tail -1
+$ bb search query --diverged | tail -1
 No matches found
 ```
 
@@ -102,7 +102,7 @@ No matches found
 Each function lists the others that answer to its name: which one forked from which, the reason the fork gave, and how alike their code is. Nothing ranks them.
 
 ```bash
-$ bb search est_weekend | grep '^Also' | sort
+$ bb search query est_weekend | grep '^Also' | sort
 Also est_weekend: 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469, this one forked from it (Vendredi et samedi, comme en Algérie), code 69% alike
 Also est_weekend: 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963, forked from this one (Vendredi et samedi, comme en Algérie), code 69% alike
 $ bb log est_weekend@fra | grep -A1 '^Fork:'
@@ -135,7 +135,7 @@ def ouvert_alger(jour):
 ### Step 6: Commands take a hash
 ```bash
 $ (bb show est_weekend@fra 2>&1 || true) | head -1
-Error: 2 functions answer to 'est_weekend@fra'. Name one by its hash (bb search est_weekend tells them apart):
+Error: 2 functions answer to 'est_weekend@fra'. Name one by its hash (bb search query est_weekend tells them apart):
 $ bb show 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963@fra
 def est_weekend(jour):
     """Vrai quand jour (0 pour lundi) est un jour de repos."""
@@ -203,7 +203,7 @@ Hash: 0xd53984577b6d626ecfe381ae2d29a49d1b769a081a707854d2cac56219dc1d1f
 The edit is on the Dakar lineage. The shop in Algiers follows another one, so it is up to date.
 
 ```bash
-$ bb search --outdated | grep '^Name:\|^Status:'
+$ bb search query --outdated | grep '^Name:\|^Status:'
 Name: ouvert (fra)
 Status: no checks, reviewed, uses 1 out-of-date version(s): est_weekend
 $ bb tree ouvert@fra
@@ -221,7 +221,7 @@ bb: out of date: uses 0x258117aefda8..., saving picks 0xd53984577b6d...
 ```bash
 $ bb update ouvert@fra --comment="Suivre Dakar" | head -1
 Updated 1 function(s), deepest first:
-$ bb search --outdated | tail -1
+$ bb search query --outdated | tail -1
 No matches found: nothing outdated
 $ bb show ouvert@fra | head -2 | sed 's/^# //; s/ and saving.*//'
 import bb
@@ -242,14 +242,14 @@ ouvert
 ```
 
 ### Step 14: What would tell the two weekends apart
-`bb search --compare` runs functions that share a name against each
+`bb search query --compare` runs functions that share a name against each
 other's checks, once you approved them: each passing the other's checks
 makes them interchangeable, one passing while the other fails covers
 it, both failing are incompatible. Neither weekend has a check here, so
 there is nothing to run: their premises are only in the fork's comment.
 
 ```bash
-$ bb search est_weekend --compare | grep '^Also' | sed 's/.*alike, //' | sort -u
+$ bb search query est_weekend --compare | grep '^Also' | sed 's/.*alike, //' | sort -u
 not compared (no checks)
 ```
 
@@ -259,10 +259,10 @@ not compared (no checks)
 
 2. **The comment of a fork is its premise**: it is what `bb search` shows next to the relation, so say why the fork leaves.
 
-3. **A name is a search**: when several functions answer to it, bb does not pick. `bb search NAME` tells them apart; commands take a hash.
+3. **A name is a search**: when several functions answer to it, bb does not pick. `bb search query NAME` tells them apart; commands take a hash.
 
 4. **The choice is made once, and the lineage keeps it**: a new reference to a shared name is settled by an answer at the terminal or by `--pick=NAME=0xHASH`. The code keeps saying `bb.resolve("name")`; the caller's lineage step records which function it follows, and later saves ask nothing. `--pick` on `bb edit` moves a caller to another fork. `bb.ref("0x<hash>")` stays on one version.
 
-5. **Callers never lose their way**: `bb show` and `bb edit` list, in `# bb:` comments, the function followed and the others with their `--pick` and the reason each fork gave, and `bb search --outdated` and `bb update` keep following the right lineage.
+5. **Callers never lose their way**: `bb show` and `bb edit` list, in `# bb:` comments, the function followed and the others with their `--pick` and the reason each fork gave, and `bb search query --outdated` and `bb update` keep following the right lineage.
 
-6. **Checks say what a name means**: `bb search NAME --compare` runs approved namesakes against each other's checks (interchangeable, covers, incompatible); without checks, only the comments tell them apart.
+6. **Checks say what a name means**: `bb search query NAME --compare` runs approved namesakes against each other's checks (interchangeable, covers, incompatible); without checks, only the comments tell them apart.

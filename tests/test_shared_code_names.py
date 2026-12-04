@@ -73,7 +73,7 @@ def test_translating_again_still_renames_and_follows(tmp_path):
     new = hash_of(pool.bb('edit', 'year@eng', str(draft), '--comment=second'))
     translate(pool, tmp_path, f'0x{new}@eng', 'annee')
     assert 't[1]' in pool.bb('show', 'annee@fra').stdout
-    assert 'not yet translated' not in pool.bb('search', 'annee').stdout
+    assert 'not yet translated' not in pool.bb('search', 'query', 'annee').stdout
 
 
 def test_adding_a_lost_name_again_brings_it_back(tmp_path):

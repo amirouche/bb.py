@@ -29,7 +29,7 @@ def test_editing_back_to_old_code_restores_it(tmp_path):
     set_code(draft, QUX.format(3))
     v3 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v3'))
     assert current(pool, 'qux') == v3
-    assert 'No matches found' in pool.bb('search', '--diverged').stdout
+    assert 'No matches found' in pool.bb('search', 'query', '--diverged').stdout
 
 
 def test_edit_back_with_refactor_restores_the_app_too(tmp_path):
@@ -105,7 +105,7 @@ def test_names_show_debt_and_editing_pays_it_while_pins_stay(tmp_path):
     set_code(draft, QUX.format(2))
     v2 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v2'))
     # app is behind: listed as debt; keep pinned v1 on purpose: not listed
-    outdated = pool.bb('search', '--outdated').stdout
+    outdated = pool.bb('search', 'query', '--outdated').stdout
     assert 'app' in outdated and 'keep' not in outdated.split('Search Results')[1].split('\n', 2)[2]
     assert f"qux = bb.ref('0x{v1}')" in pool.bb('show', 'keep@eng').stdout
     # Editing app (no change of its own) brings it up to date
@@ -113,7 +113,7 @@ def test_names_show_debt_and_editing_pays_it_while_pins_stay(tmp_path):
     pool.bb('edit', 'app@eng', str(app_draft))
     saved = pool.bb('edit', 'app@eng', str(app_draft), '--comment=catch up')
     assert f'Import: qux -> 0x{v2} (was 0x{v1})' in saved.stdout
-    assert 'No matches found' in pool.bb('search', '--outdated').stdout
+    assert 'No matches found' in pool.bb('search', 'query', '--outdated').stdout
 
 
 def test_log_of_one_name_shows_its_steps_only(tmp_path):

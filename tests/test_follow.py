@@ -63,7 +63,7 @@ def reword(pool, tmp_path, *args, name='opening.md'):
 
 
 def outdated(pool):
-    return [r['name'] for r in load_bb_json(pool.bb('search', '--outdated', '--json').stdout)]
+    return [r['name'] for r in load_bb_json(pool.bb('search', 'query', '--outdated', '--json').stdout)]
 
 
 def test_a_caller_keeps_following_its_function_when_another_takes_the_name(tmp_path):
@@ -80,14 +80,14 @@ def test_a_caller_keeps_following_its_function_when_another_takes_the_name(tmp_p
     assert f'# bb:   0x{origin[:12]}...  followed' in shown
     assert f'# bb:   0x{other[:12]}...  --pick=is_weekend=0x{other[:12]}: a fork of 0x{origin[:12]}... ' \
            f'(Friday and Saturday)' in shown
-    assert 'nothing outdated' in pool.bb('search', '--outdated').stdout
+    assert 'nothing outdated' in pool.bb('search', 'query', '--outdated').stdout
     # The followed function moves on: saving the caller follows it, never the fork, asks nothing and pins nothing
     newer = hash_of(edit_by_hash(pool, tmp_path, origin, WEEKEND.format(days='(6, 5)')))
     assert f'saving picks 0x{newer[:12]}' in pool.bb('show', 'opening@eng').stdout
     saved = reword(pool, tmp_path)
     assert saved.returncode == 0, saved.stderr
     assert f'Import: is_weekend -> 0x{newer} (was 0x{origin})' in saved.stdout
-    found = {r['name']: r for r in load_bb_json(pool.bb('search', 'opening', '--json').stdout)}
+    found = {r['name']: r for r in load_bb_json(pool.bb('search', 'query', 'opening', '--json').stdout)}
     assert found['opening']['pinned'] == [] and found['opening']['outdated'] == []
     assert pool.run(hash_of(saved), 5) == 'False'
 
@@ -169,7 +169,7 @@ def test_a_chosen_fork_is_shown_by_name_and_followed_while_a_pin_is_no_debt(tmp_
     assert f'saving picks 0x{newer[:12]}' in pool.bb('show', 'opening@eng').stdout
     pinned = pool.bb('show', 'closing@eng').stdout
     assert f"is_weekend = bb.ref('0x{other}')" in pinned and 'out of date' not in pinned
-    found = {r['name']: r for r in load_bb_json(pool.bb('search', 'closing', '--json').stdout)}
+    found = {r['name']: r for r in load_bb_json(pool.bb('search', 'query', 'closing', '--json').stdout)}
     assert found['closing']['pinned'] == [other] and found['closing']['outdated'] == []
     assert origin not in pool.bb('show', 'opening@eng').stdout.split('def opening')[1]
 
@@ -287,10 +287,10 @@ def test_a_pin_belongs_to_a_name_not_to_the_code_two_names_share(tmp_path):
     assert outdated(pool) == []
     edit_by_hash(pool, tmp_path, old, WEEKEND.format(days='(6, 5)'))
     # The name that follows is behind; the status says which, since the other is not
-    found = load_bb_json(pool.bb('search', '--outdated', '--json').stdout)
+    found = load_bb_json(pool.bb('search', 'query', '--outdated', '--json').stdout)
     assert [r['hash'] for r in found] == [hash_of(followed)]
     assert found[0]['outdated'] == [old] and found[0]['outdated_as'] == {old: ['opening@eng']}
-    assert 'out-of-date version(s): is_weekend (as opening@eng)' in pool.bb('search', '--outdated').stdout
+    assert 'out-of-date version(s): is_weekend (as opening@eng)' in pool.bb('search', 'query', '--outdated').stdout
     assert '[out of date]' in pool.bb('tree', 'opening@eng').stdout
     # Each draft still says its own: one out of date, the other pinned
     assert 'out of date' in pool.bb('show', 'opening@eng').stdout
@@ -308,13 +308,13 @@ def test_pinned_callers_can_be_found(tmp_path):
     assert f'bb show 0x{holder}  # pinned' in listed and f'bb show 0x{follower}' in listed
     callers = {c['hash']: c for c in load_bb_json(pool.bb('caller', f'0x{old}', '--json').stdout)}
     assert callers[holder]['pinned'] is True and callers[follower]['pinned'] is False
-    # bb search --pinned lists them, and says whether the pinned version is still current
-    found = load_bb_json(pool.bb('search', '--pinned', '--json').stdout)
+    # bb search query --pinned lists them, and says whether the pinned version is still current
+    found = load_bb_json(pool.bb('search', 'query', '--pinned', '--json').stdout)
     assert [r['name'] for r in found] == ['closing'] and found[0]['pins'][0]['now'] == [old]
-    assert f'Pinned: is_weekend 0x{old}, still current' in pool.bb('search', '--pinned').stdout
+    assert f'Pinned: is_weekend 0x{old}, still current' in pool.bb('search', 'query', '--pinned').stdout
     new = hash_of(edit_by_hash(pool, tmp_path, old, WEEKEND.format(days='(6, 5)')))
-    assert f'Pinned: is_weekend 0x{old}, its lineage went on to 0x{new[:12]}...' in pool.bb('search', '--pinned').stdout
-    assert [r['name'] for r in load_bb_json(pool.bb('search', '--pinned', f'--uses=0x{old}', '--json').stdout)] == ['closing']
+    assert f'Pinned: is_weekend 0x{old}, its lineage went on to 0x{new[:12]}...' in pool.bb('search', 'query', '--pinned').stdout
+    assert [r['name'] for r in load_bb_json(pool.bb('search', 'query', '--pinned', f'--uses=0x{old}', '--json').stdout)] == ['closing']
     assert outdated(pool) == ['opening']
 
 
@@ -324,7 +324,7 @@ def test_a_pin_under_one_of_two_names_says_which(tmp_path):
     both = hash_of(pool.add('opening', BY_NAME.format(name='opening')))
     assert hash_of(pool.add('closing', OPENING.format(ref=f'bb.ref("0x{old}")', name='closing'))) == both
     assert f'bb show 0x{both}  # pinned as closing@eng' in pool.bb('caller', f'0x{old}').stdout
-    assert f'Pinned: is_weekend 0x{old}, still current, as closing@eng' in pool.bb('search', '--pinned').stdout
+    assert f'Pinned: is_weekend 0x{old}, still current, as closing@eng' in pool.bb('search', 'query', '--pinned').stdout
 
 
 def test_a_pick_moves_a_caller_to_a_fork_holding_the_code_it_already_uses(tmp_path):
@@ -428,7 +428,7 @@ def test_update_follows_the_step_a_caller_stands_on_when_one_code_has_two(tmp_pa
     set_code(draft, BY_NAME.format(name='hours'))
     back = pool.bb('edit', f'0x{always}@eng', str(draft), '--fork', '--comment=closed again', f'--pick=is_weekend=0x{old[:12]}')
     assert back.returncode == 0 and hash_of(back) == opening, back.stdout + back.stderr
-    behind = load_bb_json(pool.bb('search', '--outdated', '--json').stdout)
+    behind = load_bb_json(pool.bb('search', 'query', '--outdated', '--json').stdout)
     assert [list(r['outdated_as'].values()) for r in behind] == [[['opening@eng']]]  # one code: only that name of it
     # week stands on the first lineage (not a fork's): that one is brought up to date
     assert add(pool, 'week', WEEK, f'--pick=opening=0x{opening[:12]}').returncode == 0
@@ -473,7 +473,7 @@ def test_a_fork_comment_with_a_line_break_writes_no_code_into_its_callers(tmp_pa
     assert saved.returncode == 0, saved.stderr
     assert f'Import: audit -> 0x{audit}' in saved.stdout
     assert other not in pool.bb('show', 'opening@eng').stdout.replace(f"bb.ref('0x{other}') # ()", '')
-    assert load_bb_json(pool.bb('search', '--pinned', '--json').stdout) == []
+    assert load_bb_json(pool.bb('search', 'query', '--pinned', '--json').stdout) == []
 
 
 def test_a_name_bound_to_two_pool_functions_is_refused(tmp_path):
