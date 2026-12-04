@@ -946,7 +946,7 @@ def storage_get_bb_directory() -> Path:
         ├── edit/          # Unfinished bb edit files (a scratch pad)
         ├── review/        # Signed reviews: XX/YYYY.../<key id>/<review id>.json and .sig
         ├── anchor/        # Snapshots: the list of every anchored file, as what changed since the last
-        └── trust/         # allowed_signers: shared list of peers (not trusted by itself)
+        └── trust/         # <hash>.signer: shared list of peers (not trusted by itself)
 
     Private state (config, review approvals, trusted peers) lives
     elsewhere: see storage_get_state_directory.
@@ -2305,14 +2305,16 @@ def review_save_state(reviewed: set):
 #
 #     $BB_DIRECTORY/review/XX/YYYY.../<key id>/<review id>.json      a review
 #     $BB_DIRECTORY/review/XX/YYYY.../<key id>/<review id>.json.sig  its signature
-#     $BB_DIRECTORY/trust/allowed_signers                peers shared publicly
+#     $BB_DIRECTORY/trust/<hash>.signer                  one peer shared publicly
 #     <state directory>/allowed_signers                  peers YOU trust
 #
 # Only the private list is trusted, and your own signing key, which your
 # private config names: a review you signed on one machine counts on your
 # others. The public list is a directory of peers
 # that you copy from, entry by entry, with `bb trust import`. Both use the
-# OpenSSH allowed_signers format: "email key-type base64 [comment]".
+# OpenSSH allowed_signers format: "email key-type base64 [comment]". The
+# shared one is a file per entry, named by the hash of its bytes, so two
+# people publishing never write the same file.
 #
 # Reviews are written once, like the pool: a review's id is the hash of its
 # record, and no review names another. Changing your mind writes another
@@ -2342,9 +2344,22 @@ def storage_get_review_directory() -> Path:
     return storage_get_bb_directory() / 'review'
 
 
-def trust_public_path() -> Path:
-    """The shared list of peers: $BB_DIRECTORY/trust/allowed_signers (not trusted by itself)."""
-    return storage_get_bb_directory() / 'trust' / 'allowed_signers'
+def trust_public_directory() -> Path:
+    """The shared list of peers: $BB_DIRECTORY/trust/ (not trusted by itself)."""
+    return storage_get_bb_directory() / 'trust'
+
+
+def trust_public_entries() -> List[Tuple[str, str]]:
+    """(email, key) pairs of the shared list, sorted."""
+    return sorted({entry for path in trust_public_directory().glob('*.signer') for entry in trust_parse(path)})
+
+
+def trust_publish_entry(email: str, key: str):
+    """Add one entry to the shared list, in a file of its own."""
+    line = f"{email} {key}\n"
+    path = trust_public_directory() / f"{hash_compute(line)}.signer"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(line, encoding='utf-8')
 
 
 def trust_private_path() -> Path:
@@ -3074,7 +3089,7 @@ def command_trust_publish():
               "(bb whoami signing-key PATH, bb whoami email ADDRESS)", file=sys.stderr)
         sys.exit(1)
     _, public_key, email = identity
-    trust_write(trust_public_path(), trust_parse(trust_public_path()) + [(email, public_key)])
+    trust_publish_entry(email, public_key)
     print(f"Published: {email} {public_key.split()[0]} {public_key.split()[1][:16]}...")
 
 
@@ -3086,7 +3101,7 @@ def command_trust_import():
     entry is shown and must be accepted explicitly.
     """
     private = trust_parse(trust_private_path())
-    candidates = [entry for entry in trust_parse(trust_public_path()) if entry not in private]
+    candidates = [entry for entry in trust_public_entries() if entry not in private]
     if not candidates:
         print("Nothing to import.")
         return
