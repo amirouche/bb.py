@@ -3533,6 +3533,17 @@ def log_show_mapping(mapping_hash: str):
                 print(f"{title}:")
                 for line in str(text).split('\n'):
                     print(f"    {line}".rstrip())
+        steps = lineage_index()['steps']
+        current = set(lineage_current_steps(lang, function=func_hash))
+        used = sorted(((str(record.get('metadata', {}).get('created', '')), step_id, record)
+                       for step_id, record in steps.items()
+                       if (record.get('mapping'), record['function'], record['lang']) == (mapping_hash, func_hash, lang)),
+                      key=lambda entry: entry[:2], reverse=True)
+        print("Steps:" if used else "Steps: none")
+        for created, step_id, record in used:
+            mark = 'current' if step_id in current else 'earlier'
+            print(f"    {mark}  0x{step_id}  {record['relation']} {record['name']}@{record['lang']}  "
+                  f"{created}  {helper_format_author(record.get('metadata', {}))}")
 
 
 def log_show_review(review_id: str):
@@ -3590,7 +3601,8 @@ def command_log(identifier: str = None):
     steps on that function; of a lineage step, that step; of a worklog
     message, that message and its worklog; of a snapshot (bb anchor
     --snapshots), what it added and removed; of a mapping, its function,
-    language, signature, comment and docstring; of a review (the id bb
+    language, signature, comment, docstring and the lineage steps using it,
+    marked current or earlier; of a review (the id bb
     reviews prints), that review.
 
     Functions show their names, author and languages. Lineage steps show
@@ -3655,6 +3667,8 @@ def command_log(identifier: str = None):
         translated = all_steps.get(record.get('translates') or '')
         if translated:
             lines.append(f"Translates: {translated['name']}@{translated['lang']} 0x{translated['function']}")
+        if record.get('mapping'):
+            lines.append(f"Mapping: 0x{record['mapping']}")
         lines += [f"Date: {metadata.get('created', 'unknown')}",
                   *anchor_log_lines(storage_step_path(step_id)),
                   f"Author: {helper_format_author(metadata)}"]
