@@ -92,3 +92,17 @@ def test_near_takes_no_words_or_filters(tmp_path):
                  ('--limit', '3'), ('--near', 'shout@eng', '--limit', '0')):
         refused = pool.bb('search', *args)
         assert refused.returncode == 1 and 'Error' in refused.stderr, args
+
+
+def test_audit_pairs_your_functions_with_any_language(tmp_path):
+    pool, hashes = pool_with(tmp_path)
+    refused = pool.bb('audit')
+    assert refused.returncode == 1 and 'bb whoami language' in refused.stderr
+    pool.bb('whoami', 'language', 'eng')
+    found = json.loads(pool.bb('audit', '--json').stdout)
+    [pair] = found['pairs']
+    assert {f['hash'] for f in pair['functions']} == {f"0x{hashes['order_total']}", f"0x{hashes['somme_commande']}"}
+    assert pair['structure'] >= 0.5 and found['same_code'] == []
+    pool.bb('whoami', 'language', 'swh')
+    assert json.loads(pool.bb('audit', '--json').stdout)['pairs'] == []
+    assert pool.bb('search', '--similar').returncode != 0
