@@ -293,11 +293,6 @@ from typing import Dict, Set, Tuple, List, Union, Any, Generator, Callable, Opti
 # Get all Python built-in names
 PYTHON_BUILTINS = set(dir(builtins))
 
-# Prefix for bb.pool imports to ensure valid Python identifiers
-# SHA256 hashes can start with digits (0-9), which are invalid as Python identifiers
-# By prefixing with "object_", we ensure all import names are valid
-BB_IMPORT_PREFIX = "object_"
-
 # Version of the normalization that produced a function's code, and so its
 # hash. An identity holds under one normalization: the same source can hash
 # differently under another. Stored in object.json as 'normalization';
@@ -387,19 +382,10 @@ def code_make_ref(func_hash: str) -> ast.Call:
                     args=[ast.Constant(value=func_hash)], keywords=[])
 
 
-def code_pool_import_hash(name: str) -> Optional[str]:
-    """The hash in an import name object_<hash>, or None (then it is a function's name)."""
-    if name.startswith(BB_IMPORT_PREFIX) and _HASH_RE.match(name[len(BB_IMPORT_PREFIX):]):
-        return name[len(BB_IMPORT_PREFIX):]
-    return None
-
-
 def code_swap_refs(tree: ast.Module, hash_map: Dict[str, str]) -> ast.Module:
     """
     Point a stored function's pool references at other versions (old -> new hash).
 
-    Handles both stored forms: bb.ref("<hash>") (normalization 4) and
-    `from bb.pool import object_<hash>` with object_<hash>._bb_v_0 (before).
     Imports are sorted again, so the result stays in normal form.
     """
     class Swapper(ast.NodeTransformer):
@@ -407,22 +393,6 @@ def code_swap_refs(tree: ast.Module, hash_map: Dict[str, str]) -> ast.Module:
             func_hash = code_ref_hash(node)
             if func_hash in hash_map:
                 return code_make_ref(hash_map[func_hash])
-            self.generic_visit(node)
-            return node
-
-        def visit_ImportFrom(self, node):
-            if node.module == 'bb.pool':
-                for alias in node.names:
-                    func_hash = alias.name[len(BB_IMPORT_PREFIX):]
-                    if alias.name.startswith(BB_IMPORT_PREFIX) and func_hash in hash_map:
-                        alias.name = BB_IMPORT_PREFIX + hash_map[func_hash]
-            return node
-
-        def visit_Attribute(self, node):
-            if isinstance(node.value, ast.Name) and node.attr == '_bb_v_0':
-                func_hash = node.value.id[len(BB_IMPORT_PREFIX):]
-                if node.value.id.startswith(BB_IMPORT_PREFIX) and func_hash in hash_map:
-                    node.value.id = BB_IMPORT_PREFIX + hash_map[func_hash]
             self.generic_visit(node)
             return node
 
@@ -1554,9 +1524,8 @@ def code_denormalize(normalized_code: str, name_mapping: Dict[str, str], alias_m
     name_mapping: maps normalized names (_bb_v_X) to original names
     alias_mapping: maps function hashes to alias names
 
-    Normalized code refers to pool functions as bb.ref("<hash>")
-    (normalization 4) or object_<hash>._bb_v_0 with an import (before).
-    Uses become the alias again; for bb.ref, each one used is bound once
+    Normalized code refers to pool functions as bb.ref("<hash>").
+    Uses become the alias again; each one used is bound once
     after the imports, as `alias = bb.ref("<hash>")`.
 
     Raises:
@@ -1622,50 +1591,6 @@ def code_denormalize(normalized_code: str, name_mapping: Dict[str, str], alias_m
             self.generic_visit(node)
             return node
 
-        def visit_Attribute(self, node):
-            # Replace object_c0ffeebad._bb_v_0(...) with alias(...)
-            if (isinstance(node.value, ast.Name) and
-                node.attr == '_bb_v_0'):
-                prefixed_name = node.value.id
-                # Strip object_ prefix to get actual hash
-                if prefixed_name.startswith(BB_IMPORT_PREFIX):
-                    actual_hash = prefixed_name[len(BB_IMPORT_PREFIX):]
-                else:
-                    actual_hash = prefixed_name  # Backward compatibility
-
-                if actual_hash in hash_to_alias:
-                    # Return just the alias name
-                    return ast.Name(id=hash_to_alias[actual_hash], ctx=node.ctx)
-            self.generic_visit(node)
-            return node
-
-        def visit_ImportFrom(self, node):
-            # Add aliases back to 'from bb.pool import object_X'
-            if node.module == 'bb.pool':
-                node.module = 'bb.pool'
-                # Add aliases back
-                new_names = []
-                for alias_node in node.names:
-                    import_name = alias_node.name  # e.g., "object_c0ff33..."
-
-                    # Strip object_ prefix to get actual hash
-                    if import_name.startswith(BB_IMPORT_PREFIX):
-                        actual_hash = import_name[len(BB_IMPORT_PREFIX):]
-                    else:
-                        actual_hash = import_name  # Backward compatibility
-
-                    if actual_hash in hash_to_alias:
-                        # This hash should have an alias
-                        # Keep object_ prefix in import name
-                        new_names.append(ast.alias(
-                            name=import_name,
-                            asname=hash_to_alias[actual_hash]
-                        ))
-                    else:
-                        new_names.append(alias_node)
-                node.names = new_names
-            return node
-
     bound: Dict[str, str] = {}
     denormalizer = Denormalizer()
     tree = denormalizer.visit(tree)
@@ -1689,7 +1614,7 @@ def code_extract_dependencies(normalized_code: str) -> List[str]:
     Extract bb dependencies from normalized code.
 
     Returns:
-        List of actual function hashes (without object_ prefix) that this function depends on
+        List of function hashes that this function depends on
     """
     dependencies = []
     tree = ast.parse(normalized_code)
@@ -1698,15 +1623,6 @@ def code_extract_dependencies(normalized_code: str) -> List[str]:
         func_hash = code_ref_hash(node)
         if func_hash and func_hash not in dependencies:
             dependencies.append(func_hash)
-        if isinstance(node, ast.ImportFrom) and node.module == 'bb.pool':
-            for alias in node.names:
-                import_name = alias.name  # e.g., "object_c0ff33..."
-                # Strip object_ prefix to get actual hash
-                if import_name.startswith(BB_IMPORT_PREFIX):
-                    actual_hash = import_name[len(BB_IMPORT_PREFIX):]
-                else:
-                    actual_hash = import_name  # Backward compatibility
-                dependencies.append(actual_hash)
 
     return dependencies
 
@@ -5415,31 +5331,6 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
                 print(f"  bb update {r['name']}@{r['lang']}" if r['name'] else f"  bb update 0x{r['hash']}")
 
 
-def code_strip_bb_imports(code: str) -> str:
-    """
-    Strip bb.pool import statements from code.
-
-    These imports are handled separately by loading dependencies into the namespace.
-
-    Args:
-        code: Source code with possible bb.pool imports
-
-    Returns:
-        Code with bb.pool imports removed
-    """
-    tree = ast.parse(code)
-
-    # Filter out bb.pool imports
-    new_body = []
-    for node in tree.body:
-        if isinstance(node, ast.ImportFrom) and node.module == 'bb.pool':
-            continue
-        new_body.append(node)
-
-    tree.body = new_body
-    return ast.unparse(tree)
-
-
 def storage_list_languages(func_hash: str) -> list:
     """
     List available languages for a function hash: those it has mappings in.
@@ -6713,8 +6604,7 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
     """
     Write the pool functions a displayed function uses by name.
 
-    Each `alias = bb.ref("<hash>")` (and the older `from bb.pool import
-    object_<hash> as alias`) is shown as `alias = bb.resolve("NAME")`, so
+    Each `alias = bb.ref("<hash>")` is shown as `alias = bb.resolve("NAME")`, so
     that saving the draft brings the function up to date with the current
     version of every name: editing a function is when its debt is paid,
     and a function nobody edits keeps the versions it was saved with.
@@ -6782,10 +6672,6 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
                 and code_ref_hash(node.value):
             replacements.append((node.lineno, node.end_lineno, as_text(code_ref_hash(node.value), node.targets[0].id)))
-        elif (isinstance(node, ast.ImportFrom) and node.module == 'bb.pool'
-              and all(code_pool_import_hash(a.name) and a.asname for a in node.names)):
-            replacements.append((node.lineno, node.end_lineno, '\n'.join(
-                as_text(code_pool_import_hash(a.name), a.asname) for a in node.names)))
     bindings = len(replacements)
     definition = next((node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))), None)
     if definition and any(code_ref_hash(node) for node in ast.walk(definition)):
@@ -6820,9 +6706,7 @@ def code_check_positional(source_code: str, tree: ast.Module, where: str):
         ValueError: listing each offending call or definition, by line
     """
     function_def, _ = code_extract_definition(tree)
-    pool_aliases = {alias.asname or alias.name for node in tree.body
-                    if isinstance(node, ast.ImportFrom) and node.module == 'bb.pool' for alias in node.names}
-    pool_aliases |= {node.targets[0].id for node in tree.body if isinstance(node, ast.Assign)
+    pool_aliases = {node.targets[0].id for node in tree.body if isinstance(node, ast.Assign)
                      and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and code_ref_hash(node.value)}
     local = {function_def.name}
     definitions = []
@@ -8141,14 +8025,6 @@ def code_execute_source(source_code: str, lang: str) -> Callable:
     namespace['bb'] = code_load_refs(tree, cache)
     body = []
     for node in tree.body:
-        if isinstance(node, ast.ImportFrom) and node.module == 'bb.pool':
-            for alias in node.names:
-                dep = code_load_normalized(alias.name[len(BB_IMPORT_PREFIX):], cache)
-                if alias.asname:
-                    namespace[alias.asname] = dep
-                else:
-                    namespace[alias.name] = types.SimpleNamespace(_bb_v_0=dep)
-            continue
         if isinstance(node, ast.Import) and [(a.name, a.asname) for a in node.names] == [('bb', None)]:
             continue  # bb is bb.ref, bound above
         if (isinstance(node, (ast.Import, ast.ImportFrom)) or node is function_def
@@ -8320,7 +8196,7 @@ def code_load_normalized(func_hash: str, cache: Dict[str, Callable] = None,
 
     No language mapping is applied, so what runs is the code that was
     hashed and reviewed, whatever names a mapping displays. Each function
-    runs in its own namespace, with its bb imports bound to their own
+    runs in its own namespace, with the pool functions it names bound to their own
     loaded functions. With source (and like, the function it rewrites),
     code that is not in the pool yet is loaded under func_hash.
 
@@ -8351,16 +8227,6 @@ def code_load_normalized(func_hash: str, cache: Dict[str, Callable] = None,
     tree = ast.parse(source)
 
     namespace: Dict[str, Any] = {'bb': code_load_refs(tree, cache)}
-    body = []
-    for node in tree.body:
-        if isinstance(node, ast.ImportFrom) and node.module == 'bb.pool':
-            for alias in node.names:
-                dep = code_load_normalized(alias.name[len(BB_IMPORT_PREFIX):], cache)
-                namespace[alias.asname or alias.name] = types.SimpleNamespace(_bb_v_0=dep)
-            continue
-        body.append(node)
-    tree.body = body
-
     try:
         exec(compile(tree, f'<bb {func_hash[:12]}>', 'exec', optimize=0), namespace)
     except Exception as e:
@@ -10028,8 +9894,6 @@ import sys
 from pathlib import Path
 
 
-BB_IMPORT_PREFIX = "object_"
-
 
 def storage_get_bundle_directory() -> Path:
     """Get the bundled objects directory."""
@@ -10208,8 +10072,7 @@ def code_execute(func_hash: str, lang: str, args: list):
 
 def code_inline_refs(normalized_code: str, names: Dict[str, str]) -> str:
     """
-    Call bundled functions by name: bb.ref("<hash>") and object_<hash>._bb_v_0
-    become names[hash], and bb.pool imports go (for bb compile).
+    Call bundled functions by name: bb.ref("<hash>") becomes names[hash] (for bb compile).
     """
     class Inliner(ast.NodeTransformer):
         def visit_Call(self, node):
@@ -10219,15 +10082,7 @@ def code_inline_refs(normalized_code: str, names: Dict[str, str]) -> str:
             self.generic_visit(node)
             return node
 
-        def visit_Attribute(self, node):
-            func_hash = code_pool_import_hash(node.value.id) if isinstance(node.value, ast.Name) else None
-            if node.attr == '_bb_v_0' and func_hash in names:
-                return ast.Name(id=names[func_hash], ctx=ast.Load())
-            self.generic_visit(node)
-            return node
-
     tree = Inliner().visit(ast.parse(normalized_code))
-    tree.body = [node for node in tree.body if not (isinstance(node, ast.ImportFrom) and node.module == 'bb.pool')]
     ast.fix_missing_locations(tree)
     return ast.unparse(tree)
 
@@ -10385,9 +10240,6 @@ def compile_generate_python(func_hash: str, lang: str = None, debug_mode: bool =
             tree = FunctionRenamer().visit(tree)
             code = ast.unparse(tree)
 
-
-        # Strip bb imports - dependencies will be included inline
-        code = code_strip_bb_imports(code)
 
         functions.append({
             'hash': dep_hash,
