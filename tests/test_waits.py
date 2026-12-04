@@ -74,7 +74,7 @@ def test_one_waiting_branch_keeps_the_whole_tree_from_updating(tmp_path):
     assert refused.returncode == 1, refused.stdout
     assert 'Nothing saved' in refused.stderr and 'doubler, newer in eng' in refused.stderr, refused.stderr
     assert sorted(pool_files.rglob('*.json')) == before
-    assert func in pool.bb('latest', 'deux@fra').stdout.replace('0x', '')
+    assert func in pool.bb('search', 'latest', 'deux@fra').stdout.replace('0x', '')
 
 
 def test_callers_wait_for_a_translation(tmp_path):

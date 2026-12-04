@@ -14,7 +14,7 @@ This transcript tells the story of a developer discovering Beyond Babel's pool n
 The story demonstrates:
 - Setting user preferences with `bb whoami`
 - Finding functions by content with `bb search`
-- Finding the current versions of a function by name with `bb latest`
+- Finding the current versions of a function by name with `bb search latest`
 - Finding reverse dependencies with `bb caller`
 
 These commands help answer questions like "Who am I?", "What's in this pool?", "Where's the latest version of X?", and "What depends on Y?"
@@ -54,7 +54,7 @@ $ bb whoami name
 Alice Developer
 ```
 
-The language preference affects commands like `bb tree` and `bb latest`, which use the first language in your preference list when displaying function names.
+The language preference affects commands like `bb tree` and `bb search latest`, which use the first language in your preference list when displaying function names.
 
 ---
 
@@ -177,23 +177,23 @@ Search uses AND logic across terms: every word must appear. `count_words` and `s
 
 # Chapter 4: Finding the Latest Version
 
-As projects evolve, you might have multiple versions of a function with the same name. The `bb latest` command lists the current versions: those no later version came after.
+As projects evolve, you might have multiple versions of a function with the same name. The `bb search latest` command lists the current versions: those no later version came after.
 
 ### Step 14: Find latest "tokenize"
 ```bash
-$ bb latest tokenize | grep "^Hash:"
+$ bb search latest tokenize | grep "^Hash:"
 Hash: $TOK_HASH
 ```
 
 ### Step 15: Find latest "count_words"
 ```bash
-$ bb latest count_words | grep "^Hash:"
+$ bb search latest count_words | grep "^Hash:"
 Hash: $COUNT_HASH
 ```
 
 ### Step 16: Search for non-existent function
 ```bash
-$ (bb latest nonexistent 2>&1 || true) | grep "No function found"
+$ (bb search latest nonexistent 2>&1 || true) | grep "No function found"
 No function found with name: nonexistent
 ```
 
@@ -312,7 +312,7 @@ Note: split_words looks like these other functions:
 | `bb whoami name <value>` | Set user name | Identity for commits |
 | `bb whoami language <langs>` | Set language preferences | Affects display in other commands |
 | `bb search query <terms>` | Find functions by content | Found 2 "text" functions, 1 "frequency" function |
-| `bb latest <name>` | Get most recent version | Found latest `tokenize`, `count_words` |
+| `bb search latest <name>[@lang]` | Get most recent version | Found latest `tokenize`, `count_words` |
 | `bb caller 0x<hash>` | Find reverse dependencies | `tokenize` → 1 caller, `count_words` → 1 caller, `summarize_text` → 0 callers |
 | `bb search query --untested/--unreviewed/--unused/--uses=X/--diverged` | Architecture questions | 3 untested, `summarize_text` unused, `count_words` uses `tokenize` |
 | `... --json` | Output for agents | Names and dependency trees as JSON |
@@ -320,11 +320,11 @@ Note: split_words looks like these other functions:
 
 ## Key Insights
 
-1. **`bb whoami` stores preferences**: The configuration affects how other commands display information. Setting preferred languages determines which language mapping is shown in `bb tree` and `bb latest`.
+1. **`bb whoami` stores preferences**: The configuration affects how other commands display information. Setting preferred languages determines which language mapping is shown in `bb tree` and `bb search latest`.
 
 2. **`bb search` is content-aware**: It searches names, docstrings, documentation, variable names and code, in every language, and shows results in yours. Multiple search terms narrow results (AND logic). Only current versions are listed unless `--all`.
 
-3. **`bb latest` follows lineage**: it lists the current versions of a name. Several of them means several functions answer to it (forks, or functions of another origin): `bb search query NAME` tells them apart, and commands need a hash.
+3. **`bb search latest` follows lineage**: it lists the current versions of a name. Several of them means several functions answer to it (forks, or functions of another origin): `bb search query NAME` tells them apart, and commands need a hash.
 
 4. **`bb caller` provides actionable output**: The output is formatted as ready-to-run `bb show` commands, making it easy to inspect each caller.
 
@@ -334,7 +334,7 @@ Note: split_words looks like these other functions:
 
 1. **Exploring inherited pools**: Join a team and use `bb search` to find relevant functions
 2. **Impact analysis**: Use `bb caller` before modifying a function to understand downstream effects
-3. **Version management**: Use `bb latest` when multiple implementations exist
+3. **Version management**: Use `bb search latest` when multiple implementations exist
 4. **Identity tracking**: Use `bb whoami` for commit attribution
 
 ## Notes
@@ -342,4 +342,4 @@ Note: split_words looks like these other functions:
 - Search is case-insensitive and matches partial words
 - `bb caller` scans the entire pool, which may be slow on large pools
 - Language preferences cascade: first language in `whoami language` is used as default
-- `bb latest` compares modification times, not semantic versions
+- `bb search latest` compares modification times, not semantic versions
