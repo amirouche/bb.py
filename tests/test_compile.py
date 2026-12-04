@@ -20,9 +20,9 @@ def test_a_compiled_program_gets_its_arguments_as_strings_and_prints_nothing_its
         '    print(" ".join(f"{arg}:{type(arg).__name__}" for arg in argv))\n',
         encoding='utf-8')
     cli_runner.add(str(source), 'eng')
-    assert bb(cli_runner, 'review', 'show_args@eng', stdin='y\n' * 5).returncode == 0
+    assert bb(cli_runner, 'review', 'do', 'show_args@eng', stdin='y\n' * 5).returncode == 0
     program = tmp_path / 'show_args.py'
-    assert bb(cli_runner, 'compile', '--output', str(program), 'show_args@eng').returncode == 0
+    assert bb(cli_runner, 'compile', '--output=' + str(program), 'show_args@eng').returncode == 0
 
     result = subprocess.run([sys.executable, str(program), '007', '1e3', 'nan', 'x'],
                             capture_output=True, text=True)
@@ -47,9 +47,9 @@ def test_compiled_functions_keep_their_names_unless_that_would_clash(cli_runner,
                     'def main(*argv):\n    """Print twice the total."""\n'
                     '    print(double(sum([int(a) for a in argv])))\n', encoding='utf-8')
     cli_runner.add(str(main), 'eng')
-    assert bb(cli_runner, 'review', 'main@eng', stdin='y\n' * 10).returncode == 0
+    assert bb(cli_runner, 'review', 'do', 'main@eng', stdin='y\n' * 10).returncode == 0
     program = tmp_path / 'main.py'
-    assert bb(cli_runner, 'compile', '--output', str(program), 'main@eng').returncode == 0
+    assert bb(cli_runner, 'compile', '--output=' + str(program), 'main@eng').returncode == 0
     text = program.read_text()
     assert 'def double(' in text and 'def main(' in text  # plain names
     assert 'def sum(' not in text and 'def sum_' in text  # would shadow the builtin
@@ -62,6 +62,6 @@ def test_compiling_needs_no_review_running_with_bb_does(cli_runner, tmp_path):
     source.write_text('def hello(*argv):\n    """Greet."""\n    print("hello")\n', encoding='utf-8')
     cli_runner.add(str(source), 'eng')
     program = tmp_path / 'hello.py'
-    assert bb(cli_runner, 'compile', '--output', str(program), 'hello@eng').returncode == 0
+    assert bb(cli_runner, 'compile', '--output=' + str(program), 'hello@eng').returncode == 0
     assert subprocess.run([sys.executable, str(program)], capture_output=True, text=True).stdout == 'hello\n'
     assert bb(cli_runner, 'run', 'hello@eng').returncode != 0  # running in bb still needs review

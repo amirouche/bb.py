@@ -97,17 +97,19 @@ uv run pytest -k "add"
 
 All code lives in `bb.py` — no splitting into packages.
 
-1. Write `command_mycommand()` function (or `code_mycommand()` if it's a core operation)
-2. Add a subparser in `main()` near line 4458:
+1. Write `command_mycommand()` function (or `code_mycommand()` if it's a core operation); its docstring is what `bb skills` prints
+2. Describe it in the usage text, the module docstring at the top of `bb.py` that `bb --help` prints: under its task, with one line per option
+3. Declare it in `CLI_COMMANDS`: handler, fewest and most arguments, options
    ```python
-   mycommand_parser = subparsers.add_parser('mycommand', help='...')
-   mycommand_parser.add_argument('arg', help='...')
+   ('mycommand',): (command_mycommand, 1, 1, {'--comment': 'TEXT'}),
    ```
-3. Add dispatch in the `if/elif` chain near line 4574:
+4. Dispatch it in the `match` of `main_dispatch()`:
    ```python
-   elif args.command == 'mycommand':
-       command_mycommand(args.arg)
+   case ('mycommand',):
+       command_mycommand(first, comment=comment)
    ```
+
+Values are written `--option=VALUE` and there are no short options. `tests/test_help.py` fails when the usage text and `CLI_COMMANDS` differ.
 
 ## Computing Hashes for a Transcript
 
@@ -318,7 +320,7 @@ HASH
 - **Skip a step**: Add `# SKIP-TEST: reason` as the first line of a bash block to exclude it from test execution. Use for heredocs, diff demonstrations, or anything the runner can't handle.
 - **Expected failure**: Set `Status: xfail` in metadata. The transcript runs but failures don't break CI.
 - **Hashes are known at write time**: Compute hashes by running `bb add` before writing the transcript. Embed them directly in source files — no placeholders or sed substitution.
-- **bb compile in tests**: Use `bb compile --output file.py $HASH@eng` instead of shell redirection (`>`), since the test runner doesn't interpret shell redirection.
+- **bb compile in tests**: Use `bb compile --output=file.py $HASH@eng` instead of shell redirection (`>`), since the test runner doesn't interpret shell redirection.
 - **Multilingual functions**: Only identifiers and docstrings differ between language versions. String literals are part of the logic and must be identical across translations to produce the same hash. The function's docstring is the only free-standing string it may have: put such text in it, since `#` comments are not saved.
 
 ### Narrative Style - Tell Stories, Not Test Scripts

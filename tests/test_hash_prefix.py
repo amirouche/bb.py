@@ -29,7 +29,7 @@ def test_worklog_attaches_a_translation_given_by_prefixes(tmp_path):
                   f'0x{full_hash[:12]}@eng@0x{mapping[:12]}']
 
     for reference in references:
-        res = pool.bb('worklog', 'new', reference, '-m', 'note')
+        res = pool.bb('worklog', 'new', reference, '--message=note')
         assert res.returncode == 0, res.stderr
 
     # What is stored is the full translation, never the short form
@@ -42,7 +42,7 @@ def test_worklog_refuses_an_unknown_mapping(tmp_path):
     pool = Pool(tmp_path)
     full_hash, _ = saved(pool.add('echo', ECHO_CODE))
 
-    res = pool.bb('worklog', 'new', f'0x{full_hash}@eng@0x{"0" * 64}', '-m', 'note')
+    res = pool.bb('worklog', 'new', f'0x{full_hash}@eng@0x{"0" * 64}', '--message=note')
     assert res.returncode != 0
     assert 'Error: Translation not found' in res.stderr
 
@@ -56,8 +56,8 @@ def test_a_full_hash_may_be_uppercase(tmp_path):
     other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
 
     for args in (('show', f'0X{upper}@eng'), ('show', f'0x{upper}@eng@0x{mapping}'),
-                 ('worklog', 'new', f'0x{upper}@eng@0x{mapping}', '-m', 'note'), ('log', f'0x{upper}'),
-                 ('refactor', f'0x{app.upper()}', f'0x{upper}', f'0x{other.upper()}', f'0x{app.upper()}', '-m', 'swap')):
+                 ('worklog', 'new', f'0x{upper}@eng@0x{mapping}', '--message=note'), ('log', f'0x{upper}'),
+                 ('refactor', f'0x{app.upper()}', f'0x{upper}', f'0x{other.upper()}', f'0x{app.upper()}', '--comment=swap')):
         res = pool.bb(*args)
         assert res.returncode == 0, (args, res.stderr)
 
@@ -70,10 +70,10 @@ def test_pick_takes_a_0x_prefix(tmp_path):
     source.write_text(app)
 
     for pick in (f'0x{full_hash[:12]}', f'0X{full_hash[:12].upper()}'):
-        res = pool.bb('add', f'{source}@eng', '--pick', f'echo={pick}')
+        res = pool.bb('add', f'{source}@eng', f'--pick=echo={pick}')
         assert res.returncode == 0, (pick, res.stderr)
 
-    res = pool.bb('add', f'{source}@eng', '--pick', 'echo=0x')
+    res = pool.bb('add', f'{source}@eng', '--pick=echo=0x')
     assert res.returncode != 0
     assert 'expected NAME=0xHASH' in res.stderr
 
@@ -111,7 +111,7 @@ def test_refactor_by_prefixes(tmp_path):
                                   '    """App."""\n    return echo(a)\n'))
     other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
 
-    res = pool.bb('refactor', f'0x{app[:12]}', f'0x{echo[:12]}', f'0x{other[:12]}', f'0x{app[:12]}', '-m', 'swap')
+    res = pool.bb('refactor', f'0x{app[:12]}', f'0x{echo[:12]}', f'0x{other[:12]}', f'0x{app[:12]}', '--comment=swap')
     assert res.returncode == 0, res.stderr
     assert pool.run(hash_of(res), 1) == '[1]'
 
@@ -120,10 +120,10 @@ def test_review_by_prefix_approves_the_function(tmp_path):
     pool = Pool(tmp_path)
     full_hash, _ = saved(pool.add('echo', ECHO_CODE))
 
-    subprocess.run([sys.executable, str(BB), 'review', f'0x{full_hash[:12]}'], input='y\ny\ny\n', text=True,
+    subprocess.run([sys.executable, str(BB), 'review', 'do', f'0x{full_hash[:12]}'], input='y\ny\ny\n', text=True,
                    capture_output=True, env=pool.env, check=True)
 
-    assert 'You: approved' in pool.bb('reviews', f'0x{full_hash}').stdout
+    assert 'You: approved' in pool.bb('review', 'list', f'0x{full_hash}').stdout
 
 
 def test_rm_by_prefix_removes_that_function_only(tmp_path):
@@ -155,16 +155,16 @@ def test_a_hash_without_0x_is_refused_and_nothing_is_written(tmp_path):
     full = f'0x{func_hash}'
     for args in (['show', func_hash], ['show', f'{func_hash}@eng'], ['log', func_hash],
                  ['edit', f'{func_hash}@eng', str(tmp_path / 'draft.md')],
-                 ['worklog', 'new', f'{func_hash}@eng', '-m', 'no'],
-                 ['worklog', 'new', f'{func_hash}@eng@0x{mapping_hash}', '-m', 'no'],
-                 ['refactor', func_hash, full, full], ['search', '--uses', func_hash], ['rm', func_hash],
+                 ['worklog', 'new', f'{func_hash}@eng', '--message=no'],
+                 ['worklog', 'new', f'{func_hash}@eng@0x{mapping_hash}', '--message=no'],
+                 ['refactor', func_hash, full, full], ['search', '--uses=' + func_hash], ['rm', func_hash],
                  ['scratchpad', f'{func_hash}@eng', str(tmp_path / 'pad.md')]):
         refused = pool.bb(*args)
         assert refused.returncode == 1 and f'with 0x: {full}' in refused.stderr, (args, refused.stderr)
     for args in (['show', f'{full}@eng@{mapping_hash}'], ['show', f'{full}@eng@{mapping_hash[:8]}']):
         refused = pool.bb(*args)
         assert refused.returncode == 1 and 'with 0x' in refused.stderr, (args, refused.stderr)
-    refused = pool.bb('add', f"{tmp_path / 'double_eng.py'}@eng", '--pick', f'double={func_hash[:12]}')
+    refused = pool.bb('add', f"{tmp_path / 'double_eng.py'}@eng", f'--pick=double={func_hash[:12]}')
     assert refused.returncode == 1 and f'double=0x{func_hash[:12]}' in refused.stderr
     assert not (tmp_path / 'draft.md').exists() and not (tmp_path / 'pad.md').exists()
     assert pool.bb('show', full + '@eng').returncode == 0
@@ -182,7 +182,7 @@ def test_markers_carry_0x_and_bare_ones_are_refused(tmp_path):
     assert f'<!-- bb:translate 0x{full_hash}@eng@0x{mapping} fra -->' in translation.read_text()
 
     draft.write_text(draft.read_text().replace('bb:parent 0x', 'bb:parent ').replace('return a', 'return [a]'))
-    refused = pool.bb('edit', 'echo@eng', str(draft), '-m', 'bare')
+    refused = pool.bb('edit', 'echo@eng', str(draft), '--comment=bare')
     assert refused.returncode == 1 and 'bb:parent 0x' in refused.stderr, refused.stderr
     translation.write_text(translation.read_text().replace('0x', ''))
     refused = pool.bb('translate', 'echo@eng', 'fra', str(translation))
@@ -196,7 +196,7 @@ def test_json_output_carries_0x(tmp_path):
                                   '    """App."""\n    return echo(a)\n'))
 
     for args in (('latest', 'app@eng'), ('caller', f'0x{echo}'), ('tree', f'0x{app}'), ('search', 'app'),
-                 ('reviews', f'0x{app}')):
+                 ('review', 'list', f'0x{app}')):
         res = pool.bb(*args, '--json')
         assert res.returncode == 0, (args, res.stderr)
         assert not re.search(r'(?<!0x)(?<![0-9a-f])[0-9a-f]{64}', res.stdout.replace("bb.ref('0x", '')), (args, res.stdout)
@@ -217,7 +217,7 @@ def test_worklog_does_not_write_a_name_as_a_hash(tmp_path):
     pool = Pool(tmp_path)
     pool.add('echo', ECHO_CODE)
 
-    refused = pool.bb('worklog', 'new', 'echo@eng@0x123456', '-m', 'no')
+    refused = pool.bb('worklog', 'new', 'echo@eng@0x123456', '--message=no')
     assert refused.returncode == 1 and 'Translation not found: echo@eng@0x123456' in refused.stderr
     assert '0xecho' not in refused.stderr
 
@@ -234,12 +234,12 @@ def test_no_command_prints_a_bare_hash(tmp_path):
                                   '    """App."""\n    return echo(a)\n'))
     draft, translation = tmp_path / 'draft.md', tmp_path / 'fra.md'
     commands = [('edit', 'app@eng', str(draft)), ('translate', 'echo@eng', 'fra', str(translation)),
-                ('worklog', 'new', 'app@eng', '-m', 'note'), ('worklog', 'list'), ('log',), ('show', 'app@eng'),
+                ('worklog', 'new', 'app@eng', '--message=note'), ('worklog', 'list'), ('log',), ('show', 'app@eng'),
                 ('show', 'app'), ('latest', 'app@eng'), ('search', 'app'), ('search', 'app', '--json'),
                 ('caller', f'0x{echo}'), ('caller', f'0x{echo}', '--json'), ('tree', 'app@eng'),
-                ('tree', 'app@eng', '--json'), ('reviews', 'app@eng'), ('reviews', 'app@eng', '--json'),
-                ('validate',), ('validate', f'0x{app}'), ('validate', '--checks'), ('anchor',),
-                ('anchor', '--status'), ('anchor', '--snapshots'), ('compile', 'app@eng', '-o', str(tmp_path / 'm.py')),
+                ('tree', 'app@eng', '--json'), ('review', 'list', 'app@eng'), ('review', 'list', 'app@eng', '--json'),
+                ('validate',), ('validate', f'0x{app}'), ('validate', '--checks'), ('anchor', 'stamp',),
+                ('anchor', 'status'), ('anchor', 'snapshots'), ('compile', 'app@eng', '--output=' + str(tmp_path / 'm.py')),
                 ('log',), ('rm', f'0x{echo}'), ('run', 'app@eng', '1'), ('rm', 'echo@fra')]
     # Refused: echo is still used, and there is no French echo
     refused = {('rm', f'0x{echo}'), ('rm', 'echo@fra')}
@@ -249,14 +249,14 @@ def test_no_command_prints_a_bare_hash(tmp_path):
     subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
     for field, value in (('email', 'a@example.org'), ('signing-key', str(key))):
         assert pool.bb('whoami', field, value).returncode == 0
-    review = subprocess.run([sys.executable, str(BB), 'review', 'app@eng'], input='y\n' * 20, text=True,
+    review = subprocess.run([sys.executable, str(BB), 'review', 'do', 'app@eng'], input='y\n' * 20, text=True,
                             capture_output=True, env=pool.env, check=True)
     printed = [('review', review.stdout + review.stderr)]
     for args in commands:
         res = pool.bb(*args)
         assert res.returncode == (1 if args in refused else 0), (args, res.stdout, res.stderr)
         printed.append((args, res.stdout + res.stderr))
-    assert 'approved' in dict(printed)[('reviews', 'app@eng')]
+    assert 'approved' in dict(printed)[('review', 'list', 'app@eng')]
     printed += [('draft', draft.read_text()), ('translation', translation.read_text())]
 
     for what, text in printed:
@@ -271,9 +271,9 @@ def test_log_names_a_step_a_message_and_a_snapshot(tmp_path):
     pool.env['BB_OTS'] = f'{sys.executable} {stand_in}'
     pool.add('echo', ECHO_CODE)
     message = re.search(r'Message hash: 0x(\w+)',
-                        pool.bb('worklog', 'new', 'echo@eng', '-m', 'a note').stdout)[1]
+                        pool.bb('worklog', 'new', 'echo@eng', '--message=a note').stdout)[1]
     step = re.search(r'^Step: 0x(\w+)', pool.bb('log').stdout, re.M)[1]
-    assert pool.bb('anchor').returncode == 0
+    assert pool.bb('anchor', 'stamp').returncode == 0
     snapshot = next((tmp_path / 'bb' / 'anchor').glob('*.json')).stem
 
     for full, expected in ((step, f'Step: 0x{step}'), (message, 'a note'), (snapshot, f'Snapshot: 0x{snapshot}')):
@@ -325,7 +325,7 @@ def test_log_names_a_mapping(tmp_path):
     draft = tmp_path / 'draft.md'
     assert pool.bb('edit', 'echo@eng', str(draft)).returncode == 0
     draft.write_text(draft.read_text(encoding='utf-8').replace('Echo.', 'Echo again.'), encoding='utf-8')
-    res = pool.bb('edit', 'echo@eng', str(draft), '-m', 'reword')
+    res = pool.bb('edit', 'echo@eng', str(draft), '--comment=reword')
     assert res.returncode == 0, res.stderr
     assert f'earlier  0x{step}' in pool.bb('log', f'0x{mapping}').stdout
 
@@ -342,9 +342,9 @@ def test_log_names_a_review(tmp_path):
     subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
     for field, value in (('email', 'a@example.org'), ('signing-key', str(key))):
         assert pool.bb('whoami', field, value).returncode == 0
-    subprocess.run([sys.executable, str(BB), 'review', 'echo@eng'], input='y\ny\ny\n', text=True,
+    subprocess.run([sys.executable, str(BB), 'review', 'do', 'echo@eng'], input='y\ny\ny\n', text=True,
                    capture_output=True, env=pool.env, check=True)
-    review = re.search(r'id: 0x(\w{64})', pool.bb('reviews', 'echo@eng').stdout)[1]
+    review = re.search(r'id: 0x(\w{64})', pool.bb('review', 'list', 'echo@eng').stdout)[1]
 
     for written in (f'0x{review}', f'0x{review[:12]}'):
         shown = pool.bb('log', written)

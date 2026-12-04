@@ -25,7 +25,7 @@ class Pool:
         start = text.index('```python def\n') + len('```python def\n')
         end = text.index('```', start)
         self.draft.write_text(text[:start] + code + text[end:])
-        return self.bb('edit', f'{name}@eng', '-m', 'change', *args, editor=f'cp {self.draft}')
+        return self.bb('edit', f'{name}@eng', '--comment=change', *args, editor=f'cp {self.draft}')
 
     def add(self, name, code):
         source = self.tmp / f'{name}_eng.py'
@@ -75,7 +75,7 @@ def test_two_unrelated_functions_with_one_name_are_refused_with_both_listed(tmp_
                         '    return helper(n)\n')
     assert refused.returncode == 1
     assert "2 functions answer to 'helper'" in refused.stderr
-    assert f'--pick helper=0x{one[:12]}' in refused.stderr and f'--pick helper=0x{two[:12]}' in refused.stderr
+    assert f'--pick=helper=0x{one[:12]}' in refused.stderr and f'--pick=helper=0x{two[:12]}' in refused.stderr
     chosen = pool.edit('user', f'import bb\nhelper = bb.ref("0x{two}")\n\n\ndef user(n):\n    """Use helper."""\n'
                        '    return helper(n)\n')
     assert chosen.returncode == 0 and pool.run(hash_of(chosen), 4) == '40'

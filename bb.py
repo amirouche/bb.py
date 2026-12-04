@@ -1,281 +1,176 @@
 #!/usr/bin/env python3
 """
-bb — Beyond Babel, a function pool manager for Python.
+bb - Beyond Babel, a function pool manager for Python.
 
-Beyond Babel normalizes Python functions into a canonical form using
-AST transformation: variables are renamed to positional placeholders
-(_bb_v_0, _bb_v_1, ...), imports are sorted, and docstrings are
-stripped before hashing. The result is a content-addressed function
-pool where identical logic always produces the same SHA-256 hash,
-regardless of variable names, comments, or human language.
+Usage: bb COMMAND [ARGUMENT...] [--OPTION[=VALUE]...] [-- ARGUMENT...]
+       bb --help
 
-Typical single-user workflow:
+FUNCTION is a name or 0x hash (a prefix will do), with optional @LANG.
+A value is written --option=VALUE. After --, everything is an argument,
+even when it starts with a dash.
 
-    bb init                         # initialize a new pool
-    bb add myfunction.py@eng        # add a function (English naming)
-    bb show 0x<hash>@eng              # retrieve and display it
-    bb run myfunction 3 5           # execute it with arguments
-    bb edit myfunction@eng          # edit it with its checks, save a new version
-    bb review myfunction@eng        # read it, approve it, run its checks
-    bb validate --checks            # run the checks of reviewed functions
-    bb refactor 0x<what> 0x<from> 0x<to>  # swap a dependency for a new version
-    bb compile 0x<hash> -o main.py    # flatten into a standalone script
+SETUP
 
-Writing functions for the pool:
+  bb init
+  bb whoami name [NAME]                   show or set your name
+  bb whoami email [EMAIL]                 show or set your email
+  bb whoami signing-key [PATH]            show or set the SSH key that signs
+  bb whoami language [LANG...]            show or set your preferred languages
 
-- One function per file (def or async def), with its imports and, if
-  you like, a module docstring. Anything else at module level (classes,
-  constants, variables, code) is refused: put data in functions.
-- Use another pool function through `import bb`: bb.resolve("name")
-  names it (bb.latest("name") is the same), bb.ref("0x<hash>") names an
-  exact version (`from bb.pool import` is gone):
+WRITE
 
-      import bb
+  bb add FILE@LANG
+    --comment=TEXT            comment on this mapping
+    --pick=NAME=0xHASH        the function NAME means; repeatable
+    --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
+    --no-ask                  never ask: refuse and list the choices
+    --no-glossary             link no new name to a sense
 
-      parse_amount = bb.resolve("parse_amount")  # by name
-      parse_amount = bb.ref("0x<hash>")            # or an exact version, kept
+  bb edit FUNCTION [FILE]
+    --comment=TEXT            comment on the new version
+    --show                    save nothing: show the --pick and --term choices
+    --fork                    save another function; this one stays current
+    --refactor=ROOT           then move ROOT to this change only
+    --at=AT                   with --refactor: only the path from AT to ROOT
+    --pick=NAME=0xHASH        the function NAME means; repeatable
+    --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
+    --no-ask                  never ask: refuse and list the choices
+    --no-glossary             link no new name to a sense
+    --dangerously-unreviewed  run imported functions nobody reviewed
 
-  These lines go at module level, above the def, with the other imports:
-  bb refuses `import bb` and bb.resolve inside a function body (the name
-  bound above the def is what bb shows the reference by).
+  bb scratchpad [NAME@LANG...] FILE
+    --tree=NAME@LANG          add NAME and everything it uses
+    --comment=TEXT            comment on every version saved
+    --show                    save nothing: show the --pick and --term choices
+    --refactor=ROOT           then bring all that ROOT uses up to date
+    --pick=NAME=0xHASH        the function NAME means; repeatable
+    --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
+    --no-glossary             link no new name to a sense
+    --dangerously-unreviewed  run checks on unreviewed imports
 
-  bb.resolve is resolved when you save (bb add, bb edit), never when the
-  function runs: the stored code holds a hash, written bb.ref("0x<hash>"),
-  so the function keeps that version. So add helpers before the
-  functions that use them.
-  - bb.resolve("name") is a search, in the language you save in (then
-    your `bb whoami language` languages, then any), for the current
-    version called name (the end of that name's lineage of edits, never
-    by date). Several functions may answer to a name (a fork that kept
-    it, functions of another origin called alike). bb does not guess:
-    at a terminal it lists them and asks which; with no terminal (input
-    or output redirected: a pipe, a capture), or
-    with --no-ask (agents and scripts: use it, a terminal may be there
-    without anyone at it), nothing is saved, exit status 1, and stderr
-    lists a `--pick name=0xHASH` per candidate (the first characters of
-    the hash are enough; a fork says what it left and why). `bb add`,
-    `bb edit` and `bb scratchpad` take --pick; bb scratchpad never asks.
-    To choose before saving, `bb scratchpad FILE --show` (or `bb edit
-    NAME FILE --show`) saves nothing and prints the draft with, above
-    each bb.resolve, the function it would be saved on and the --pick
-    for every other one; add --pick to read a choice back.
-  - bb.resolve("name@lang") searches that language only; drafts write
-    it for a function with no name in theirs.
-  - The choice is made once. The function's lineage step records which
-    function each reference follows, so later saves ask nothing: the
-    code keeps saying bb.resolve("name") and goes on along that
-    function's lineage, through its edits and renames. `bb edit
-    app@lang --pick name=0xHASH` moves app to another one; without
-    --pick a save never moves it. The reference is still shown as
-    bb.resolve("name"), never as bb.ref: choosing is not pinning, and
-    bb search --outdated goes on following the chosen function.
-  - bb.ref("0x<hash>") is that version, kept: it stays pinned across edits.
-    A pin is not debt: bb search --outdated does not list it. To find
-    pins: `bb search --pinned` lists the functions that hold one (a
-    `Pinned:` line each, saying whether that version's lineage went on),
-    `bb caller X` marks the callers that pin X, bb tree marks them
-    `[pinned]`, and a draft notes `# bb: pinned; the current name is
-    ...` when the name moved on. A pin belongs to a name: when two
-    names share one code, each may pin or follow on its own.
+  bb worklog new [REF...]                 write a worklog
+    --message=TEXT            the message (else asked in $EDITOR)
+  bb worklog translate ID LANG            translate its message
+    --message=TEXT            the message (else asked in $EDITOR)
+  bb worklog list                         newest first
+  bb worklog show ID                      show one worklog
 
-  bb show and bb edit display references by name (bb.resolve). When
-  several functions answer to the name, `# bb:` comment lines above the
-  reference list them: the one followed, then each other one with its
-  --pick and where it comes from, so a reader (or an agent) can choose
-  from the draft alone. Saving an edit brings a function up to date: a
-  function keeps the versions it was saved with until someone edits it
-  (its debt, listed by bb search --outdated and noted in drafts as
-  `# bb: out of date`). `bb update app@lang` pays the debt of app and
-  everything it uses at once. What has a newer version in another
-  language only is not debt yet: whatever uses it, however far up, is
-  told it waits (`# bb: waits:` in drafts, bb search, bb update) until
-  someone translates it.
-- Checks run the function they test, with what it imports from the pool.
-  bb runs only code you have read: functions you saved yourself (bb add,
-  bb edit, recorded in your private state) and functions you approved
-  with bb review. So a check may test a function that uses your own pool
-  functions; one that uses someone else's needs a bb review first.
-  Running a program (bb run) or serving it still requires bb review.
-- Arguments are positional: bb stores parameters as placeholders
-  (_bb_v_0, ...), so a keyword cannot reach them. Call pool functions,
-  the function itself and functions defined inside it without keywords
-  (several options go in one dict), and define no keyword-only
-  parameters or **kwargs. `bb add` and `bb edit` refuse such code.
-- A function is named by `name@lang` (or its hash; when several
-  functions answer to a name, commands ask for the hash). Changing it with
-  `bb add` or `bb edit` stores a new function with a new hash; functions
-  importing the old one keep using it until they are updated:
-  `bb edit name@lang --refactor app@lang` saves the change and updates
-  everything between app and it, and lists what it rewrote (or run
-  `bb update app@lang` later: it brings app and everything it uses to
-  their current versions in one step, keeping pins). bb update, and the
-  refactor of --refactor and bb refactor, are all or nothing: they save
-  only when nothing newer is waiting for a translation, what they would
-  use is reviewed (bb review) or yours, and, for bb update, every check
-  of what it rewrites passes. Otherwise nothing is saved, what is missing
-  is listed and the exit status is 1 (0 when bb update had nothing to
-  save but a translation to wait for). The edit of --refactor stays saved.
-- Finding functions: `bb search` alone lists every current function;
-  `bb search WORDS` searches names, docs and code; `bb latest
-  name@lang --hash` prints only the current hash (for scripts); `bb log`
-  is the history, with names. After a save, a note may list other
-  functions whose code looks like the one you saved ("NAME looks like
-  these other functions"): use one instead, or ignore the note if yours
-  is meant to be different. Small functions are never compared.
-  Before writing a function, `bb search --near FILE.py@lang` ranks what
-  is already there by closeness to your draft (nothing is saved or run;
-  --near also takes name@lang), each with why: structure, words found,
-  shared dependencies. `bb audit` lists the near duplicates of the
-  functions in your languages, in any language.
-  Functions sharing a name are listed together, each with one
-  `Also NAME:` line per other function saying how it relates to it.
-- Versions are followed per name and per language: each name has its
-  own lineage (bb log lists the steps), so two names may share identical
-  code and each follows its own edits; a rename supersedes the old name.
-  One function may not use two names of one code (they would be one
-  alias): use one name, or give them different code. An edit in one
-  language leaves the other languages on their version until someone
-  translates it (bb latest, bb search --outdated and bb tree say "not yet
-  translated", and what uses it is told it waits).
-- One name may hold several functions, each right on its own premises.
-  `bb edit name@lang --fork -m why` saves another function on purpose
-  instead of a newer version: the edited one stays current, nothing
-  using it goes out of date, and the fork starts its own lineage (under
-  a new name too, if you give it one: the old name is kept). A fork
-  changes the code or the checks, and its comment says why it leaves.
-  `bb search name` then shows, for each function called name, the others
-  and their relation: forked from it, a fork of it, another end of the
-  same lineage (two edits of one version, nobody declared a fork;
-  `bb search --diverged` lists these), sharing part of its history, or
-  of another origin; with how alike their code is and how many checks
-  they share. Callers are not disturbed: each keeps following the
-  function it uses (its draft says which, and lists the others).
-- `bb translate name@lang TARGET FILE` translates through a file: when
-  FILE is missing, bb writes the function in its language with a
-  `- name -> ` line to fill in for each name (and for each pool function
-  it uses, prefilled when that one is already translated), and sections
-  for the docstring and documentation; when FILE exists, bb saves it as
-  TARGET's translation. The code and its hash do not change.
-  `bb translate --tree app@lang TARGET FILE` does it for app and
-  everything it uses in one file, a section per function not yet in
-  TARGET: a function's first Names line is its name in every caller (no
-  aliases to fill in), and nothing is saved until every section is right.
-- `bb edit name@lang FILE` works on an edit file instead of an editor:
-  when FILE is missing, bb writes the function there (a template for a
-  new name) and saves nothing; when it exists, bb saves it. The file is
-  markdown: a `## Implementation` section holding one ```python def
-  block, and an optional `## Checks` section.
-  - For a new name you may write FILE yourself in that format.
-  - For an existing function, start from the file bb writes and keep its
-    `<!-- bb:parent 0x<step> -->` line: it names the lineage step you
-    drafted from (a step id from bb log, not the function's hash).
-    A file without it, or drafted from a version that is no longer the
-    current one, is refused: write a new file and make the change there.
-  - After a save, bb rewrites FILE in stored form (single quotes, its own
-    line breaks, `# bb:` notes) so you can go on editing it: read it again
-    before changing it rather than editing the text you remember.
-  - The documentation is the prose under `## Implementation`, before the
-    code (per language, outside the hash). Each check is a `###` section
-    whose function takes the implementation as its only argument and
-    states what must hold with assert (at least one; it passes when it
-    runs without raising, its return value is ignored); checks run when
-    you save and are part of the definition (changing them gives another
-    function, with another hash). A check does not
-    import what it tests, so the same check can test a fork or another
-    function with the same contract. Checks are worth it for central
-    functions (many callers, see `bb caller`) and tricky logic, less for
-    plain views. A file with every part (bb adds the bb:parent line):
+RUN
 
-      # parse_amount
+  bb run FUNCTION [ARG...]
 
-      ## Implementation
+  bb compile FUNCTION
+    --output=FILE             where to write [default: main.py]
+    --debug                   readable names (needs @LANG)
 
-      Turns what a user typed in a price or quantity field into a number of
-      cents. Every form that takes money calls it, so it accepts the usual
-      ways people type amounts ("12", "12.5", "12,50", " 1 200.00 ") and
-      returns None for anything else, never raising: the caller shows the
-      form error.
+FIND
 
-      ```python def
-      def parse_amount(text):
-          \"\"\"The amount typed in text, in cents, or None when it is not an amount.\"\"\"
-          cleaned = text.strip().replace(' ', '').replace(',', '.')
-          if not cleaned or cleaned.count('.') > 1:
-              return None
-          whole, _, cents = cleaned.partition('.')
-          if not whole.isdigit() or (cents and (not cents.isdigit())) or len(cents) > 2:
-              return None
-          return int(whole) * 100 + int(cents.ljust(2, '0') or 0)
-      ```
+  bb show FUNCTION
 
-      ## Checks
+  bb search [WORD...]
+    --all                     include superseded versions
+    --untested                only functions without checks
+    --unreviewed              only functions you have not approved
+    --unused                  only functions nothing imports or checks with
+    --pinned                  only functions that pin a version
+    --outdated                only functions using old versions (pins aside)
+    --diverged                only lineages with several ends, forks aside
+    --compare                 run same-named functions on each other's checks
+    --uses=X                  only functions that import X directly
+    --near=X                  rank by closeness to name@lang, 0xHASH or FILE.py
+    --limit=N                 with --near: how many [default: 10]
+    --json                    machine-readable output
 
-      ### check_rejects_garbage
+  bb latest NAME [LANG]
+    --hash                    print only the hashes
+    --json                    machine-readable output
 
-      ```python def
-      def check_rejects_garbage(parse):
-          \"\"\"Anything that is not an amount gives None instead of raising.\"\"\"
-          assert all((parse(text) is None for text in ['', 'abc', '1.2.3', '-5', '1.999']))
-      ```
+  bb log [NAME | 0xHASH]
 
-      ### check_reads_common_forms
+  bb tree FUNCTION
+    --json                    machine-readable output
 
-      ```python def
-      def check_reads_common_forms(parse):
-          \"\"\"Whole, decimal point, decimal comma and spaced thousands all read right.\"\"\"
-          assert parse('12') == 1200
-          assert parse('12.5') == 1250
-          assert parse('12,50') == 1250
-          assert parse(' 1 200.00 ') == 120000
-      ```
+  bb caller FUNCTION
+    --all                     also callers replaced by a later version
+    --json                    machine-readable output
 
-- `bb scratchpad a@lang b@lang FILE` does the same for several functions
-  in one file: the sections are edit files one after another, each from
-  its own `# name` heading. When FILE is missing bb writes them all
-  (`--tree name@lang` adds a function and everything it uses); when it
-  exists, bb saves every section that changed, functions before the
-  sections that use them, and stops at the first that cannot be saved.
-  `-m why --refactor app@lang` then brings app and everything between it and
-  the saved functions up to date (bb update app@lang).
-  Add a function by adding a `# new_name` section (a section that is only
-  a ```python def block needs no `## Implementation` heading). Edit related functions
-  together this way rather than one draft each. Saving an existing file
-  needs no names (`bb scratchpad FILE -m why`): its language is the first of
-  your `bb whoami` languages unless a NAME@lang says otherwise.
-- Context: `bb tree name@lang` shows what a function uses, down to the
-  leaves, with each one's docstring, and marks what is `[out of date]`,
-  `[behind]`, `[pinned]` or `[not yet translated ...]`; `bb caller
-  name@lang` shows the current versions that use it (`--all` adds replaced
-  ones), so it lists nothing once a name is unused. Look at both before
-  changing a function.
+  bb audit
+    --json                    machine-readable output
 
-Functions are stored in $BB_DIRECTORY/pool/ (default: ~/.local/bb/pool/):
-pool/functions/ holds JSON objects with the normalized code, pool/mappings/
-the per-language name mappings, and pool/lineage/ the lineage steps that
-say which version of each name comes after which. Each language mapping
-preserves the original variable names, docstring, and BB import aliases,
-allowing the same function to be displayed in any language that has been
-added or translated.
+TRANSLATE
 
-Worklogs live in $BB_DIRECTORY/worklog/, unfinished edits in
-$BB_DIRECTORY/edit/, signed reviews in $BB_DIRECTORY/review/ and the
-shared list of peers in $BB_DIRECTORY/trust/. bb does not manage history or sharing: track
-$BB_DIRECTORY with git and use git's own commands to share it.
+  bb translate FUNCTION LANG [FILE]
+    --recursive               translate dependencies too
+    --tree                    FUNCTION and all it uses, in one FILE
+    --comment=TEXT            comment on the translation (with FILE)
+    --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
+    --no-ask                  never ask which sense is meant
+    --no-glossary             link no new name to a sense
 
-With a signing key (bb whoami signing-key), what you save is signed
-(ssh-keygen): functions, mappings, lineage steps, worklogs and the reviews
-you give. bb log, bb show and bb reviews say whether a signature is by a
-peer you trust (bb trust).
+  bb glossary new NAME@LANG DEFINITION    record a sense
+    --comment=TEXT            comment on the sense
+    --force                   add it even if it looks like another
+  bb glossary show NAME@LANG              senses of a name, and where used
+  bb glossary synonyms [LANG]             senses with several names
+  bb glossary homonyms [LANG]             names with several senses
 
-Records are written once and say when themselves ('created'). bb anchor
-has it attested: an OpenTimestamps proof next to each file (FILE.anchored.ots) that
-it existed when a given Bitcoin block was mined. It is the only command
-that reaches the network, through the OpenTimestamps client (ots, or the
-command in $BB_OTS). It also anchors a snapshot, the list of every file,
-in $BB_DIRECTORY/anchor/: a record removed later is seen (bb anchor --status).
+VERSION
+
+  bb update FUNCTION
+    --comment=TEXT            comment on the new versions
+    --dangerously-unreviewed  use and check unreviewed functions
+
+  bb refactor WHAT FROM TO [AT]
+    --comment=TEXT            comment on the new versions
+    --rewrite-pins            also rewrite pins that have moved on
+    --dangerously-unreviewed  refactor onto unreviewed functions
+
+TRUST
+
+  bb review do FUNCTION                   read, then approve or reject
+    --comment=TEXT            comment stored in your signed reviews
+  bb review list FUNCTION                 who reviewed it, and signatures
+    --json                    machine-readable output
+
+  bb trust add EMAIL KEY                  trust a peer
+  bb trust remove EMAIL                   stop trusting a peer
+  bb trust list                           list the peers you trust
+  bb trust publish                        add yourself to the shared list
+  bb trust import                         import peers from the shared list
+
+  bb anchor stamp [FUNCTION]              anchor what has no proof yet
+  bb anchor upgrade [FUNCTION]            complete the pending proofs
+  bb anchor status [FUNCTION]             count what is anchored, offline
+  bb anchor verify [FUNCTION]             check complete proofs against Bitcoin
+  bb anchor snapshots                     list the snapshots of the pool
+
+MAINTAIN
+
+  bb validate [FUNCTION]
+    --all                     the whole directory
+    --checks                  run the checks of functions you approved
+    --dangerously-unreviewed  with --checks: run unapproved checks too
+
+  bb rm FUNCTION
+  bb skills                               print the reference for AI agents
+
+TERMS
+
+  sense    one recorded meaning of a name in one language (bb glossary)
+  pick     which function a name means, when several answer to it
+  pin      an exact version, bb.ref("0x..."), that updates leave alone
+  draft    the file bb edit or bb scratchpad writes for you to save
+  ROOT     a function, such as your app, that uses the one you changed
+
+WHICH ONE?
+
+  bb update app@eng                   bring all that app uses up to date
+  bb edit f@eng --refactor=app@eng    edit f, move app to that change only
+  bb refactor 0xAPP 0xOLD 0xNEW       swap one version for another
+
+Only review decides what may run. Signing and anchoring do not.
 """
 import ast
-import argparse
 import base64
 import builtins
 import contextlib
@@ -901,7 +796,7 @@ def object_check_hash(func_hash: str):
 
     The shared guard behind the commands that show or run stored code: bb
     run and bb validate (where it recomputes the hash before executing),
-    bb review (before a reviewer approves it), bb show, bb edit and bb
+    bb review do (before a reviewer approves it), bb show, bb edit and bb
     compile (before the code is displayed or bundled) and bb update and bb
     refactor (before it is rewritten into a new version). object.json is
     git-shared and can be swapped under a hash someone already read or
@@ -1681,7 +1576,7 @@ def glossary_settle(lang: str, names: List[str], parent: Optional[Tuple[Set[str]
             if sense_hash is None:
                 continue
             if glossary_scan()[sense_hash]['lang'] != lang:
-                raise ValueError(f"--term {name}=0x{sense_hash[:12]}: that sense is of "
+                raise ValueError(f"--term={name}=0x{sense_hash[:12]}: that sense is of "
                                  f"{glossary_scan()[sense_hash]['lang']}, not {lang}. Nothing saved.")
             terms[name] = sense_hash
         elif parent and name in parent[0]:
@@ -1698,7 +1593,7 @@ def glossary_settle(lang: str, names: List[str], parent: Optional[Tuple[Set[str]
                     answer = helper_ask_choice(f"'{name}' has {len(senses)} senses in {lang}:",
                                                [glossary_describe(h) for h in senses])
                 if answer is None:
-                    unlinked += [f"  --term {name}=0x{h[:12]}  {glossary_describe(h)}" for h in senses]
+                    unlinked += [f"  --term={name}=0x{h[:12]}  {glossary_describe(h)}" for h in senses]
                     if ask and helper_at_terminal():
                         picks[name] = None
                 else:
@@ -1711,7 +1606,7 @@ def glossary_settle(lang: str, names: List[str], parent: Optional[Tuple[Set[str]
 
 def glossary_parse_terms(arguments: List[str] = None) -> Dict[str, Optional[str]]:
     """
-    {name: sense hash, or None to unlink} from --term NAME=0xHASH|none arguments.
+    {name: sense hash, or None to unlink} from --term=NAME=0xHASH|none arguments.
 
     Exits when one is malformed, names no sense or several, or gives a name
     a second sense.
@@ -1738,7 +1633,7 @@ def glossary_parse_terms(arguments: List[str] = None) -> Dict[str, Optional[str]
         if not problem and terms.get(name, sense_hash) != sense_hash:
             problem = "one name takes one sense per save"
         if problem:
-            print(f"Error: --term {argument}: {problem}", file=sys.stderr)
+            print(f"Error: --term={argument}: {problem}", file=sys.stderr)
             sys.exit(1)
         terms[name] = sense_hash
     return terms
@@ -1758,7 +1653,7 @@ def glossary_refuse_unused_picks(picks: Dict[str, Optional[str]], names: Set[str
     """Refuse (exit status 1) a --term for a name nothing in where has."""
     unused = sorted(set(picks) - names)
     if unused:
-        print(f"Error: --term {', '.join(unused)}: nothing in {where} has that name. Nothing saved.",
+        print(f"Error: --term={', --term='.join(unused)}: nothing in {where} has that name. Nothing saved.",
               file=sys.stderr)
         sys.exit(1)
 
@@ -1779,7 +1674,7 @@ def glossary_notes(lang: str, names: List[str], terms: Dict[str, str]) -> List[s
             notes.append(f"# bb: term {name}: 0x{sense_hash[:12]}...  {glossary_describe(sense_hash)}")
         elif others:
             notes.append(f"# bb: term {name}: not linked")
-        notes += [f"# bb: term   --term {name}=0x{h[:12]}  {glossary_describe(h)}" for h in others]
+        notes += [f"# bb: term   --term={name}=0x{h[:12]}  {glossary_describe(h)}" for h in others]
     return notes
 
 
@@ -1911,53 +1806,41 @@ def glossary_report_homonyms(lang: str = None):
         print("No homonyms.")
 
 
-def command_glossary(args: List[str], comment: str = "", synonyms: bool = False, homonyms: bool = False,
-                     force: bool = False):
+def command_glossary_new(identifier: str, definition: str, comment: str = "", force: bool = False):
     """
-    The glossary: what identifiers mean, per language.
+    Record what a name means in a language.
 
     `bb glossary new NAME@lang "definition"` adds a sense; several senses
     of one identifier are several records. A sense that looks like one
-    already there (see glossary_close) is refused unless --force.
-    `bb glossary NAME@lang` lists
-    them, with the current mappings using each and those using the name
-    unlinked. `bb glossary --synonyms [LANG]` and `--homonyms [LANG]`
-    report where a language's naming has not converged. Senses never
-    change what runs.
+    already there (see glossary_close) is refused unless --force. Senses
+    never change what runs.
     """
-    if synonyms or homonyms:
-        if len(args) > 1:
-            print("Error: --synonyms and --homonyms take at most one language", file=sys.stderr)
-            sys.exit(1)
-        lang = args[0].lstrip('@') if args else None
-        if synonyms:
-            glossary_report_synonyms(lang)
-        if homonyms:
-            glossary_report_homonyms(lang)
-        return
-    if args[:1] == ['new']:
-        if len(args) != 3:
-            print('Error: usage: bb glossary new NAME@lang "definition"', file=sys.stderr)
-            sys.exit(1)
-        name, lang = glossary_split_identifier(args[1])
-        try:
-            sense_hash, created = glossary_save(lang, name, args[2], comment or "", force=force)
-        except GlossaryCloseError as e:
-            print(f"Error: {name}@{lang} looks like senses already there. Nothing saved.", file=sys.stderr)
-            for close in e.senses:
-                print(f"  0x{close}  {glossary_describe(close)}", file=sys.stderr)
-                print(f"    to use it for a name when saving: --term NAME=0x{close}", file=sys.stderr)
-            print("If yours is another sense, run again with --force.", file=sys.stderr)
-            sys.exit(1)
-        except ValueError as e:
-            print(f"Error: {e}", file=sys.stderr)
-            sys.exit(1)
-        print(f"Sense: 0x{sense_hash}" + ("" if created else " (already there)"))
-        return
-    if len(args) != 1:
-        print('Error: usage: bb glossary NAME@lang, or bb glossary new NAME@lang "definition"', file=sys.stderr)
+    name, lang = glossary_split_identifier(identifier)
+    try:
+        sense_hash, created = glossary_save(lang, name, definition, comment, force=force)
+    except GlossaryCloseError as e:
+        print(f"Error: {name}@{lang} looks like senses already there. Nothing saved.", file=sys.stderr)
+        for close in e.senses:
+            print(f"  0x{close}  {glossary_describe(close)}", file=sys.stderr)
+            print(f"    to use it for a name when saving: --term=NAME=0x{close}", file=sys.stderr)
+        print("If yours is another sense, run again with --force.", file=sys.stderr)
         sys.exit(1)
-    name, lang = glossary_split_identifier(args[0])
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    print(f"Sense: 0x{sense_hash}" + ("" if created else " (already there)"))
+
+
+def command_glossary_show(identifier: str):
+    """
+    The senses of a name, and where they are used.
+
+    `bb glossary show NAME@lang` lists them, with the current mappings
+    using each and those using the name unlinked. `bb glossary synonyms`
+    and `bb glossary homonyms` report where a language's naming has not
+    converged.
+    """
+    name, lang = glossary_split_identifier(identifier)
     senses = glossary_senses(lang, name)
     if not senses:
         print(f"No sense of {name}@{lang}.")
@@ -2101,7 +1984,7 @@ def code_check_mapping_names(name_mapping: Dict[str, str], alias_mapping: Dict[s
     Mappings are not hashed with the code and anyone able to commit can
     write one. Their names are put into the AST as they are, and
     ast.unparse writes them out verbatim: a "name" like `x): import os`
-    would become code in what bb show displays, bb review approves and
+    would become code in what bb show displays, bb review do approves and
     bb compile --debug bundles. A name is an identifier and not a keyword.
 
     Raises:
@@ -2320,7 +2203,7 @@ def storage_get_state_directory() -> Path:
 
 
 def review_state_path() -> Path:
-    """Path of the file holding the hashes you approved with bb review."""
+    """Path of the file holding the hashes you approved with bb review do."""
     return storage_get_state_directory() / 'review_state.json'
 
 
@@ -2392,7 +2275,7 @@ REVIEW_VERDICTS = ('approve', 'reject')
 # What a review may name as its signer: both go into one line of an allowed_signers file
 REVIEW_KEY_FORMAT = re.compile(r'[A-Za-z0-9@._+-]+ [A-Za-z0-9+/=]+')
 REVIEW_EMAIL_FORMAT = re.compile(r'[^\s#,"*?!]+')
-# What an approval acknowledges, each asked on its own in bb review and
+# What an approval acknowledges, each asked on its own in bb review do and
 # recorded in the signed review ('ack'): an approval counts with all of them
 REVIEW_ACKS = {
     'security': "Security: is it safe to run (no unexpected files, network, subprocess, eval)?",
@@ -2868,7 +2751,7 @@ def review_order_key(record: Dict[str, Any]) -> tuple:
     """
     How a key's reviews of one function are ordered: the greatest counts.
 
-    The latest 'created' (what the author says; bb anchor attests it), a
+    The latest 'created' (what the author says; bb anchor stamp attests it), a
     rejection before an approval of the same instant, then the id, so that
     the order is total and every reader agrees.
     """
@@ -2973,9 +2856,9 @@ def review_approve_own(hashes: List[str]):
     Record functions you just saved yourself.
 
     You wrote them, so bb edit may run them when it runs checks: a check
-    on a function that imports your own pool functions needs no bb review
+    on a function that imports your own pool functions needs no bb review do
     of them first. This is all the record allows: bb run, bb validate
-    --checks and serving still require bb review. It goes to your private
+    --checks and serving still require bb review do. It goes to your private
     state, never to the shared pool, so a function someone else commits
     under your name is not on it.
     """
@@ -3016,7 +2899,7 @@ def review_approvals(hashes: List[str]) -> Set[str]:
 
 
 def review_load_rejections() -> Set[str]:
-    """Hashes you rejected in bb review (private state)."""
+    """Hashes you rejected in bb review do (private state)."""
     path = storage_get_state_directory() / 'review_rejected.json'
     try:
         return set(json.loads(path.read_text(encoding='utf-8')).get('rejected', []))
@@ -3273,7 +3156,7 @@ def review_require(func_hash: str, action: str):
     if missing:
         print(f"Error: Refusing to {action} code you have not reviewed "
               f"({len(missing)} function(s) to approve).", file=sys.stderr)
-        print(f"Review it first: bb review 0x{func_hash}", file=sys.stderr)
+        print(f"Review it first: bb review do 0x{func_hash}", file=sys.stderr)
         sys.exit(1)
 
 
@@ -3477,7 +3360,7 @@ def review_run_checks(func_hash: str, reviewed: set) -> bool:
 # Anchoring (OpenTimestamps)
 # ============================================================================
 #
-# The 'created' of a record is what its author says. `bb anchor` has
+# The 'created' of a record is what its author says. `bb anchor stamp` has
 # OpenTimestamps attest it: each JSON file of the pool, the worklogs and the
 # reviews, and each signature next to one, gets a proof next to it that these
 # bytes existed when a given Bitcoin block was mined. A proof is two files:
@@ -3490,7 +3373,7 @@ def review_run_checks(func_hash: str, reviewed: set) -> bool:
 # bb runs the OpenTimestamps client (`ots`, or the command in $BB_OTS) to
 # stamp, upgrade and verify, and reads the proofs itself to say, offline,
 # which block attests a file or that a proof is for other content. Only
-# `bb anchor` reaches the network: saving never does.
+# `bb anchor stamp` reaches the network: saving never does.
 
 ANCHOR_MAGIC = b'\x00OpenTimestamps\x00\x00Proof\x00\xbf\x89\xe2\xe8\x84\xe8\x92\x94'
 ANCHOR_ATTESTATION_BITCOIN = bytes.fromhex('0588960d73d71901')
@@ -3638,8 +3521,8 @@ def anchor_state(path: Path) -> Tuple[str, Optional[int]]:
         'stale' (the proof is for other content: the file changed since),
         'pending' (calendars have it, no block yet) or 'complete' (with the
         earliest block attesting it). An anchored proof no block attests is
-        'unreadable'. Nothing here checks the block itself: bb anchor
-        --verify does
+        'unreadable'. Nothing here checks the block itself:
+        bb anchor verify does
     """
     anchored, pending = anchor_proof_paths(path)
     if anchored.exists():
@@ -3661,9 +3544,9 @@ def anchor_describe(path: Path) -> Optional[str]:
     state, height = anchor_state(path)
     return {'none': None,
             'complete': f"Bitcoin block {height}",
-            'pending': "pending (bb anchor --upgrade)",
-            'stale': "proof of other content (bb anchor --status)",
-            'unreadable': "unreadable proof (bb anchor --status)"}[state]
+            'pending': "pending (bb anchor upgrade)",
+            'stale': "proof of other content (bb anchor status)",
+            'unreadable': "unreadable proof (bb anchor status)"}[state]
 
 
 def anchor_log_lines(path: Path) -> List[str]:
@@ -3806,7 +3689,7 @@ def snapshot_save() -> Optional[str]:
 
     Returns:
         The id of the new snapshot; None when nothing changed, or when the
-        list at the last snapshot cannot be told (bb anchor --status says why)
+        list at the last snapshot cannot be told (bb anchor status says why)
     """
     snapshots, _ = snapshot_scan()
     heads = snapshot_heads(snapshots)
@@ -3850,7 +3733,7 @@ def snapshot_report(every: bool = False) -> bool:
         print(f"Error: {path.relative_to(base)}: not the snapshot its name says", file=sys.stderr)
     heads = snapshot_heads(snapshots)
     if not snapshots:
-        print("Snapshot: none (bb anchor takes one)")
+        print("Snapshot: none (bb anchor stamp takes one)")
         return not broken
 
     def describe(snapshot_id: str) -> str:
@@ -3877,7 +3760,7 @@ def snapshot_report(every: bool = False) -> bool:
     else:
         print(f"Snapshot: {describe(heads[0])}")
     if len(heads) > 1:
-        print(f"Snapshots to join: {len(heads)} (the next bb anchor continues 0x{heads[0][:12]}... and names them all)")
+        print(f"Snapshots to join: {len(heads)} (the next bb anchor stamp continues 0x{heads[0][:12]}... and names them all)")
     before = snapshot_listing(snapshots, heads[0])
     if before is None:
         print(f"Error: the list of files at snapshot 0x{heads[0][:12]}... cannot be told: "
@@ -3898,21 +3781,21 @@ def command_anchor(identifier: str = None, upgrade: bool = False, verify: bool =
     """
     Anchor the records in Bitcoin with OpenTimestamps.
 
-    - bb anchor: stamp every file that has no proof yet (one request to
+    - bb anchor stamp: stamp every file that has no proof yet (one request to
       the calendars for all of them). Proofs are pending until a block
       holds them, a few hours later.
-    - bb anchor --upgrade: complete the pending proofs: each gets an
+    - bb anchor upgrade: complete the pending proofs: each gets an
       anchored proof next to it, and stays as it is.
-    - bb anchor --status: count what is anchored, without the network.
-    - bb anchor --verify: have the client check each complete proof
+    - bb anchor status: count what is anchored, without the network.
+    - bb anchor verify: have the client check each complete proof
       against Bitcoin (it needs a Bitcoin node) and say since when.
-    - bb anchor --snapshots: list every snapshot and what each removed.
+    - bb anchor snapshots: list every snapshot and what each removed.
 
-    bb anchor also takes a snapshot: the list of every file it covers,
+    bb anchor stamp also takes a snapshot: the list of every file it covers,
     with its hash, anchored like a record (in $BB_DIRECTORY/anchor/, as
     what changed since the snapshot before). A proof says a file existed;
     a snapshot says what else did, so a record removed since is seen:
-    --status lists what was added, changed and removed since the last one.
+    bb anchor status lists what was added, changed and removed since the last one.
 
     With an identifier, only that function's files, and no snapshot. The
     exit status is 1 when a proof is unreadable, is for other content or
@@ -4020,7 +3903,7 @@ def command_anchor(identifier: str = None, upgrade: bool = False, verify: bool =
     missed = sum(1 for path in new if not anchor_pending_path(path).exists())
     if anchored:
         print(f"Anchored: {anchored} file{'' if anchored == 1 else 's'}, pending until a Bitcoin block holds "
-              f"{'it' if anchored == 1 else 'them'} (in a few hours: bb anchor --upgrade)")
+              f"{'it' if anchored == 1 else 'them'} (in a few hours: bb anchor upgrade)")
     elif not failed and not any(path in taken for path in new):
         print("Nothing to anchor.")
     sound = identifier is not None or snapshot_report()
@@ -4118,7 +4001,7 @@ def log_show_mapping(mapping_hash: str):
 
 def log_show_review(review_id: str):
     """
-    bb log of one review: its function, then the review as bb reviews shows it.
+    bb log of one review: its function, then the review as bb review list shows it.
 
     A file of that name in several places is shown once per place.
     """
@@ -4182,7 +4065,7 @@ def command_log(identifier: str = None):
     them. With a hash (0x..., in full or a prefix) of a function, the
     steps on that function; of a lineage step, that step; of a worklog
     message, that message and its worklog; of a snapshot (bb anchor
-    --snapshots), what it added and removed; of a mapping, its function,
+    snapshots), what it added and removed; of a mapping, its function,
     language, signature, comment, docstring and the lineage steps using it,
     marked current or earlier; of a review (the id bb
     reviews prints), that review; of a sense (bb glossary), what it says
@@ -4567,8 +4450,8 @@ def command_worklog_new(references: List[str], message: str = None):
     Examples:
 
     ```
-    bb worklog new -m "Explored faster series for pi"
-    bb worklog new compute_pi@eng calculer_pi@fra -m "Reviewed both translations"
+    bb worklog new --message="Explored faster series for pi"
+    bb worklog new compute_pi@eng calculer_pi@fra --message="Reviewed both translations"
     ```
     """
     preferred = storage_read_config()['user'].get('languages') or ['eng']
@@ -6003,7 +5886,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
     the other's: interchangeable; one passing while the other fails: it
     covers the other; both failing: incompatible. A function without
     checks claims nothing: one that passes the other's checks covers it.
-    This runs pool code, so only what you approved (bb review): a pair
+    This runs pool code, so only what you approved (bb review do): a pair
     with anything unread is `not compared (N to approve)`.
 
     With no words and no filter, every current function is listed.
@@ -6012,7 +5895,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
 
     ```
     --untested    functions without checks (checks themselves excluded)
-    --unreviewed  functions you have not approved (see bb review)
+    --unreviewed  functions you have not approved (see bb review do)
     --diverged    one lineage with several ends: two edits of one version,
                   not declared as forks (bb edit --fork), and not
                   functions of another origin that share the name
@@ -6021,7 +5904,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
                   `Pinned:` line says which, whether its lineage went on
                   since, and under which name when only one name pins it.
                   Pins are not debt and --outdated leaves them out; with
-                  --uses X, the callers of X that hold on to a version
+                  --uses=X, the callers of X that hold on to a version
     --outdated    functions using versions that are no longer current (their
                   debt: editing one brings it up to date; pins are kept),
                   and the functions above them that must follow (behind);
@@ -6029,10 +5912,10 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
                   Also versions waiting for a translation: a newer version
                   in another language, not yet translated to this one,
                   and what uses them, at any depth (waits)
-    --uses X      functions that import X directly
+    --uses=X      functions that import X directly
     --compare     run functions sharing a name against each other's checks
                   (approved code only) and say what it shows
-    --near X      the current functions closest to X (name@lang, 0x<hash>
+    --near=X      the current functions closest to X (name@lang, 0x<hash>
                   or FILE.py[@lang], a file without @lang being read in your
                   first language), closest first, each with why: structure,
                   words found, shared dependencies. Nothing is saved or run.
@@ -6120,7 +6003,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
                                                     ('--diverged', diverged), ('--unused', unused),
                                                     ('--outdated', outdated),
                                                     ('--pinned', pinned), ('--compare', compare)) if on]
-                     + ([f"--uses {uses}"] if uses else []))
+                     + ([f"--uses={uses}"] if uses else []))
     if asked:
         print(f"Search Results ({len(results)} matches for: {asked})")
     else:
@@ -6226,7 +6109,7 @@ def command_run(identifier: str, func_args: list = None):
 
     Accepts a hash or function name (with optional @lang suffix).
     Refuses unless you approved the function and its dependencies with
-    bb review, then runs the exact code that was reviewed, with the
+    bb review do, then runs the exact code that was reviewed, with the
     provided arguments (passed as strings). The return value is not
     printed: functions do their own output.
     """
@@ -7259,7 +7142,7 @@ def search_near_draft(path: str, lang: str) -> Dict[str, Any]:
 
 def command_search_near(identifier: str, limit: int = 10, as_json: bool = False):
     """
-    bb search --near X: the current functions closest to X, with why.
+    bb search --near=X: the current functions closest to X, with why.
 
     X is name@lang, 0x<hash> or FILE.py[@lang] (a file without @lang is
     read in your first bb whoami language). See search_near_rank.
@@ -7426,7 +7309,7 @@ def resolve_describe_candidates(name: str, lang: str, candidates: List[str], fol
             told = helper_describe_function(functions[func_hash], lang).split('  ', 1)[1]
         else:
             told = ""
-        said = mark if func_hash == followed else f"--pick {name}=0x{func_hash[:12]}"
+        said = mark if func_hash == followed else f"--pick={name}=0x{func_hash[:12]}"
         lines.append(f"0x{func_hash[:12]}...  {said}" + (f": {helper_one_line(told)}" if told else ""))
     return lines
 
@@ -7465,17 +7348,17 @@ def helper_ask_choice(question: str, options: List[str]) -> Optional[int]:
 
 
 def helper_parse_picks(picks: List[str] = None) -> Dict[str, str]:
-    """{name: hash prefix, without 0x} from --pick NAME=0xHASH arguments, HASH written 0x..."""
+    """{name: hash prefix, without 0x} from --pick=NAME=0xHASH arguments, HASH written 0x..."""
     parsed = {}
     for pick in picks or []:
         name, _, func_hash = pick.partition('=')
         func_hash = func_hash.lower()
         if _HASH_PREFIX_RE.fullmatch(func_hash):
-            print(f"Error: --pick {pick}: write the hash with 0x: {name}=0x{func_hash}", file=sys.stderr)
+            print(f"Error: --pick={pick}: write the hash with 0x: {name}=0x{func_hash}", file=sys.stderr)
             sys.exit(1)
         prefixed, func_hash = func_hash.startswith('0x'), func_hash.removeprefix('0x')
         if not name.isidentifier() or not prefixed or not _HASH_PREFIX_RE.fullmatch(func_hash):
-            print(f"Error: --pick {pick}: expected NAME=0xHASH (a function's hash, or its first characters)",
+            print(f"Error: --pick={pick}: expected NAME=0xHASH (a function's hash, or its first characters)",
                   file=sys.stderr)
             sys.exit(1)
         parsed[name] = func_hash
@@ -7492,7 +7375,7 @@ def helper_refuse_unused_picks(picks: Optional[Dict[str, str]], searched: Set[st
     """
     unused = sorted(set(picks or {}) - searched)
     if unused:
-        print(f"Error: --pick {', '.join(f'{name}=0x{picks[name]}' for name in unused)}: nothing in {where} is "
+        print(f"Error: --pick={', --pick='.join(f'{name}=0x{picks[name]}' for name in unused)}: nothing in {where} is "
               f"written bb.resolve(\"{unused[0]}\")"
               + (f" (it names: {', '.join(sorted(searched))})" if searched else "") + ". Nothing saved.",
               file=sys.stderr)
@@ -7591,7 +7474,7 @@ def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tup
             notes = [f"no function called {where_not}: saving is refused"]
             searched[name] = 'none'
         elif choice['how'] == 'bad pick':
-            notes = [f"--pick {bare}=0x{picks[bare]} names {'several' if choice['matching'] else 'none'} of the "
+            notes = [f"--pick={bare}=0x{picks[bare]} names {'several' if choice['matching'] else 'none'} of the "
                      f"functions called {name}: saving is refused"]
             notes += [f"  {line}" for line in resolve_describe_candidates(bare, only or lang, choice['heads'],
                                                                        choice['followed'])]
@@ -7624,7 +7507,7 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
     A name is a search, and several functions may answer to it (a fork
     that kept the name, functions of another origin). Which one is meant
     is, in order:
-    - picks[NAME], from --pick NAME=0xHASH: one of the functions called so
+    - picks[NAME], from --pick=NAME=0xHASH: one of the functions called so
       (a hash or its first characters). This is also how a function
       moves from one fork to another;
     - the one the function being edited already follows (earlier, see
@@ -7691,7 +7574,7 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
         name, _, only = search.partition('@')
         heads, candidates, chosen, followed = (choice[key] for key in ('heads', 'candidates', 'chosen', 'followed'))
         if choice['how'] == 'bad pick':
-            problems.append(f"  line {node.lineno}: --pick {name}=0x{picks[name]} names "
+            problems.append(f"  line {node.lineno}: --pick={name}=0x{picks[name]} names "
                             f"{'several' if choice['matching'] else 'none'} of the functions called '{name}':")
             problems += [f"    {line}" for line in resolve_describe_candidates(name, only or lang, heads, followed)]
             continue
@@ -8775,7 +8658,7 @@ def code_show(identifier: str):
 
     Accepts a hash or function name (with optional @lang suffix).
 
-    Above the code, '# bb:' comment lines say what is anchored (bb anchor)
+    Above the code, '# bb:' comment lines say what is anchored (bb anchor stamp)
     and signed among the function, the mapping shown and the lineage step
     that made it current; nothing is said of a record that is neither.
 
@@ -9664,7 +9547,7 @@ def command_validate_checks(identifier: str = None, unreviewed: bool = False):
     Run the checks of reviewed functions: one function, or the whole pool.
 
     Only functions whose checks, and everything those checks run, you
-    approved with bb review are run; the others are listed as not
+    approved with bb review do are run; the others are listed as not
     reviewed. Exits with status 1 when a check fails (or, for a single
     function, when it is not reviewed).
 
@@ -9702,7 +9585,7 @@ def command_validate_checks(identifier: str = None, unreviewed: bool = False):
         print("Not reviewed, checks not run:")
         for func_hash, count in not_reviewed:
             print(f"  {helper_function_label(func_hash)} 0x{func_hash} "
-                  f"({count} to approve: bb review 0x{func_hash})")
+                  f"({count} to approve: bb review do 0x{func_hash})")
 
     if failed or (identifier and not_reviewed):
         sys.exit(1)
@@ -9870,18 +9753,18 @@ def edit_prepare(text: str, lang: str, unreviewed: bool = False, picks: Dict[str
                 'resolved': resolved}
 
     # The sections were in front of you; what they import from the pool was
-    # not. Refuse to run imports you have not approved with bb review.
+    # not. Refuse to run imports you have not approved with bb review do.
     imported = {dep for _, p in [(implementation, prepared_implementation)] + checks
                 for dep in p['alias_mapping']}
     needed = {h for dep in imported for h in code_resolve_dependencies(dep)}
-    # Functions you saved yourself may run in your checks; others need bb review
+    # Functions you saved yourself may run in your checks; others need bb review do
     missing = sorted(needed - review_approvals(list(needed)) - review_load_authored())
     if missing and unreviewed:
         print(f"Warning: running {len(missing)} imported function(s) nobody reviewed "
               "(--dangerously-unreviewed).", file=sys.stderr)
     elif missing:
         raise ValueError("The edit imports functions you have not reviewed, so nothing was run:\n"
-                         + '\n'.join(f"  bb review 0x{h}" for h in missing))
+                         + '\n'.join(f"  bb review do 0x{h}" for h in missing))
 
     function = code_execute_source(implementation['source'], lang)
 
@@ -9986,7 +9869,7 @@ def helper_report_show(report: Dict[str, Any], what: str, stale: Dict[str, str] 
     stale = stale if stale is not None else ({what: report['stale']} if report.get('stale') else {})
     for where, why in stale.items():
         print(f"Stale: {why}. Saving is refused: write a new draft and make the change there.", file=sys.stderr)
-    told = {'several': "several functions answer: add --pick {name}=0xHASH, from the # bb: lines above it",
+    told = {'several': "several functions answer: add --pick={name}=0xHASH, from the # bb: lines above it",
             'none': "no function is called so",
             'bad pick': "its --pick names none, or several, of the functions called so"}
     refused = {name: why for name, why in sorted(report['searched'].items()) if why in told}
@@ -10051,7 +9934,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     run the code: a function without checks is saved without running it,
     whatever it imports. With checks, the pool functions it imports must be
     yours (saved by you with bb add or bb edit, recorded in your private
-    state) or reviewed with bb review, unless --dangerously-unreviewed (for
+    state) or reviewed with bb review do, unless --dangerously-unreviewed (for
     experiments) runs them anyway. The new
     version lists its checks, and a lineage step in the edit's language
     records that it comes after the edited one (a rename when the name
@@ -10065,9 +9948,9 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     that another name has is fine: two names may share one code, each
     following its own lineage.
 
-    --refactor ROOT then updates ROOT to the new version: every function
+    --refactor=ROOT then updates ROOT to the new version: every function
     between ROOT and the edited one gets a new version using it, as
-    `bb refactor ROOT OLD NEW` does (with --at AT, only along the path from
+    `bb refactor ROOT OLD NEW` does (with --at=AT, only along the path from
     AT to ROOT). ROOT and AT are names (resolved by lineage) or hashes, and
     ROOT must use the edited function. Without --refactor, functions using
     it keep the version they were saved with. The refactor is all or
@@ -10101,7 +9984,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     keep them apart by code or by name. Code of an older version, which
     nothing is current on, is fine.
 
-    --pick NAME=0xHASH says which function a name means when several answer
+    --pick=NAME=0xHASH says which function a name means when several answer
     to bb.resolve("NAME") (the hash or its first characters, as bb show
     and the refusal list them). A reference the function already has
     needs none: its lineage step remembers which function it follows.
@@ -10132,11 +10015,11 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
 
     ```
     bb edit compute_pi@eng
-    bb edit compute_pi@eng --comment "Faster convergence"
+    bb edit compute_pi@eng --comment="Faster convergence"
     bb edit slugify@eng          # a new function
     bb edit slugify@eng slugify.md                # write slugify.md; run again to save it
-    bb edit parse_amount@eng --refactor app@eng   # and update app to it
-    bb edit is_weekend@kab --fork -m "Friday and Saturday, as in Algeria"
+    bb edit parse_amount@eng --refactor=app@eng   # and update app to it
+    bb edit is_weekend@kab --fork --comment="Friday and Saturday, as in Algeria"
     bb edit opening@eng opening.md --show         # what saving opening.md would do
     ```
 
@@ -10591,7 +10474,7 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
     """
     Edit several functions in one markdown file, then save every one that changed.
 
-    With refactor (--refactor ROOT, e.g. app@eng), a save that went through
+    With refactor (--refactor=ROOT, e.g. app@eng), a save that went through
     then brings ROOT and everything between it and the saved functions up
     to date, as bb update ROOT does, with the same comment (all or nothing:
     what was saved stays saved when the update is refused).
@@ -10599,7 +10482,7 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
     The file is bb edit files one after another, each starting at its own
     `# name` heading: Implementation (with its bb:parent line and
     documentation) and Checks. When FILE is missing, bb writes every named
-    function into it, in the order given (--tree NAME@lang adds NAME and
+    function into it, in the order given (--tree=NAME@lang adds NAME and
     everything it uses, top down as bb tree shows them), and saves nothing.
     When FILE exists, bb saves each section as bb edit would: unchanged
     sections are skipped, a section added under a new `# name` is created,
@@ -10629,10 +10512,10 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
 
     ```
     bb scratchpad pages.md --show                         # what saving pages.md would do
-    bb scratchpad pages.md --show --pick money=0x3c26fcb1   # and with that choice
+    bb scratchpad pages.md --show --pick=money=0x3c26fcb1   # and with that choice
     bb scratchpad login_page@eng register_page@eng pages.md   # writes pages.md
-    bb scratchpad login_page@eng register_page@eng pages.md -m "sign-up pages"   # saves it
-    bb scratchpad --tree checkout_page@eng checkout.md   # a page and all it uses
+    bb scratchpad login_page@eng register_page@eng pages.md --comment="sign-up pages"   # saves it
+    bb scratchpad --tree=checkout_page@eng checkout.md   # a page and all it uses
     ```
     """
     names = list(identifiers)
@@ -10900,7 +10783,7 @@ def update_check_rewritten(base: str, new_hash: str, new_code: str, checks: List
 
     Like bb edit, nothing runs that you have not approved: the rewrite
     imports pool functions and so do its checks. Those not approved are
-    reported as failures (bb review them), unless unreviewed. The rewrite
+    reported as failures (bb review do them), unless unreviewed. The rewrite
     is the body of base with other references, and the checks call it:
     base must be approved or yours as well. The versions it leaves do not
     run and need no approval, and neither do those planned ({hash: code}):
@@ -10921,7 +10804,7 @@ def update_check_rewritten(base: str, new_hash: str, new_code: str, checks: List
         needed.update(code_resolve_dependencies(check_hash))
     missing = sorted(needed - review_approvals(list(needed)) - review_load_authored())
     if missing and not unreviewed:
-        return ["not run, review first: " + ', '.join(f"bb review 0x{h}" for h in missing)]
+        return ["not run, review first: " + ', '.join(f"bb review do 0x{h}" for h in missing)]
     results = check_run_all(new_hash, checks, source=new_code, like=base, cache=cache)
     return [f"{status} {name}: {detail}" if detail else f"{status} {name}"
             for status, name, detail in results if status != 'PASS']
@@ -10952,14 +10835,14 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
     checked first, and saved only when nothing is missing:
     - translations: nothing used, at any depth, has something newer that
       is not in NAME's language (NAME itself included);
-    - reviews: what each rewrite would use is reviewed (bb review) or
+    - reviews: what each rewrite would use is reviewed (bb review do) or
       yours, checks or not, unless --dangerously-unreviewed;
     - checks: those of every rewritten function pass.
     Otherwise everything missing is listed and nothing is saved, exit
     status 1; 0 when there was nothing to save but a translation to wait for.
 
     ```
-    bb update app@eng -m "use the new layout everywhere"
+    bb update app@eng --comment="use the new layout everywhere"
     ```
     """
     root, lang = helper_parse_identifier(identifier)
@@ -11095,7 +10978,7 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
             print(f"  {helper_function_label(old)}: 0x{old[:12]}... -> 0x{new[:12]}...", file=sys.stderr)
             for problem in problems:
                 print(f"    {problem}", file=sys.stderr)
-        print("Translate (bb translate), review (bb review) or adapt (bb edit) them, then update again.",
+        print("Translate (bb translate), review (bb review do) or adapt (bb edit) them, then update again.",
               file=sys.stderr)
         sys.exit(1)
     if not would:
@@ -11227,7 +11110,7 @@ def refactor_blockers(what_hash: str, from_hash: str, to_hash: str, all_deps: Li
     needed |= used
     missing = sorted(needed - review_approvals(list(needed)) - review_load_authored())
     if missing and not unreviewed:
-        problems.add("review first: " + ', '.join(f"bb review 0x{h}" for h in missing))
+        problems.add("review first: " + ', '.join(f"bb review do 0x{h}" for h in missing))
     return {'bases': bases, 'problems': sorted(problems)}
 
 
@@ -11261,7 +11144,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     - a version to rewrite is pinned and has moved on (rewriting it leaves
       its function with two current versions: --rewrite-pins says so on
       purpose);
-    - what would be used is not reviewed (bb review) or yours, unless
+    - what would be used is not reviewed (bb review do) or yours, unless
       unreviewed (--dangerously-unreviewed).
 
     Args:
@@ -11875,7 +11758,7 @@ def command_compile(identifier: str, debug_mode: bool = False, output_path: Opti
     Accepts a hash or function name (with optional @lang suffix).
     Compiling only writes a file, so it needs no review: running that file
     is the reader's decision, as with any script (bb run, which runs code,
-    still requires bb review). When a name is provided with @lang, debug
+    still requires bb review do). When a name is provided with @lang, debug
     mode is implicit, and functions keep their names (a hash suffix only
     where two are called alike, or a name would shadow a builtin or an
     import). The generated file can be run directly with Python or compiled separately
@@ -11940,6 +11823,282 @@ def command_compile(identifier: str, debug_mode: bool = False, output_path: Opti
     print("Compilation complete!")
 
 
+# What bb skills prints after the usage text (the module docstring, which bb --help prints)
+CLI_GUIDE = """\
+Beyond Babel normalizes Python functions into a canonical form using
+AST transformation: variables are renamed to positional placeholders
+(_bb_v_0, _bb_v_1, ...), imports are sorted, and docstrings are
+stripped before hashing. The result is a content-addressed function
+pool where identical logic always produces the same SHA-256 hash,
+regardless of variable names, comments, or human language.
+
+Typical single-user workflow:
+
+    bb init                              # initialize a new pool
+    bb add myfunction.py@eng             # add a function (English naming)
+    bb show 0x<hash>@eng                 # retrieve and display it
+    bb review do myfunction@eng          # read it, approve it, run its checks
+    bb run myfunction 3 5                # execute it with arguments
+    bb edit myfunction@eng               # edit it with its checks, save a new version
+    bb validate --checks                 # run the checks of reviewed functions
+    bb update app@eng                    # bring app and all it uses up to date
+    bb compile 0x<hash> --output=main.py # flatten into a standalone script
+
+Writing functions for the pool:
+
+- One function per file (def or async def), with its imports and, if
+  you like, a module docstring. Anything else at module level (classes,
+  constants, variables, code) is refused: put data in functions.
+- Use another pool function through `import bb`: bb.resolve("name")
+  names it (bb.latest("name") is the same), bb.ref("0x<hash>") names an
+  exact version (`from bb.pool import` is gone):
+
+      import bb
+
+      parse_amount = bb.resolve("parse_amount")  # by name
+      parse_amount = bb.ref("0x<hash>")            # or an exact version, kept
+
+  These lines go at module level, above the def, with the other imports:
+  bb refuses `import bb` and bb.resolve inside a function body (the name
+  bound above the def is what bb shows the reference by).
+
+  bb.resolve is resolved when you save (bb add, bb edit), never when the
+  function runs: the stored code holds a hash, written bb.ref("0x<hash>"),
+  so the function keeps that version. So add helpers before the
+  functions that use them.
+  - bb.resolve("name") is a search, in the language you save in (then
+    your `bb whoami language` languages, then any), for the current
+    version called name (the end of that name's lineage of edits, never
+    by date). Several functions may answer to a name (a fork that kept
+    it, functions of another origin called alike). bb does not guess:
+    at a terminal it lists them and asks which; with no terminal (input
+    or output redirected: a pipe, a capture), or
+    with --no-ask (agents and scripts: use it, a terminal may be there
+    without anyone at it), nothing is saved, exit status 1, and stderr
+    lists a `--pick=name=0xHASH` per candidate (the first characters of
+    the hash are enough; a fork says what it left and why). `bb add`,
+    `bb edit` and `bb scratchpad` take --pick; bb scratchpad never asks.
+    To choose before saving, `bb scratchpad FILE --show` (or `bb edit
+    NAME FILE --show`) saves nothing and prints the draft with, above
+    each bb.resolve, the function it would be saved on and the --pick
+    for every other one; add --pick to read a choice back.
+  - bb.resolve("name@lang") searches that language only; drafts write
+    it for a function with no name in theirs.
+  - The choice is made once. The function's lineage step records which
+    function each reference follows, so later saves ask nothing: the
+    code keeps saying bb.resolve("name") and goes on along that
+    function's lineage, through its edits and renames. `bb edit
+    app@lang --pick=name=0xHASH` moves app to another one; without
+    --pick a save never moves it. The reference is still shown as
+    bb.resolve("name"), never as bb.ref: choosing is not pinning, and
+    bb search --outdated goes on following the chosen function.
+  - bb.ref("0x<hash>") is that version, kept: it stays pinned across edits.
+    A pin is not debt: bb search --outdated does not list it. To find
+    pins: `bb search --pinned` lists the functions that hold one (a
+    `Pinned:` line each, saying whether that version's lineage went on),
+    `bb caller X` marks the callers that pin X, bb tree marks them
+    `[pinned]`, and a draft notes `# bb: pinned; the current name is
+    ...` when the name moved on. A pin belongs to a name: when two
+    names share one code, each may pin or follow on its own.
+
+  bb show and bb edit display references by name (bb.resolve). When
+  several functions answer to the name, `# bb:` comment lines above the
+  reference list them: the one followed, then each other one with its
+  --pick and where it comes from, so a reader (or an agent) can choose
+  from the draft alone. Saving an edit brings a function up to date: a
+  function keeps the versions it was saved with until someone edits it
+  (its debt, listed by bb search --outdated and noted in drafts as
+  `# bb: out of date`). `bb update app@lang` pays the debt of app and
+  everything it uses at once. What has a newer version in another
+  language only is not debt yet: whatever uses it, however far up, is
+  told it waits (`# bb: waits:` in drafts, bb search, bb update) until
+  someone translates it.
+- Checks run the function they test, with what it imports from the pool.
+  bb runs only code you have read: functions you saved yourself (bb add,
+  bb edit, recorded in your private state) and functions you approved
+  with bb review do. So a check may test a function that uses your own pool
+  functions; one that uses someone else's needs a bb review do first.
+  Running a program (bb run) or serving it still requires bb review do.
+- Arguments are positional: bb stores parameters as placeholders
+  (_bb_v_0, ...), so a keyword cannot reach them. Call pool functions,
+  the function itself and functions defined inside it without keywords
+  (several options go in one dict), and define no keyword-only
+  parameters or **kwargs. `bb add` and `bb edit` refuse such code.
+- A function is named by `name@lang` (or its hash; when several
+  functions answer to a name, commands ask for the hash). Changing it with
+  `bb add` or `bb edit` stores a new function with a new hash; functions
+  importing the old one keep using it until they are updated:
+  `bb edit name@lang --refactor=app@lang` saves the change and updates
+  everything between app and it, and lists what it rewrote (or run
+  `bb update app@lang` later: it brings app and everything it uses to
+  their current versions in one step, keeping pins). bb update, and the
+  refactor of --refactor and bb refactor, are all or nothing: they save
+  only when nothing newer is waiting for a translation, what they would
+  use is reviewed (bb review do) or yours, and, for bb update, every check
+  of what it rewrites passes. Otherwise nothing is saved, what is missing
+  is listed and the exit status is 1 (0 when bb update had nothing to
+  save but a translation to wait for). The edit of --refactor stays saved.
+- Finding functions: `bb search` alone lists every current function;
+  `bb search WORDS` searches names, docs and code; `bb latest
+  name@lang --hash` prints only the current hash (for scripts); `bb log`
+  is the history, with names. After a save, a note may list other
+  functions whose code looks like the one you saved ("NAME looks like
+  these other functions"): use one instead, or ignore the note if yours
+  is meant to be different. Small functions are never compared.
+  Before writing a function, `bb search --near=FILE.py@lang` ranks what
+  is already there by closeness to your draft (nothing is saved or run;
+  --near also takes name@lang), each with why: structure, words found,
+  shared dependencies. `bb audit` lists the near duplicates of the
+  functions in your languages, in any language.
+  Functions sharing a name are listed together, each with one
+  `Also NAME:` line per other function saying how it relates to it.
+- Versions are followed per name and per language: each name has its
+  own lineage (bb log lists the steps), so two names may share identical
+  code and each follows its own edits; a rename supersedes the old name.
+  One function may not use two names of one code (they would be one
+  alias): use one name, or give them different code. An edit in one
+  language leaves the other languages on their version until someone
+  translates it (bb latest, bb search --outdated and bb tree say "not yet
+  translated", and what uses it is told it waits).
+- One name may hold several functions, each right on its own premises.
+  `bb edit name@lang --fork --comment=why` saves another function on purpose
+  instead of a newer version: the edited one stays current, nothing
+  using it goes out of date, and the fork starts its own lineage (under
+  a new name too, if you give it one: the old name is kept). A fork
+  changes the code or the checks, and its comment says why it leaves.
+  `bb search name` then shows, for each function called name, the others
+  and their relation: forked from it, a fork of it, another end of the
+  same lineage (two edits of one version, nobody declared a fork;
+  `bb search --diverged` lists these), sharing part of its history, or
+  of another origin; with how alike their code is and how many checks
+  they share. Callers are not disturbed: each keeps following the
+  function it uses (its draft says which, and lists the others).
+- `bb translate name@lang TARGET FILE` translates through a file: when
+  FILE is missing, bb writes the function in its language with a
+  `- name -> ` line to fill in for each name (and for each pool function
+  it uses, prefilled when that one is already translated), and sections
+  for the docstring and documentation; when FILE exists, bb saves it as
+  TARGET's translation. The code and its hash do not change.
+  `bb translate --tree app@lang TARGET FILE` does it for app and
+  everything it uses in one file, a section per function not yet in
+  TARGET: a function's first Names line is its name in every caller (no
+  aliases to fill in), and nothing is saved until every section is right.
+- `bb edit name@lang FILE` works on an edit file instead of an editor:
+  when FILE is missing, bb writes the function there (a template for a
+  new name) and saves nothing; when it exists, bb saves it. The file is
+  markdown: a `## Implementation` section holding one ```python def
+  block, and an optional `## Checks` section.
+  - For a new name you may write FILE yourself in that format.
+  - For an existing function, start from the file bb writes and keep its
+    `<!-- bb:parent 0x<step> -->` line: it names the lineage step you
+    drafted from (a step id from bb log, not the function's hash).
+    A file without it, or drafted from a version that is no longer the
+    current one, is refused: write a new file and make the change there.
+  - After a save, bb rewrites FILE in stored form (single quotes, its own
+    line breaks, `# bb:` notes) so you can go on editing it: read it again
+    before changing it rather than editing the text you remember.
+  - The documentation is the prose under `## Implementation`, before the
+    code (per language, outside the hash). Each check is a `###` section
+    whose function takes the implementation as its only argument and
+    states what must hold with assert (at least one; it passes when it
+    runs without raising, its return value is ignored); checks run when
+    you save and are part of the definition (changing them gives another
+    function, with another hash). A check does not
+    import what it tests, so the same check can test a fork or another
+    function with the same contract. Checks are worth it for central
+    functions (many callers, see `bb caller`) and tricky logic, less for
+    plain views. A file with every part (bb adds the bb:parent line):
+
+      # parse_amount
+
+      ## Implementation
+
+      Turns what a user typed in a price or quantity field into a number of
+      cents. Every form that takes money calls it, so it accepts the usual
+      ways people type amounts ("12", "12.5", "12,50", " 1 200.00 ") and
+      returns None for anything else, never raising: the caller shows the
+      form error.
+
+      ```python def
+      def parse_amount(text):
+          \"\"\"The amount typed in text, in cents, or None when it is not an amount.\"\"\"
+          cleaned = text.strip().replace(' ', '').replace(',', '.')
+          if not cleaned or cleaned.count('.') > 1:
+              return None
+          whole, _, cents = cleaned.partition('.')
+          if not whole.isdigit() or (cents and (not cents.isdigit())) or len(cents) > 2:
+              return None
+          return int(whole) * 100 + int(cents.ljust(2, '0') or 0)
+      ```
+
+      ## Checks
+
+      ### check_rejects_garbage
+
+      ```python def
+      def check_rejects_garbage(parse):
+          \"\"\"Anything that is not an amount gives None instead of raising.\"\"\"
+          assert all((parse(text) is None for text in ['', 'abc', '1.2.3', '-5', '1.999']))
+      ```
+
+      ### check_reads_common_forms
+
+      ```python def
+      def check_reads_common_forms(parse):
+          \"\"\"Whole, decimal point, decimal comma and spaced thousands all read right.\"\"\"
+          assert parse('12') == 1200
+          assert parse('12.5') == 1250
+          assert parse('12,50') == 1250
+          assert parse(' 1 200.00 ') == 120000
+      ```
+
+- `bb scratchpad a@lang b@lang FILE` does the same for several functions
+  in one file: the sections are edit files one after another, each from
+  its own `# name` heading. When FILE is missing bb writes them all
+  (`--tree=name@lang` adds a function and everything it uses); when it
+  exists, bb saves every section that changed, functions before the
+  sections that use them, and stops at the first that cannot be saved.
+  `--comment=why --refactor=app@lang` then brings app and everything between it and
+  the saved functions up to date (bb update app@lang).
+  Add a function by adding a `# new_name` section (a section that is only
+  a ```python def block needs no `## Implementation` heading). Edit related functions
+  together this way rather than one draft each. Saving an existing file
+  needs no names (`bb scratchpad FILE --comment=why`): its language is the first of
+  your `bb whoami` languages unless a NAME@lang says otherwise.
+- Context: `bb tree name@lang` shows what a function uses, down to the
+  leaves, with each one's docstring, and marks what is `[out of date]`,
+  `[behind]`, `[pinned]` or `[not yet translated ...]`; `bb caller
+  name@lang` shows the current versions that use it (`--all` adds replaced
+  ones), so it lists nothing once a name is unused. Look at both before
+  changing a function.
+
+Functions are stored in $BB_DIRECTORY/pool/ (default: ~/.local/bb/pool/):
+pool/functions/ holds JSON objects with the normalized code, pool/mappings/
+the per-language name mappings, and pool/lineage/ the lineage steps that
+say which version of each name comes after which. Each language mapping
+preserves the original variable names, docstring, and BB import aliases,
+allowing the same function to be displayed in any language that has been
+added or translated.
+
+Worklogs live in $BB_DIRECTORY/worklog/, unfinished edits in
+$BB_DIRECTORY/edit/, signed reviews in $BB_DIRECTORY/review/ and the
+shared list of peers in $BB_DIRECTORY/trust/. bb does not manage history or sharing: track
+$BB_DIRECTORY with git and use git's own commands to share it.
+
+With a signing key (bb whoami signing-key), what you save is signed
+(ssh-keygen): functions, mappings, lineage steps, worklogs and the reviews
+you give. bb log, bb show and bb review list say whether a signature is by a
+peer you trust (bb trust).
+
+Records are written once and say when themselves ('created'). bb anchor stamp
+has it attested: an OpenTimestamps proof next to each file (FILE.anchored.ots) that
+it existed when a given Bitcoin block was mined. It is the only command
+that reaches the network, through the OpenTimestamps client (ots, or the
+command in $BB_OTS). It also anchors a snapshot, the list of every file,
+in $BB_DIRECTORY/anchor/: a record removed later is seen (bb anchor status).
+"""
+
+
 def _skills_parse_docstring(func):
     """Extract title and body from a function's docstring, stripping Args/Returns blocks."""
     import textwrap
@@ -11966,466 +12125,260 @@ def _skills_parse_docstring(func):
     return title, body
 
 
-def _skills_format_arg_usage(action):
-    """Format a single argparse action for usage line display."""
-    if action.option_strings:
-        if action.nargs == 0:
-            return f"[{action.option_strings[0]}]"
-        metavar = action.metavar or action.dest.upper()
-        return f"[{action.option_strings[0]} {metavar}]"
-    metavar = action.metavar or action.dest
-    if action.nargs == '?':
-        return f"[{metavar}]"
-    elif action.nargs == '*':
-        return f"[{metavar}...]"
-    elif action.nargs == '+':
-        return f"{metavar} [{metavar}...]"
-    return f"<{metavar}>"
-
-
 def command_skills():
-    """Generate a skills reference document from argparse introspection."""
-    parser = _build_parser()
-
-    # Find the main subparsers action
-    subparsers_action = None
-    for action in parser._subparsers._actions:
-        if isinstance(action, argparse._SubParsersAction):
-            subparsers_action = action
-            break
-
-    if not subparsers_action:
-        print("No commands found", file=sys.stderr)
-        sys.exit(1)
-
-    # Map command names to handler functions for docstring extraction
-    handler_map = {
-        'init': command_init,
-        'whoami': command_whoami,
-        'add': code_add,
-        'show': code_show,
-        'translate': command_translate,
-        'rm': command_rm,
-        'run': command_run,
-        'edit': command_edit,
-        'review': command_review,
-        'reviews': command_reviews,
-        'anchor': command_anchor,
-        'log': command_log,
-        'search': command_search,
-        'latest': command_latest,
-        'validate': schema_validate_directory,
-        'caller': command_caller,
-        'tree': command_tree,
-        'refactor': command_refactor,
-        'scratchpad': command_scratchpad,
-        'update': command_update,
-        'compile': command_compile,
-        'glossary': command_glossary,
-    }
-
-    # Map worklog subcommand names to handler functions
-    worklog_handler_map = {
-        'new': command_worklog_new,
-        'translate': command_worklog_translate,
-        'list': command_worklog_list,
-        'show': command_worklog_show,
-    }
-
-    trust_handler_map = {
-        'add': command_trust_add,
-        'remove': command_trust_remove,
-        'list': command_trust_list,
-        'publish': command_trust_publish,
-        'import': command_trust_import,
-    }
-
-    nested_handler_maps = {
-        'worklog': worklog_handler_map,
-        'trust': trust_handler_map,
-    }
-
-    lines = []
-    lines.append("# bb Skills")
-    lines.append("")
-
-    # Include module docstring as introduction
-    import textwrap
-    module_doc = sys.modules[__name__].__doc__
-    if module_doc:
-        lines.append(textwrap.dedent(module_doc).strip())
-        lines.append("")
-
-    for cmd_name, cmd_parser in subparsers_action.choices.items():
-        if cmd_name == 'skills':
-            continue
-
-        # Get docstring from handler function, fall back to argparse help
-        handler = handler_map.get(cmd_name)
+    """Generate a skills reference document: the usage text, the guide, then each command."""
+    print("# bb Skills\n")
+    print("```\n" + __doc__.strip() + "\n```\n")
+    print(CLI_GUIDE)
+    sections: Dict[Callable, List[str]] = {}  # one for the subcommands sharing a handler
+    for command, (handler, _, _, _) in CLI_COMMANDS.items():
+        if command != ('skills',):
+            sections.setdefault(handler, []).append(f"`bb {' '.join(command)}`")
+    for handler, commands in sections.items():
         title, body = _skills_parse_docstring(handler)
-        if not title:
-            # Fallback: use argparse help string from pseudo-actions
-            for pa in subparsers_action._choices_actions:
-                if pa.dest == cmd_name:
-                    title = pa.help or ""
-                    break
-
-        # Check for nested subcommands
-        nested_action = None
-        for action in cmd_parser._actions:
-            if isinstance(action, argparse._SubParsersAction):
-                nested_action = action
-                break
-
-        # Build usage and args for the main command
-        usage_parts = [f"bb {cmd_name}"]
-        arg_descriptions = []
-
-        for action in cmd_parser._actions:
-            if isinstance(action, (argparse._HelpAction, argparse._SubParsersAction)):
-                continue
-            usage_parts.append(_skills_format_arg_usage(action))
-
-            if action.option_strings:
-                name = "/".join(action.option_strings)
-                optional = True
-            else:
-                name = f"`{action.metavar or action.dest}`"
-                optional = action.nargs in ('?', '*')
-
-            desc = action.help or ""
-            if action.choices:
-                desc += f" (choices: {', '.join(str(c) for c in action.choices)})"
-            arg_descriptions.append((name, optional, desc))
-
-        lines.append(f"## `bb {cmd_name}` — {title}")
-        lines.append("")
-        lines.append("```")
-        lines.append(" ".join(usage_parts))
-        lines.append("```")
-        lines.append("")
-
-        if arg_descriptions:
-            for name, optional, desc in arg_descriptions:
-                opt_marker = " *(optional)*" if optional else ""
-                lines.append(f"- **{name}**{opt_marker}: {desc}")
-            lines.append("")
-
+        print(f"## {', '.join(commands)} — {title}\n")
         if body:
-            lines.append(body)
-            lines.append("")
-
-        # Handle nested subcommands (e.g., worklog new/translate/list/show)
-        if nested_action:
-            for sub_name, sub_parser in nested_action.choices.items():
-                sub_handler = nested_handler_maps.get(cmd_name, {}).get(sub_name)
-                sub_title, sub_body = _skills_parse_docstring(sub_handler)
-
-                sub_usage = [f"bb {cmd_name} {sub_name}"]
-                sub_args = []
-
-                for sub_action in sub_parser._actions:
-                    if isinstance(sub_action, argparse._HelpAction):
-                        continue
-                    sub_usage.append(_skills_format_arg_usage(sub_action))
-
-                    if sub_action.option_strings:
-                        name = "/".join(sub_action.option_strings)
-                        optional = True
-                    else:
-                        name = f"`{sub_action.metavar or sub_action.dest}`"
-                        optional = sub_action.nargs in ('?', '*')
-
-                    desc = sub_action.help or ""
-                    sub_args.append((name, optional, desc))
-
-                lines.append(f"### `bb {cmd_name} {sub_name}` — {sub_title}")
-                lines.append("")
-                lines.append("```")
-                lines.append(" ".join(sub_usage))
-                lines.append("```")
-                lines.append("")
-
-                if sub_args:
-                    for name, optional, desc in sub_args:
-                        opt_marker = " *(optional)*" if optional else ""
-                        lines.append(f"- **{name}**{opt_marker}: {desc}")
-                    lines.append("")
-
-                if sub_body:
-                    lines.append(sub_body)
-                    lines.append("")
-
-        lines.append("---")
-        lines.append("")
-
-    print("\n".join(lines))
+            print(body + "\n")
+        print("---\n")
 
 
-def _build_parser():
-    """Build and return the argparse parser for bb."""
-    parser = argparse.ArgumentParser(description='bb - Function pool manager')
-    subparsers = parser.add_subparsers(dest='command', help='Commands')
+def cli_read(arguments: List[str]) -> Tuple[List[Tuple[str, Any]], List[str], List[str]]:
+    """
+    Split arguments into (keywords, standalone, extra), as in mutation.py.
 
-    # Init command
-    init_parser = subparsers.add_parser('init', help='Initialize bb directory and config')
-
-    # Whoami command
-    whoami_parser = subparsers.add_parser('whoami', help='Get or set user configuration')
-    whoami_parser.add_argument('subcommand', choices=['name', 'email', 'signing-key', 'language'],
-                               help='Configuration field to get/set')
-    whoami_parser.add_argument('value', nargs='*', help='New value(s) to set (omit to get current value)')
-
-    # Add command
-    add_parser = subparsers.add_parser('add', help='Add a function to the pool')
-    add_parser.add_argument('file', help='Path to Python file with @lang suffix (e.g., file.py@eng)')
-    add_parser.add_argument('--comment', default='', help='Optional comment explaining this mapping variant')
-    add_parser.add_argument('--no-ask', dest='no_ask', action='store_true',
-                            help='Never ask which function a name means, even at a terminal: refuse and list the --pick for each')
-    add_parser.add_argument('--term', metavar='NAME=0xHASH', action='append', default=[],
-                            help='The sense NAME is used in (NAME=none: no sense); repeatable')
-    add_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
-                            help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
-    add_parser.add_argument('--no-glossary', dest='glossary', action='store_false',
-                            help='Link no new name to a sense (links it already had are kept; --term still applies)')
-
-    # Show command
-    show_parser = subparsers.add_parser('show', help='Show a function from the pool')
-    show_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang (e.g., compute_pi@eng, 0x1a994e...@eng, 0x1a994e...@eng@0x3c26fc...)')
-
-    # Translate command
-    translate_parser = subparsers.add_parser('translate', help='Add translation for existing function')
-    translate_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name with @lang suffix (e.g., compute_pi@eng)')
-    translate_parser.add_argument('target_lang', help='Target language code (e.g., fra, spa)')
-    translate_parser.add_argument('file', nargs='?', default=None,
-                                  help='Translation file instead of prompts: written when missing, saved from when present')
-    translate_parser.add_argument('-r', '--recursive', action='store_true', help='Recursively translate dependencies')
-    translate_parser.add_argument('--tree', action='store_true',
-                                  help='Translate IDENTIFIER and everything it uses in one FILE (one name per function)')
-    translate_parser.add_argument('--comment', '-m', default=None, help='Comment for the translation (with FILE)')
-    translate_parser.add_argument('--term', metavar='NAME=0xHASH', action='append', default=[],
-                                  help='The sense a target name is used in (NAME=none: no sense); repeatable')
-    translate_parser.add_argument('--no-ask', dest='no_ask', action='store_true',
-                                  help='Never ask which sense a name is used in')
-    translate_parser.add_argument('--no-glossary', dest='glossary', action='store_false',
-                                  help='Link no new name to a sense')
-
-    # Rm command
-    rm_parser = subparsers.add_parser('rm', help='Remove function or language mapping')
-    rm_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang to remove only that language')
-
-    # Run command
-    run_parser = subparsers.add_parser('run', help='Execute a function from the pool')
-    run_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang (e.g., compute_pi@eng)')
-    run_parser.add_argument('func_args', nargs='*', help='Arguments to pass to function')
-
-    # Edit command
-    scratchpad_parser = subparsers.add_parser('scratchpad', help='Edit several functions in one file, then save them')
-    scratchpad_parser.add_argument('names', nargs='*', metavar='NAME@lang', help='Functions to put in the file')
-    scratchpad_parser.add_argument('file', metavar='FILE', help='The scratchpad: written when missing, saved when present')
-    scratchpad_parser.add_argument('--tree', metavar='NAME@lang', default=None,
-                                   help='Add NAME and everything it uses, as bb tree shows them')
-    scratchpad_parser.add_argument('--comment', '-m', default=None, help='Comment for every version saved')
-    scratchpad_parser.add_argument('--refactor', metavar='ROOT', default=None,
-                                   help='After saving, bring ROOT (e.g. app@eng) and everything it uses up to date')
-    scratchpad_parser.add_argument('--term', metavar='NAME=0xHASH', action='append', default=[],
-                                   help='The sense NAME is used in (NAME=none: no sense); repeatable')
-    scratchpad_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
-                                   help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
-    scratchpad_parser.add_argument('--no-glossary', dest='glossary', action='store_false',
-                                   help='Link no new name to a sense (links already there are kept)')
-    scratchpad_parser.add_argument('--show', action='store_true',
-                                   help='Save nothing: print the scratchpad as a save would read it, each name with the function it means and the --pick for the others')
-    scratchpad_parser.add_argument('--dangerously-unreviewed', dest='unreviewed', action='store_true',
-                                   help='Run checks even on unreviewed functions they import')
-
-    edit_parser = subparsers.add_parser('edit', help='Edit a function and its checks, then save a new version')
-    edit_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang (e.g., compute_pi@eng)')
-    edit_parser.add_argument('file', nargs='?', default=None,
-                             help='Edit file instead of $EDITOR: written when missing, saved from when present')
-    edit_parser.add_argument('--comment', '-m', default=None, help='Comment for the new version (asked when omitted)')
-    edit_parser.add_argument('--refactor', metavar='ROOT', default=None,
-                             help='Then update ROOT (a function using it, e.g. app@eng) to the new version')
-    edit_parser.add_argument('--no-glossary', dest='glossary', action='store_false',
-                             help='Link no new name to a sense (links already there are kept)')
-    edit_parser.add_argument('--fork', action='store_true',
-                             help='Save another function on purpose: the edited one stays current')
-    edit_parser.add_argument('--no-ask', dest='no_ask', action='store_true',
-                             help='Never ask which function a name means, even at a terminal: refuse and list the --pick for each')
-    edit_parser.add_argument('--term', metavar='NAME=0xHASH', action='append', default=[],
-                             help='The sense NAME is used in (NAME=none: no sense); repeatable')
-    edit_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
-                             help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
-    edit_parser.add_argument('--show', action='store_true',
-                             help='Save nothing: print the draft as a save would read it, each name with the function it means and the --pick for the others')
-    edit_parser.add_argument('--at', metavar='AT', default=None,
-                             help='With --refactor: only along the path from AT to ROOT')
-    edit_parser.add_argument('--dangerously-unreviewed', dest='unreviewed', action='store_true',
-                             help='Run imported functions nobody reviewed (for experiments)')
+    An argument starting with '-' is a keyword: '--key=value' gives
+    ('--key', 'value'), a bare '--flag' gives ('--flag', True). The others
+    are standalone. After '--', everything is extra.
+    """
+    keywords = []
+    standalone = []
+    for i, arg in enumerate(arguments):
+        if arg == "--":
+            return (keywords, standalone, list(arguments[i + 1:]))
+        if arg.startswith("-"):
+            eq = arg.find("=")
+            if eq == -1:
+                keywords.append((arg, True))
+            else:
+                keywords.append((arg[:eq], arg[eq + 1:]))
+        else:
+            standalone.append(arg)
+    return (keywords, standalone, [])
 
 
-    # Review command
-    review_parser = subparsers.add_parser('review', help='Read, run the checks of, and approve or reject functions')
-    review_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang')
-    review_parser.add_argument('--comment', '-m', default="", help='Comment stored in your signed reviews')
+# What each command takes: (handler, fewest arguments, most arguments (None: any), options).
+# An option is a flag (None), takes a value (its name in the usage text) or, when that
+# name ends in '...', takes one each time it is repeated. The usage text says the same.
+_CLI_SAVE = {'--pick': 'NAME=0xHASH...', '--term': 'NAME=0xHASH...', '--no-glossary': None}
+_CLI_JSON = {'--json': None}
+CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str, Optional[str]]]] = {
+    ('init',): (command_init, 0, 0, {}),
+    ('whoami', 'name'): (command_whoami, 0, 1, {}),
+    ('whoami', 'email'): (command_whoami, 0, 1, {}),
+    ('whoami', 'signing-key'): (command_whoami, 0, 1, {}),
+    ('whoami', 'language'): (command_whoami, 0, None, {}),
+    ('add',): (code_add, 1, 1, {'--comment': 'TEXT', '--no-ask': None, **_CLI_SAVE}),
+    ('edit',): (command_edit, 1, 2, {'--comment': 'TEXT', '--show': None, '--fork': None, '--refactor': 'ROOT',
+                                     '--at': 'AT', '--no-ask': None, '--dangerously-unreviewed': None,
+                                     **_CLI_SAVE}),
+    ('scratchpad',): (command_scratchpad, 1, None, {'--tree': 'NAME@LANG', '--comment': 'TEXT', '--show': None,
+                                                    '--refactor': 'ROOT', '--dangerously-unreviewed': None,
+                                                    **_CLI_SAVE}),
+    ('worklog', 'new'): (command_worklog_new, 0, None, {'--message': 'TEXT'}),
+    ('worklog', 'translate'): (command_worklog_translate, 2, 2, {'--message': 'TEXT'}),
+    ('worklog', 'list'): (command_worklog_list, 0, 0, {}),
+    ('worklog', 'show'): (command_worklog_show, 1, 1, {}),
+    ('run',): (command_run, 1, None, {}),
+    ('compile',): (command_compile, 1, 1, {'--output': 'FILE', '--debug': None}),
+    ('show',): (code_show, 1, 1, {}),
+    ('search',): (command_search, 0, None, {
+        '--all': None, '--untested': None, '--unreviewed': None, '--unused': None, '--pinned': None,
+        '--outdated': None, '--diverged': None, '--compare': None, '--uses': 'X', '--near': 'X',
+        '--limit': 'N', **_CLI_JSON}),
+    ('latest',): (command_latest, 1, 2, {'--hash': None, **_CLI_JSON}),
+    ('log',): (command_log, 0, 1, {}),
+    ('tree',): (command_tree, 1, 1, _CLI_JSON),
+    ('caller',): (command_caller, 1, 1, {'--all': None, **_CLI_JSON}),
+    ('audit',): (command_audit, 0, 0, _CLI_JSON),
+    ('translate',): (command_translate, 2, 3, {
+        '--recursive': None, '--tree': None, '--comment': 'TEXT', '--term': 'NAME=0xHASH...',
+        '--no-ask': None, '--no-glossary': None}),
+    ('glossary', 'new'): (command_glossary_new, 2, 2, {'--comment': 'TEXT', '--force': None}),
+    ('glossary', 'show'): (command_glossary_show, 1, 1, {}),
+    ('glossary', 'synonyms'): (glossary_report_synonyms, 0, 1, {}),
+    ('glossary', 'homonyms'): (glossary_report_homonyms, 0, 1, {}),
+    ('update',): (command_update, 1, 1, {'--comment': 'TEXT', '--dangerously-unreviewed': None}),
+    ('refactor',): (command_refactor, 3, 4, {'--comment': 'TEXT', '--rewrite-pins': None,
+                                             '--dangerously-unreviewed': None}),
+    ('review', 'do'): (command_review, 1, 1, {'--comment': 'TEXT'}),
+    ('review', 'list'): (command_reviews, 1, 1, _CLI_JSON),
+    ('trust', 'add'): (command_trust_add, 2, 2, {}),
+    ('trust', 'remove'): (command_trust_remove, 1, 1, {}),
+    ('trust', 'list'): (command_trust_list, 0, 0, {}),
+    ('trust', 'publish'): (command_trust_publish, 0, 0, {}),
+    ('trust', 'import'): (command_trust_import, 0, 0, {}),
+    ('anchor', 'stamp'): (command_anchor, 0, 1, {}),
+    ('anchor', 'upgrade'): (command_anchor, 0, 1, {}),
+    ('anchor', 'status'): (command_anchor, 0, 1, {}),
+    ('anchor', 'verify'): (command_anchor, 0, 1, {}),
+    ('anchor', 'snapshots'): (command_anchor, 0, 0, {}),
+    ('validate',): (schema_validate_directory, 0, 1, {'--all': None, '--checks': None,
+                                                      '--dangerously-unreviewed': None}),
+    ('rm',): (command_rm, 1, 1, {}),
+    ('skills',): (command_skills, 0, 0, {}),
+}
 
-    # Reviews command
-    anchor_parser = subparsers.add_parser(
-        'anchor', help='Anchor the records in Bitcoin with OpenTimestamps (FILE.pending.ots, then FILE.anchored.ots)',
-        description="Stamp every JSON file of the pool, the worklogs and the reviews that has no proof yet. "
-                    "Runs the OpenTimestamps client: ots, or the command in $BB_OTS.")
-    anchor_parser.add_argument('identifier', nargs='?', help='Only this function: hash (0x...), hash prefix (0x...), or name, with optional @lang')
-    anchor_mode = anchor_parser.add_mutually_exclusive_group()
-    anchor_mode.add_argument('--upgrade', action='store_true', help='Complete the pending proofs')
-    anchor_mode.add_argument('--status', action='store_true', help='Count what is anchored, without the network')
-    anchor_mode.add_argument('--verify', action='store_true',
-                             help='Check each complete proof against Bitcoin (the client needs a Bitcoin node)')
-    anchor_mode.add_argument('--snapshots', action='store_true',
-                             help='List every snapshot of the pool and what each removed')
 
-    reviews_parser = subparsers.add_parser('reviews', help='Show who reviewed a function, with signature status')
-    reviews_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang')
-    reviews_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
+# Short options, no longer accepted: what to write instead
+CLI_SHORT_OPTIONS = {'-h': '--help', '-m': '--comment=TEXT', '-o': '--output=FILE', '-r': '--recursive',
+                     '-a': '--all'}
 
-    # Trust command with subcommands
-    trust_parser = subparsers.add_parser('trust', help='Manage the peers whose signed reviews you trust')
-    trust_subparsers = trust_parser.add_subparsers(dest='trust_command', help='Trust subcommands')
-    trust_add_parser = trust_subparsers.add_parser('add', help='Trust a peer (private list)')
-    trust_add_parser.add_argument('email', help='Email the peer signs with')
-    trust_add_parser.add_argument('key', help='SSH public key, or path of a .pub file')
-    trust_remove_parser = trust_subparsers.add_parser('remove', help='Stop trusting a peer')
-    trust_remove_parser.add_argument('email', help='Email of the peer')
-    trust_subparsers.add_parser('list', help='List the peers you trust')
-    trust_subparsers.add_parser('publish', help='Add yourself to the shared list of peers')
-    trust_subparsers.add_parser('import', help='Import peers from the shared list, one by one')
 
-    # Log command
-    log_parser = subparsers.add_parser('log', help='Show functions and worklogs, newest first')
-    log_parser.add_argument('identifier', nargs='?', help="Only this name's history (NAME or NAME@lang), or what "
-                                                    "a 0x... hash or prefix names: a function, lineage step, worklog "
-                                                    "message, snapshot, mapping, review or sense")
+def cli_refuse(message: str):
+    """Say what is wrong with the command line and where the usage is, exit status 1."""
+    print(f"Error: {message}\nSee: bb --help", file=sys.stderr)
+    sys.exit(1)
 
-    # Audit command
-    audit_parser = subparsers.add_parser('audit', help='Near duplicates of the functions in your languages')
-    audit_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
 
-    # Search command
-    search_parser = subparsers.add_parser('search', help='Search functions by words, status and architecture')
-    search_parser.add_argument('query', nargs='*', help='Words that must all appear (any language)')
-    search_parser.add_argument('--all', dest='all_versions', action='store_true',
-                               help='Include superseded versions (a later version came after them)')
-    search_parser.add_argument('--untested', action='store_true', help='Only functions without checks')
-    search_parser.add_argument('--pinned', action='store_true',
-                               help='Only functions that pin a version on purpose (bb.ref)')
-    search_parser.add_argument('--unreviewed', action='store_true', help='Only functions you have not approved')
-    search_parser.add_argument('--diverged', action='store_true', help='Only lineages with several ends, not declared as forks')
-    search_parser.add_argument('--unused', action='store_true',
-                               help='Only functions nothing imports and nothing uses as a check')
-    search_parser.add_argument('--uses', metavar='X', default=None, help='Only functions that import X directly')
-    search_parser.add_argument('--outdated', action='store_true',
-                               help='Only functions using versions that are no longer current (pins excluded)')
-    search_parser.add_argument('--compare', action='store_true',
-                               help="Run functions sharing a name against each other's checks "
-                                    "(approved code only): interchangeable, covers, incompatible")
-    search_parser.add_argument('--near', metavar='X', default=None,
-                               help='Rank functions by closeness to X: name@lang, 0x<hash> or FILE.py[@lang]')
-    search_parser.add_argument('--limit', type=int, default=None, help='With --near: how many to list (10)')
-    search_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
+def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, Any]]:
+    """
+    (command, arguments, options) of a command line, checked against CLI_COMMANDS.
 
-    # Latest command
-    latest_parser = subparsers.add_parser('latest', help='Find most recent version of function by name')
-    latest_parser.add_argument('name', help='Function name to find (or name@lang)')
-    latest_parser.add_argument('lang', nargs='?', help='Optional language code to filter (e.g., eng, fra)')
-    latest_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
-    latest_parser.add_argument('--hash', dest='hash_only', action='store_true',
-                               help='Print only the hashes of current versions, one per line')
+    --help, or no argument at all, prints the usage text (the module
+    docstring) and exits 0. A group named without a subcommand prints it
+    and exits 1. Anything else that does not fit is refused.
+    """
+    keywords, standalone, extra = cli_read(argv)
+    if not argv or any(key == '--help' for key, _ in keywords):
+        print(__doc__.strip())
+        sys.exit(0)
+    words = standalone + extra
+    short = next((key for key, _ in keywords if key in CLI_SHORT_OPTIONS), None)
+    if short:
+        long = CLI_SHORT_OPTIONS[short]
+        if words[:1] == ['worklog']:
+            long = long.replace('--comment', '--message')
+        cli_refuse(f"there is no {short}: write {long}")
+    if words[:1] == ['anchor']:
+        for mode in ('upgrade', 'status', 'verify', 'snapshots'):
+            if any(key == f'--{mode}' for key, _ in keywords):
+                cli_refuse(f"there is no --{mode}: use bb anchor {mode}")
+    if words[:1] == ['glossary']:
+        for report in ('synonyms', 'homonyms'):
+            if any(key == f'--{report}' for key, _ in keywords):
+                cli_refuse(f"there is no --{report}: use bb glossary {report}")
+    if not words:
+        cli_refuse("no command given")
+    command = tuple(words[:1])
+    if command not in CLI_COMMANDS:
+        group = [c[1] for c in CLI_COMMANDS if c[0] == words[0] and len(c) == 2]
+        if words[0] == 'reviews':
+            cli_refuse("there is no 'bb reviews': use bb review list FUNCTION")
+        if not group:
+            cli_refuse(f"unknown command '{words[0]}'")
+        if len(words) == 1:
+            print(__doc__.strip(), file=sys.stderr)
+            sys.exit(1)
+        command = tuple(words[:2])
+        if command not in CLI_COMMANDS:
+            moved = {'review': 'bb review do FUNCTION', 'glossary': 'bb glossary show NAME@LANG',
+                     'anchor': 'bb anchor stamp FUNCTION'}.get(words[0])
+            if moved:
+                cli_refuse(f"unknown subcommand 'bb {words[0]} {words[1]}': use {moved}")
+            cli_refuse(f"unknown subcommand 'bb {words[0]} {words[1]}' (it has: {', '.join(group)})")
+    arguments = words[len(command):]
+    name = 'bb ' + ' '.join(command)
+    _, fewest, most, known = CLI_COMMANDS[command]
 
-    # Worklog command with subcommands
-    worklog_parser = subparsers.add_parser('worklog', help='Write, translate and list worklogs')
-    worklog_subparsers = worklog_parser.add_subparsers(dest='worklog_command', help='Worklog subcommands')
+    options: Dict[str, Any] = {}
+    for key, value in keywords:
+        if key not in known:
+            hint = "" if command != ('run',) else f" (to pass it to the function: bb run FUNCTION -- {key})"
+            cli_refuse(f"{name} has no option {key}{hint}")
+        kind = known[key]
+        if kind is None:
+            if value is not True:
+                cli_refuse(f"{key} takes no value")
+            options[key] = True
+            continue
+        if value is True:
+            cli_refuse(f"{key} needs a value, written {key}={kind.removesuffix('...')}")
+        if kind.endswith('...'):
+            options.setdefault(key, []).append(value)
+        else:
+            options[key] = value
 
-    worklog_new_parser = worklog_subparsers.add_parser('new', help='Create a worklog in your preferred language')
-    worklog_new_parser.add_argument('references', nargs='*',
-                                    help='Translations to attach: name@lang, hash@lang or hash@lang@mapping_hash; '
-                                         'hashes are written 0x..., in full or as a prefix')
-    worklog_new_parser.add_argument('--message', '-m', default=None, help='Message (asked in $EDITOR when omitted)')
+    if len(arguments) < fewest:
+        cli_refuse(f"{name}: an argument is missing")
+    if most is not None and len(arguments) > most:
+        cli_refuse(f"{name}: unexpected argument '{arguments[most]}'")
+    return command, arguments, options
 
-    worklog_translate_parser = worklog_subparsers.add_parser('translate', help='Translate a worklog message')
-    worklog_translate_parser.add_argument('identifier', help='Worklog uuid or unique prefix')
-    worklog_translate_parser.add_argument('lang', help='Target language code (e.g., fra)')
-    worklog_translate_parser.add_argument('--message', '-m', default=None, help='Message (asked in $EDITOR when omitted)')
 
-    worklog_subparsers.add_parser('list', help='List every worklog, newest first')
+def main_search(query: List[str], options: Dict[str, Any]):
+    """bb search: ranking by closeness (--near) or the filtered search."""
+    near, limit = options.get('--near'), options.get('--limit')
+    as_json = options.get('--json', False)
+    if limit is not None:
+        try:
+            limit = int(limit)
+        except ValueError:
+            cli_refuse(f"--limit takes a number, not '{limit}'")
+    if near is not None:
+        if query or set(options) - {'--near', '--limit', '--json'}:
+            print("Error: --near takes no words and no other filter (only --limit and --json)", file=sys.stderr)
+            sys.exit(1)
+        command_search_near(near, limit=10 if limit is None else limit, as_json=as_json)
+        return
+    if limit is not None:
+        print("Error: --limit goes with --near", file=sys.stderr)
+        sys.exit(1)
+    command_search(query, all_versions=options.get('--all', False), as_json=as_json,
+                   untested=options.get('--untested', False), unreviewed=options.get('--unreviewed', False),
+                   diverged=options.get('--diverged', False), unused=options.get('--unused', False),
+                   uses=options.get('--uses'), outdated=options.get('--outdated', False),
+                   pinned=options.get('--pinned', False), compare=options.get('--compare', False))
 
-    worklog_show_parser = worklog_subparsers.add_parser('show', help='Show a worklog')
-    worklog_show_parser.add_argument('identifier', help='Worklog uuid or unique prefix, with optional @lang')
 
-    # Validate command
-    validate_parser = subparsers.add_parser('validate', help='Validate function or entire bb directory')
-    validate_parser.add_argument('identifier', nargs='?', help='Hash or hash prefix (0x...), or name to validate (omit for whole directory)')
-    validate_parser.add_argument('--checks', action='store_true',
-                                 help='Run the checks of functions you approved with bb review')
-    validate_parser.add_argument('--dangerously-unreviewed', action='store_true',
-                                 help='With --checks: run every check, approved or not. Only on a disposable '
-                                      'machine without secrets, such as CI')
-    validate_parser.add_argument('--all', '-a', action='store_true',
-                                 help='Validate entire bb directory including pool and config')
+def main_validate(identifier: Optional[str], whole: bool, checks: bool, unreviewed: bool):
+    """bb validate: the whole directory, one function, or the checks."""
+    if unreviewed and not checks:
+        print("Error: --dangerously-unreviewed only applies to --checks", file=sys.stderr)
+        sys.exit(1)
+    if checks:
+        command_validate_checks(identifier, unreviewed=unreviewed)
+    elif whole or not identifier:
+        # Validate entire directory
+        is_valid, errors, stats = schema_validate_directory()
+        print("BB Directory Validation")
+        print("=" * 60)
+        print(f"Functions total:   {stats['functions_total']}")
+        print(f"Functions valid:   {stats['functions_valid']}")
+        print(f"Functions invalid: {stats['functions_invalid']}")
+        print(f"Languages found:   {stats['languages_total']}")
+        print(f"Missing deps:      {len(stats['dependencies_missing'])}")
+        print()
 
-    # Caller command
-    caller_parser = subparsers.add_parser('caller', help='Find functions that depend on a given function')
-    caller_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang')
-    caller_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
-    caller_parser.add_argument('--all', dest='every', action='store_true',
-                               help='Also list callers replaced by a later version, marked "not current"')
-
-    # Tree command
-    tree_parser = subparsers.add_parser('tree', help='Display dependency tree of a function')
-    tree_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang')
-    tree_parser.add_argument('--json', dest='as_json', action='store_true', help='Machine-readable output')
-
-    # Refactor command
-    update_parser = subparsers.add_parser('update', help='Bring a function and everything it uses up to date')
-    update_parser.add_argument('identifier', help='Function to update (name@lang, or a hash or prefix 0x...)')
-    update_parser.add_argument('--comment', '-m', default=None, help='Comment for the new versions (asked when omitted)')
-    update_parser.add_argument('--dangerously-unreviewed', action='store_true',
-                               help='Update to unreviewed functions, and run checks on them')
-
-    refactor_parser = subparsers.add_parser('refactor', help='Replace a dependency in a function')
-    refactor_parser.add_argument('what', help='Function hash (0x...) to modify')
-    refactor_parser.add_argument('from_hash', metavar='from', help='Dependency hash (0x...) to replace')
-    refactor_parser.add_argument('to_hash', metavar='to', help='New dependency hash (0x...)')
-    refactor_parser.add_argument('at_hash', metavar='at', nargs='?', help='Optional: Limit refactor to path from AT to WHAT (0x...)')
-    refactor_parser.add_argument('--comment', '-m', default=None, help='Comment for the new versions (asked when omitted)')
-    refactor_parser.add_argument('--dangerously-unreviewed', dest='unreviewed', action='store_true',
-                                 help='Refactor onto unreviewed functions')
-    refactor_parser.add_argument('--rewrite-pins', action='store_true',
-                                 help='Rewrite pinned versions that have moved on (a second current version)')
-
-    # Compile command
-    compile_parser = subparsers.add_parser('compile', help='Compile function to standalone Python file')
-    compile_parser.add_argument('identifier', help='Hash or hash prefix (0x...), or name, with optional @lang. @lang required with --debug')
-    compile_parser.add_argument('--output', '-o', default=None,
-                                help='Output file path (default: main.py)')
-    compile_parser.add_argument('--debug', action='store_true',
-                                help='Use human-readable names (requires @lang and all translations)')
-
-    # Glossary command
-    glossary_parser = subparsers.add_parser('glossary', help='What identifiers mean, per language')
-    glossary_parser.add_argument('args', nargs='*', metavar='ARG',
-                                 help='NAME@lang to list its senses, or: new NAME@lang "definition"')
-    glossary_parser.add_argument('--comment', '-m', default="", help='Comment of the new sense')
-    glossary_parser.add_argument('--synonyms', action='store_true',
-                                 help='One sense under several names (ARG: only this language)')
-    glossary_parser.add_argument('--homonyms', action='store_true',
-                                 help='One identifier with several senses (ARG: only this language)')
-
-    glossary_parser.add_argument('--force', action='store_true',
-                                 help='Add the new sense even if it looks like one already there')
-
-    # Skills command
-    skills_parser = subparsers.add_parser('skills', help='Generate skills reference for AI agents')
-
-    return parser
+        if is_valid:
+            print("✓ BB directory is valid")
+        else:
+            print("✗ Validation errors found:", file=sys.stderr)
+            for error in errors[:20]:  # Limit to first 20 errors
+                print(f"  - {error}", file=sys.stderr)
+            if len(errors) > 20:
+                print(f"  ... and {len(errors) - 20} more errors", file=sys.stderr)
+            sys.exit(1)
+    else:
+        # Validate single function
+        func_hash = helper_resolve_to_hash(identifier)
+        is_valid, errors = schema_validate(func_hash)
+        if is_valid:
+            print(f"✓ Function 0x{func_hash} is valid")
+        else:
+            print(f"✗ Function 0x{func_hash} is invalid:", file=sys.stderr)
+            for error in errors:
+                print(f"  - {error}", file=sys.stderr)
+            sys.exit(1)
 
 
 def main():
@@ -12439,161 +12392,119 @@ def main():
 
 def main_dispatch():
     """Parse the command line and run the command it names."""
-    parser = _build_parser()
-    args = parser.parse_args()
+    command, arguments, options = cli_parse(sys.argv[1:])
+    option = options.get
+    comment = option('--comment')
+    as_json = option('--json', False)
+    unreviewed = option('--dangerously-unreviewed', False)
+    ask = not option('--no-ask', False)
+    glossary = not option('--no-glossary', False)
+    first, second = (arguments + [None, None])[:2]
 
-    if args.command == 'init':
-        command_init()
-    elif args.command == 'whoami':
-        command_whoami(args.subcommand, args.value)
-    elif args.command == 'add':
-        term_picks = glossary_parse_terms(args.term)
-        code_add(args.file, args.comment, picks=helper_parse_picks(args.pick), ask=not args.no_ask,
-                 term_picks=term_picks, glossary=args.glossary)
-    elif args.command == 'show':
-        code_show(args.identifier)
-    elif args.command == 'translate':
-        term_picks = glossary_parse_terms(args.term)
-        other = [n for n, h in term_picks.items() if h and glossary_scan()[h]['lang'] != args.target_lang]
-        if other:  # before anything is saved: --tree saves one function after another
-            print(f"Error: --term {other[0]}: that sense is not of {args.target_lang}. Nothing saved.",
-                  file=sys.stderr)
-            sys.exit(1)
-        linking = {'term_picks': term_picks, 'ask': not args.no_ask, 'glossary': args.glossary}
-        if args.tree:
-            if args.file is None or args.recursive:
-                print("Error: --tree needs a FILE, and does not go with --recursive", file=sys.stderr)
-                sys.exit(1)
-            command_translate_tree(args.identifier, args.target_lang, args.file, comment=args.comment, **linking)
-        else:
-            command_translate(args.identifier, args.target_lang, recursive=args.recursive,
-                              file=args.file, comment=args.comment, **linking)
-    elif args.command == 'glossary':
-        command_glossary(args.args, comment=args.comment, synonyms=args.synonyms, homonyms=args.homonyms,
-                         force=args.force)
-    elif args.command == 'rm':
-        command_rm(args.identifier)
-    elif args.command == 'run':
-        command_run(args.identifier, func_args=args.func_args)
-    elif args.command == 'scratchpad':
-        term_picks = glossary_parse_terms(args.term)
-        command_scratchpad(args.names, args.file, comment=args.comment, tree=args.tree, unreviewed=args.unreviewed,
-                           refactor=args.refactor, picks=helper_parse_picks(args.pick), show=args.show,
-                           term_picks=term_picks, glossary=args.glossary)
-    elif args.command == 'edit':
-        term_picks = glossary_parse_terms(args.term)
-        command_edit(args.identifier, comment=args.comment, unreviewed=args.unreviewed, fork=args.fork,
-                     refactor=args.refactor, at=args.at, file=args.file, picks=helper_parse_picks(args.pick),
-                     ask=not args.no_ask, show=args.show, term_picks=term_picks, glossary=args.glossary)
-    elif args.command == 'review':
-        command_review(args.identifier, comment=args.comment)
-    elif args.command == 'anchor':
-        command_anchor(args.identifier, upgrade=args.upgrade, verify=args.verify, status=args.status,
-                       snapshots=args.snapshots)
-    elif args.command == 'reviews':
-        command_reviews(args.identifier, as_json=args.as_json)
-    elif args.command == 'trust':
-        if args.trust_command == 'add':
-            command_trust_add(args.email, args.key)
-        elif args.trust_command == 'remove':
-            command_trust_remove(args.email)
-        elif args.trust_command == 'list':
-            command_trust_list()
-        elif args.trust_command == 'publish':
-            command_trust_publish()
-        elif args.trust_command == 'import':
-            command_trust_import()
-        else:
-            parser.parse_args([args.command, '--help'])
-    elif args.command == 'log':
-        command_log(args.identifier)
-    elif args.command == 'audit':
-        command_audit(as_json=args.as_json)
-    elif args.command == 'search' and args.near is not None:
-        others = (args.query or args.all_versions or args.untested or args.unreviewed or args.diverged
-                  or args.unused or args.uses or args.outdated or args.pinned or args.compare)
-        if others:
-            print("Error: --near takes no words and no other filter (only --limit and --json)", file=sys.stderr)
-            sys.exit(1)
-        command_search_near(args.near, limit=10 if args.limit is None else args.limit, as_json=args.as_json)
-    elif args.command == 'search' and args.limit is not None:
-        print("Error: --limit goes with --near", file=sys.stderr)
-        sys.exit(1)
-    elif args.command == 'search':
-        command_search(args.query, all_versions=args.all_versions, as_json=args.as_json,
-                       untested=args.untested, unreviewed=args.unreviewed, diverged=args.diverged,
-                       unused=args.unused, uses=args.uses, outdated=args.outdated,
-                       pinned=args.pinned, compare=args.compare)
-    elif args.command == 'latest':
-        name, lang = args.name, args.lang
-        if '@' in name and not lang:
-            name, lang = name.rsplit('@', 1)  # name@lang, as every other command takes it
-        command_latest(name, lang, as_json=args.as_json, hash_only=args.hash_only)
-    elif args.command == 'worklog':
-        if args.worklog_command == 'new':
-            command_worklog_new(args.references, message=args.message)
-        elif args.worklog_command == 'translate':
-            command_worklog_translate(args.identifier, args.lang, message=args.message)
-        elif args.worklog_command == 'list':
+    match command:
+        case ('init',):
+            command_init()
+        case ('whoami', field):
+            command_whoami(field, arguments)
+        case ('add',):
+            term_picks = glossary_parse_terms(option('--term'))
+            code_add(first, comment or '', picks=helper_parse_picks(option('--pick')), ask=ask,
+                     term_picks=term_picks, glossary=glossary)
+        case ('edit',):
+            term_picks = glossary_parse_terms(option('--term'))
+            command_edit(first, comment=comment, unreviewed=unreviewed, fork=option('--fork', False),
+                         refactor=option('--refactor'), at=option('--at'), file=second,
+                         picks=helper_parse_picks(option('--pick')), ask=ask, show=option('--show', False),
+                         term_picks=term_picks, glossary=glossary)
+        case ('scratchpad',):
+            term_picks = glossary_parse_terms(option('--term'))
+            command_scratchpad(arguments[:-1], arguments[-1], comment=comment, tree=option('--tree'),
+                               unreviewed=unreviewed, refactor=option('--refactor'),
+                               picks=helper_parse_picks(option('--pick')), show=option('--show', False),
+                               term_picks=term_picks, glossary=glossary)
+        case ('worklog', 'new'):
+            command_worklog_new(arguments, message=option('--message'))
+        case ('worklog', 'translate'):
+            command_worklog_translate(first, second, message=option('--message'))
+        case ('worklog', 'list'):
             command_worklog_list()
-        elif args.worklog_command == 'show':
-            command_worklog_show(args.identifier)
-        else:
-            parser.parse_args([args.command, '--help'])
-    elif args.command == 'validate':
-        if args.dangerously_unreviewed and not args.checks:
-            print("Error: --dangerously-unreviewed only applies to --checks", file=sys.stderr)
-            sys.exit(1)
-        if args.checks:
-            command_validate_checks(args.identifier, unreviewed=args.dangerously_unreviewed)
-        elif args.all or not args.identifier:
-            # Validate entire directory
-            is_valid, errors, stats = schema_validate_directory()
-            print("BB Directory Validation")
-            print("=" * 60)
-            print(f"Functions total:   {stats['functions_total']}")
-            print(f"Functions valid:   {stats['functions_valid']}")
-            print(f"Functions invalid: {stats['functions_invalid']}")
-            print(f"Languages found:   {stats['languages_total']}")
-            print(f"Missing deps:      {len(stats['dependencies_missing'])}")
-            print()
-
-            if is_valid:
-                print("✓ BB directory is valid")
-            else:
-                print("✗ Validation errors found:", file=sys.stderr)
-                for error in errors[:20]:  # Limit to first 20 errors
-                    print(f"  - {error}", file=sys.stderr)
-                if len(errors) > 20:
-                    print(f"  ... and {len(errors) - 20} more errors", file=sys.stderr)
+        case ('worklog', 'show'):
+            command_worklog_show(first)
+        case ('run',):
+            command_run(first, func_args=arguments[1:])
+        case ('compile',):
+            command_compile(first, debug_mode=option('--debug', False), output_path=option('--output'))
+        case ('show',):
+            code_show(first)
+        case ('search',):
+            main_search(arguments, options)
+        case ('latest',):
+            name, lang = first, second
+            if '@' in name and not lang:
+                name, lang = name.rsplit('@', 1)  # name@lang, as every other command takes it
+            command_latest(name, lang, as_json=as_json, hash_only=option('--hash', False))
+        case ('log',):
+            command_log(first)
+        case ('tree',):
+            command_tree(first, as_json=as_json)
+        case ('caller',):
+            command_caller(first, as_json=as_json, every=option('--all', False))
+        case ('audit',):
+            command_audit(as_json=as_json)
+        case ('translate',):
+            file = arguments[2] if len(arguments) > 2 else None
+            term_picks = glossary_parse_terms(option('--term'))
+            other = [n for n, h in term_picks.items() if h and glossary_scan()[h]['lang'] != second]
+            if other:  # before anything is saved: --tree saves one function after another
+                print(f"Error: --term={other[0]}: that sense is not of {second}. Nothing saved.",
+                      file=sys.stderr)
                 sys.exit(1)
-        else:
-            # Validate single function
-            func_hash = helper_resolve_to_hash(args.identifier)
-            is_valid, errors = schema_validate(func_hash)
-            if is_valid:
-                print(f"✓ Function 0x{func_hash} is valid")
+            linking = {'term_picks': term_picks, 'ask': ask, 'glossary': glossary}
+            recursive = option('--recursive', False)
+            if option('--tree'):
+                if file is None or recursive:
+                    print("Error: --tree needs a FILE, and does not go with --recursive", file=sys.stderr)
+                    sys.exit(1)
+                command_translate_tree(first, second, file, comment=comment, **linking)
             else:
-                print(f"✗ Function 0x{func_hash} is invalid:", file=sys.stderr)
-                for error in errors:
-                    print(f"  - {error}", file=sys.stderr)
-                sys.exit(1)
-    elif args.command == 'caller':
-        command_caller(args.identifier, as_json=args.as_json, every=args.every)
-    elif args.command == 'tree':
-        command_tree(args.identifier, as_json=args.as_json)
-    elif args.command == 'update':
-        command_update(args.identifier, comment=args.comment, unreviewed=args.dangerously_unreviewed)
-    elif args.command == 'refactor':
-        command_refactor(args.what, args.from_hash, args.to_hash, args.at_hash if hasattr(args, 'at_hash') else None,
-                         comment=args.comment, unreviewed=args.unreviewed,
-                         rewrite_pins=args.rewrite_pins)
-    elif args.command == 'compile':
-        command_compile(args.identifier, debug_mode=args.debug, output_path=args.output)
-    elif args.command == 'skills':
-        command_skills()
-    else:
-        parser.print_help()
+                command_translate(first, second, recursive=recursive, file=file, comment=comment, **linking)
+        case ('glossary', 'new'):
+            command_glossary_new(first, second, comment=comment or '', force=option('--force', False))
+        case ('glossary', 'show'):
+            command_glossary_show(first)
+        case ('glossary', 'synonyms'):
+            glossary_report_synonyms(first and first.lstrip('@'))
+        case ('glossary', 'homonyms'):
+            glossary_report_homonyms(first and first.lstrip('@'))
+        case ('update',):
+            command_update(first, comment=comment, unreviewed=unreviewed)
+        case ('refactor',):
+            command_refactor(*arguments, comment=comment, unreviewed=unreviewed,
+                             rewrite_pins=option('--rewrite-pins', False))
+        case ('review', 'do'):
+            command_review(first, comment=comment or '')
+        case ('review', 'list'):
+            command_reviews(first, as_json=as_json)
+        case ('trust', 'add'):
+            command_trust_add(first, second)
+        case ('trust', 'remove'):
+            command_trust_remove(first)
+        case ('trust', 'list'):
+            command_trust_list()
+        case ('trust', 'publish'):
+            command_trust_publish()
+        case ('trust', 'import'):
+            command_trust_import()
+        case ('anchor', action):
+            command_anchor(first, upgrade=action == 'upgrade', verify=action == 'verify',
+                           status=action == 'status', snapshots=action == 'snapshots')
+        case ('validate',):
+            main_validate(first, whole=option('--all', False), checks=option('--checks', False),
+                          unreviewed=unreviewed)
+        case ('rm',):
+            command_rm(first)
+        case ('skills',):
+            command_skills()
 
 
 if __name__ == '__main__':

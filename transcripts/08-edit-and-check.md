@@ -2,7 +2,7 @@
 
 ## Metadata
 - ID: 08
-- Feature: bb edit, bb review, bb validate --checks
+- Feature: bb edit, bb review do, bb validate --checks
 - Date: 2026-11-05
 - Status: draft
 - Complexity: intermediate
@@ -145,7 +145,7 @@ checks. The five checks are added to the pool too. The documentation
 paragraph is not part of the hash; it is stored in the English mapping.
 
 ```bash
-$ EDITOR="cp pi_checks.md" bb edit compute_pi@eng -m "Attach the Leibniz checks"
+$ EDITOR="cp pi_checks.md" bb edit compute_pi@eng --comment="Attach the Leibniz checks"
 PASS check_pi_n1
 PASS check_pi_n2
 PASS check_pi_n3
@@ -171,10 +171,10 @@ state directory (`~/.local/state/bb/`), not in the shared `$BB_DIRECTORY`.
 ```bash
 $ (bb validate --checks compute_pi@eng || true)
 Not reviewed, checks not run:
-  compute_pi 0x314c0555136ff919d5f0f3b72fea5fe9ced8e67e95d74660b465c48cb3273de9 (6 to approve: bb review 0x314c0555136ff919d5f0f3b72fea5fe9ced8e67e95d74660b465c48cb3273de9)
+  compute_pi 0x314c0555136ff919d5f0f3b72fea5fe9ced8e67e95d74660b465c48cb3273de9 (6 to approve: bb review do 0x314c0555136ff919d5f0f3b72fea5fe9ced8e67e95d74660b465c48cb3273de9)
 ```
 
-`bb review` goes through the dependency order level by level. A
+`bb review do` goes through the dependency order level by level. A
 function's checks count as its dependencies, so each check is read and
 approved on its own first. Then comes `compute_pi`: you read it with its
 checks, bb asks whether to run them on the exact code shown, and only
@@ -182,7 +182,7 @@ after the results does it ask you to approve the new hash. Here `yes`
 answers every question; the `grep` keeps the headings and results.
 
 ```bash
-$ yes | bb review compute_pi@eng | grep -E '^\[|PASS|checks:|^Total'
+$ yes | bb review do compute_pi@eng | grep -E '^\[|PASS|checks:|^Total'
 [1/6] Function: check_pi_n3 (eng)
 [2/6] Function: check_pi_n1 (eng)
 [3/6] Function: check_pi_n2 (eng)
@@ -287,7 +287,7 @@ def check_pi_n8(compute_pi):
 
 ### Step 6: Try to save the broken version
 ```bash
-$ (EDITOR="cp pi_broken.md" bb edit compute_pi@eng -m "Skip the first term" 2>/dev/null || true)
+$ (EDITOR="cp pi_broken.md" bb edit compute_pi@eng --comment="Skip the first term" 2>/dev/null || true)
 FAIL check_pi_n1: assertion failed: compute_pi(1) == 4.0 (0.0 == 4.0)
 PASS check_pi_n2
 FAIL check_pi_n3: assertion failed: compute_pi(3) > 3.0 (-0.5333333333333332 > 3.0)
@@ -301,7 +301,7 @@ A check passes when it runs without raising, so it needs at least one `assert`. 
 
 ```bash
 $ sed 's/    assert compute_pi(1) == 4.0/    return compute_pi(1) == 4.0/' pi_checks.md > pi_returns.md
-$ (EDITOR="cp pi_returns.md" bb edit compute_pi@eng -m "Return instead of assert" 2>&1 || true) | grep '^Error'
+$ (EDITOR="cp pi_returns.md" bb edit compute_pi@eng --comment="Return instead of assert" 2>&1 || true) | grep '^Error'
 Error: check 'check_pi_n1' has no assert: a check passes when it runs without raising, so it needs at least one assert (assert f(2) == 4); rewrite it with bb edit
 ```
 
@@ -401,7 +401,7 @@ def check_pi_n8(compute_pi):
 
 ### Step 8: Save the rewrite
 ```bash
-$ EDITOR="cp pi_sum.md" bb edit compute_pi@eng -m "Sum a generator instead of looping"
+$ EDITOR="cp pi_sum.md" bb edit compute_pi@eng --comment="Sum a generator instead of looping"
 PASS check_pi_n1
 PASS check_pi_n2
 PASS check_pi_n3
@@ -427,8 +427,8 @@ needs reading before the checks run again.
 ```bash
 $ (bb validate --checks compute_pi@eng || true)
 Not reviewed, checks not run:
-  compute_pi 0xf8026db6c727e0efa3d678440e47a867a7bda4069dc07676ff178da4576ac99e (1 to approve: bb review 0xf8026db6c727e0efa3d678440e47a867a7bda4069dc07676ff178da4576ac99e)
-$ yes | bb review compute_pi@eng | grep -E '^\[|PASS|checks:|^Total'
+  compute_pi 0xf8026db6c727e0efa3d678440e47a867a7bda4069dc07676ff178da4576ac99e (1 to approve: bb review do 0xf8026db6c727e0efa3d678440e47a867a7bda4069dc07676ff178da4576ac99e)
+$ yes | bb review do compute_pi@eng | grep -E '^\[|PASS|checks:|^Total'
 [1/1] Function: compute_pi (eng)
 Run its checks? [y/n/q]: PASS check_pi_n1
 PASS check_pi_n2
@@ -446,7 +446,7 @@ so `bb show` uses it.
 
 ```bash
 $ sed 's/More terms give a closer approximation/Each extra term gets closer/' pi_sum.md > pi_doc.md
-$ EDITOR="cp pi_doc.md" bb edit 0xf8026db6c727e0efa3d678440e47a867a7bda4069dc07676ff178da4576ac99e@eng -m "Reword the documentation"
+$ EDITOR="cp pi_doc.md" bb edit 0xf8026db6c727e0efa3d678440e47a867a7bda4069dc07676ff178da4576ac99e@eng --comment="Reword the documentation"
 PASS check_pi_n1
 PASS check_pi_n2
 PASS check_pi_n3
@@ -494,7 +494,7 @@ def check_pi_n8(compute_pi):
 
 ### Step 11: Edit the check
 ```bash
-$ EDITOR="cp n8_tighter.md" bb edit check_pi_n8@eng -m "Tighter bound"
+$ EDITOR="cp n8_tighter.md" bb edit check_pi_n8@eng --comment="Tighter bound"
 No checks.
 Parent: 0x5f8de2e0762a54b00e9c4147e65a2a18ec640bcf9bb8bd42a9dc8ec1c7e7bd48
 Hash: 0x8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865
@@ -527,7 +527,7 @@ commands that take a name refuse it and ask for a hash.
 ### Step 13: A second edit of the checked version
 ```bash
 $ sed 's/sum((-1)/sum([(-1)/; s/range(n))$/range(n)])/' pi_sum.md > pi_list.md
-$ EDITOR="cp pi_list.md" bb edit 0x314c0555136ff919d5f0f3b72fea5fe9ced8e67e95d74660b465c48cb3273de9@eng -m "Sum a list"
+$ EDITOR="cp pi_list.md" bb edit 0x314c0555136ff919d5f0f3b72fea5fe9ced8e67e95d74660b465c48cb3273de9@eng --comment="Sum a list"
 PASS check_pi_n1
 PASS check_pi_n2
 PASS check_pi_n3
@@ -556,7 +556,7 @@ secrets and no write access.
 ```bash
 $ bb validate --checks | tail -2
 Not reviewed, checks not run:
-  compute_pi 0xec30704cedd60db0786a85051224ad26d51fd16a4095a90fcecb3dfed33cda93 (1 to approve: bb review 0xec30704cedd60db0786a85051224ad26d51fd16a4095a90fcecb3dfed33cda93)
+  compute_pi 0xec30704cedd60db0786a85051224ad26d51fd16a4095a90fcecb3dfed33cda93 (1 to approve: bb review do 0xec30704cedd60db0786a85051224ad26d51fd16a4095a90fcecb3dfed33cda93)
 $ bb validate --checks --dangerously-unreviewed | grep -c "5 checks: 5 passed"
 3
 ```
@@ -568,8 +568,8 @@ $ bb validate --checks --dangerously-unreviewed | grep -c "5 checks: 5 passed"
 | Command | Purpose |
 |---------|---------|
 | `bb edit (name\|hash)@lang` | Edit a function and its checks in one markdown file, save a new version when all checks pass |
-| `bb edit ... -m "comment"` | Give the comment up front instead of being asked |
-| `bb review (name\|hash)@lang` | Read dependencies and checks first, then each function with its checks; run them, then approve |
+| `bb edit ... --comment="comment"` | Give the comment up front instead of being asked |
+| `bb review do (name\|hash)@lang` | Read dependencies and checks first, then each function with its checks; run them, then approve |
 | `bb validate --checks [name\|hash]` | Run the checks of reviewed functions, one or the whole pool |
 | `bb validate --checks --dangerously-unreviewed` | On a disposable machine such as CI: run every check |
 
@@ -589,4 +589,4 @@ $ bb validate --checks --dangerously-unreviewed | grep -c "5 checks: 5 passed"
 
 7. **Names never guess**: a name resolves to the current versions, those nothing came after. When there are several (here two edits of one version; see also transcript 13 for declared forks), commands that take the name stop and list the hashes.
 
-8. **Nothing runs unread**: checks run only on code you approved with `bb review`, and `bb edit` refuses to run pool imports you have not reviewed. Approvals stay out of the shared directory, so nobody can approve code for you.
+8. **Nothing runs unread**: checks run only on code you approved with `bb review do`, and `bb edit` refuses to run pool imports you have not reviewed. Approvals stay out of the shared directory, so nobody can approve code for you.

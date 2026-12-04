@@ -46,7 +46,7 @@ def test_a_new_version_under_another_name_supersedes_nothing(tmp_path):
     draft = tmp_path / 'year.md'
     pool.bb('edit', 'year@eng', str(draft))
     set_code(draft, 'def year(t):\n    """year."""\n    return t[1]\n')
-    assert pool.bb('edit', 'year@eng', str(draft), '-m', 'second').returncode == 0
+    assert pool.bb('edit', 'year@eng', str(draft), '--comment=second').returncode == 0
     add(pool, tmp_path, 'second', 'fra', 'return t[1]')
     assert shows(pool, 'annee@fra', 'second@fra') == {'annee@fra': True, 'second@fra': True}
 
@@ -70,7 +70,7 @@ def test_translating_again_still_renames_and_follows(tmp_path):
     draft = tmp_path / 'year.md'
     pool.bb('edit', 'year@eng', str(draft))
     set_code(draft, 'def year(t):\n    """year."""\n    return t[1]\n')
-    new = hash_of(pool.bb('edit', 'year@eng', str(draft), '-m', 'second'))
+    new = hash_of(pool.bb('edit', 'year@eng', str(draft), '--comment=second'))
     translate(pool, tmp_path, f'0x{new}@eng', 'annee')
     assert 't[1]' in pool.bb('show', 'annee@fra').stdout
     assert 'not yet translated' not in pool.bb('search', 'annee').stdout
@@ -110,6 +110,6 @@ def test_translating_again_renames_after_a_documentation_edit(tmp_path):
     draft = tmp_path / 'an.md'
     pool.bb('edit', 'an@fra', str(draft))
     draft.write_text(draft.read_text().replace('an.', 'Autre texte.'))
-    assert pool.bb('edit', 'an@fra', str(draft), '-m', 'doc').returncode == 0
+    assert pool.bb('edit', 'an@fra', str(draft), '--comment=doc').returncode == 0
     translate(pool, tmp_path, 'year@eng', 'annee')
     assert shows(pool, 'an@fra', 'annee@fra') == {'an@fra': False, 'annee@fra': True}

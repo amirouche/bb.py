@@ -48,13 +48,13 @@ def test_edit_refuses_in_a_check_whose_own_docstring_is_fine(tmp_path):
     draft = pool.draft.read_text()
 
     pool.draft.write_text(draft + check.format('    "and done"\n'))
-    result = pool.bb('edit', 'f@eng', '-m', 'check', editor=f'cp {pool.draft}')
+    result = pool.bb('edit', 'f@eng', '--comment=check', editor=f'cp {pool.draft}')
     assert result.returncode == 1
     assert "check 'identity'" in result.stderr and 'line 4: "and done"' in result.stderr
     assert current(pool) == before
 
     pool.draft.write_text(draft + check.format(''))
-    result = pool.bb('edit', 'f@eng', '--fork', '-m', 'check', editor=f'cp {pool.draft}')
+    result = pool.bb('edit', 'f@eng', '--fork', '--comment=check', editor=f'cp {pool.draft}')
     assert result.returncode == 0, result.stderr
 
 
@@ -62,7 +62,7 @@ def test_scratchpad_refuses(tmp_path):
     pool = Pool(tmp_path)
     pad = tmp_path / 'pad.md'
     pad.write_text(f'# f\n\n## Implementation\n\n```python def\n{CASES["nested function"][0]}```\n')
-    result = pool.bb('scratchpad', 'f@eng', str(pad), '-m', 'new')
+    result = pool.bb('scratchpad', 'f@eng', str(pad), '--comment=new')
     assert result.returncode == 1 and 'line 4: """Same."""' in result.stderr
     assert not current(pool)
 

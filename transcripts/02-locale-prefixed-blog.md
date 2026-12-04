@@ -400,8 +400,8 @@ def render_tag_page(tag, posts, site_title, locale):
 ### Step 7: Compile the locale-prefixed builder
 ```bash
 # bb only runs code you have reviewed
-$ yes | bb review $BUILD_HASH@eng > /dev/null
-$ bb compile --output blog_locale.py $BUILD_HASH@eng
+$ yes | bb review do $BUILD_HASH@eng > /dev/null
+$ bb compile --output=blog_locale.py $BUILD_HASH@eng
 ```
 
 ### Step 8: Add French translations and verify same hashes
@@ -449,8 +449,8 @@ def construire_blog(repertoire_source, repertoire_sortie, titre_site, url_site, 
 ```bash
 # SKIP-TEST: compile demonstration
 # bb only runs code you have reviewed
-$ yes | bb review $BUILD_HASH@fra > /dev/null
-$ bb compile --output moteur_blog_locale.py $BUILD_HASH@fra
+$ yes | bb review do $BUILD_HASH@fra > /dev/null
+$ bb compile --output=moteur_blog_locale.py $BUILD_HASH@fra
 $ head -3 moteur_blog_locale.py
 ```
 

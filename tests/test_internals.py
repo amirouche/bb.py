@@ -1233,7 +1233,7 @@ def test_show_edit_and_compile_refuse_code_that_does_not_match_its_hash(mock_bb_
     object.json is git-shared and can be swapped under a hash; these paths
     put the stored bytes in front of a human (show, edit) or into a program
     (compile), so they refuse bytes that are not the ones the hash names,
-    the same guard bb run, bb validate and bb review apply.
+    the same guard bb run, bb validate and bb review do apply.
     """
     func = _pool_add("def double(x):\n    return x * 2\n")
     _swap_body(func)
@@ -1262,7 +1262,7 @@ def test_edit_runs_nothing_without_checks_and_checks_need_reviewed_imports(mock_
 
     with_check = implementation + ("\n## Checks\n\n### check_twelve\n\n```python def\n"
                                    "def check_twelve(twelve):\n    assert twelve() == 12\n```\n")
-    with pytest.raises(ValueError, match=f"bb review 0x{helper}"):
+    with pytest.raises(ValueError, match=f"bb review do 0x{helper}"):
         bb.edit_prepare(with_check, 'eng')
 
     bb.review_save_state({helper})
@@ -1292,7 +1292,7 @@ def test_review_require_refuses_unreviewed_code(mock_bb_dir, capsys):
     bb.review_save_state({func})
     with pytest.raises(SystemExit):
         bb.review_require(func, "run")
-    assert f"bb review 0x{func}" in capsys.readouterr().err
+    assert f"bb review do 0x{func}" in capsys.readouterr().err
 
     bb.review_save_state({func, leaf})
     bb.review_require(func, "run")  # no exit
@@ -1380,7 +1380,7 @@ def test_your_own_signed_review_is_trusted(mock_bb_dir, monkeypatch, tmp_path):
 
 @needs_ssh_keygen
 def test_signed_review_names_the_mapping_read(mock_bb_dir, monkeypatch, tmp_path, capsys):
-    """bb review records under which names the function was read; the verdict is on the function"""
+    """bb review do records under which names the function was read; the verdict is on the function"""
     func = _pool_add("def one():\n    return 1\n")
     _pool_add("def un():\n    return 1\n", lang='fra')
     alice_key = _become(monkeypatch, tmp_path, 'alice')
@@ -1416,7 +1416,7 @@ def test_signed_review_names_the_mapping_read(mock_bb_dir, monkeypatch, tmp_path
 
 @needs_ssh_keygen
 def test_review_refuses_to_approve_code_that_does_not_match_its_hash(mock_bb_dir, monkeypatch, tmp_path, capsys):
-    """bb review must bind to the hash it approves: the reviewed bytes are the ones the hash names.
+    """bb review do must bind to the hash it approves: the reviewed bytes are the ones the hash names.
 
     A git-shared object.json can show benign code under a hash while the real,
     hash-matching body runs later (bb run recomputes the hash). If review
@@ -1519,7 +1519,7 @@ def test_review_pick_current_reads_the_latest_trusted_review_of_each_key():
 
 @needs_ssh_keygen
 def test_review_asks_each_aspect_and_records_the_acknowledgements(mock_bb_dir, monkeypatch, tmp_path, capsys):
-    """bb review asks security, correctness and readability one by one; the review records the answers"""
+    """bb review do asks security, correctness and readability one by one; the review records the answers"""
     func = _pool_add("def one():\n    return 1\n")
     alice_key = _become(monkeypatch, tmp_path, 'alice')
     monkeypatch.setattr(sys.stdin, 'isatty', lambda: True, raising=False)

@@ -146,7 +146,7 @@ graph TD
 
 ### Step 7: Run global refactor
 ```bash
-$ CEREMONY_GLOBAL=$(bb refactor $CEREMONY $FORMAT $FORMAT_V2 -m "Use the new formatter everywhere" | grep '^new hash:' | awk '{print $3}')
+$ CEREMONY_GLOBAL=$(bb refactor $CEREMONY $FORMAT $FORMAT_V2 --comment="Use the new formatter everywhere" | grep '^new hash:' | awk '{print $3}')
 ```
 
 ### Step 8: The refactored ceremony is different from the original
@@ -164,8 +164,8 @@ def ceremony(first, last):
 ### Step 10: Compile and run the global-refactored ceremony
 ```bash
 # bb only runs code you have reviewed
-$ yes | bb review $CEREMONY_GLOBAL@eng > /dev/null
-$ bb compile --output ceremony_global.py $CEREMONY_GLOBAL@eng
+$ yes | bb review do $CEREMONY_GLOBAL@eng > /dev/null
+$ bb compile --output=ceremony_global.py $CEREMONY_GLOBAL@eng
 ```
 
 ### Step 11: The original ceremony is still in the pool
@@ -200,7 +200,7 @@ graph TD
 ### Step 12: Run surgical refactor (only the greet path)
 ```bash
 # greet is pinned and the global refactor moved it on: asking for a second version of it
-$ CEREMONY_SURGICAL=$(bb refactor $CEREMONY $FORMAT $FORMAT_V2 $GREET --rewrite-pins -m "Use the new formatter for greetings only" | grep '^new hash:' | awk '{print $3}')
+$ CEREMONY_SURGICAL=$(bb refactor $CEREMONY $FORMAT $FORMAT_V2 $GREET --rewrite-pins --comment="Use the new formatter for greetings only" | grep '^new hash:' | awk '{print $3}')
 ```
 
 ### Step 13: Surgical result differs from global result
@@ -212,8 +212,8 @@ global != surgical
 ### Step 14: Compile the surgical-refactored ceremony
 ```bash
 # bb only runs code you have reviewed
-$ yes | bb review $CEREMONY_SURGICAL@eng > /dev/null
-$ bb compile --output ceremony_surgical.py $CEREMONY_SURGICAL@eng
+$ yes | bb review do $CEREMONY_SURGICAL@eng > /dev/null
+$ bb compile --output=ceremony_surgical.py $CEREMONY_SURGICAL@eng
 ```
 
 ---

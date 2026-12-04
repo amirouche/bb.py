@@ -83,7 +83,7 @@ $ echo $OLD_SORT
 ### Step 2: Run it
 ```bash
 # bb only runs code you have reviewed
-$ yes | bb review report@eng > /dev/null
+$ yes | bb review do report@eng > /dev/null
 $ bb run report@eng 3,1,1,1,2
 median 2 top 3
 ```
@@ -128,7 +128,7 @@ A scratchpad written by `bb scratchpad` carries the line naming the version it c
 $ bb scratchpad sort_numbers@eng pad.md > /dev/null
 $ PARENT=$(grep 'bb:parent' pad.md | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" fix.md > pad.md
-$ bb scratchpad sort_numbers@eng pad.md -m "keep duplicates" | grep -v '^Hash\|^Check:\|^Parent'
+$ bb scratchpad sort_numbers@eng pad.md --comment="keep duplicates" | grep -v '^Hash\|^Check:\|^Parent'
 ── sort_numbers
 PASS check_sort_keeps_duplicates
 1 checks: 1 passed
@@ -180,7 +180,7 @@ def compare(text):
 ### Step 6: Use both
 ```bash
 $ bb add compare_eng.py@eng > /dev/null
-$ yes | bb review compare@eng > /dev/null
+$ yes | bb review do compare@eng > /dev/null
 $ bb run compare@eng 3,1,1,1,2
 old [1, 2, 3] new [1, 1, 1, 2, 3]
 ```
@@ -203,14 +203,14 @@ compare — Print what the two versions of sort_numbers make of the same numbers
 
 ### Step 8: Update the program
 ```bash
-$ bb update report@eng -m "follow the fix" | head -1
+$ bb update report@eng --comment="follow the fix" | head -1
 Updated 3 function(s), deepest first:
 ```
 
 ### Step 9: The new program is fixed
 ```bash
 # bb only runs code you have reviewed
-$ yes | bb review report@eng > /dev/null
+$ yes | bb review do report@eng > /dev/null
 $ bb run report@eng 3,1,1,1,2
 median 1 top 3
 ```
@@ -233,7 +233,7 @@ old [1, 2, 3] new [1, 1, 1, 2, 3]
 
 # Chapter 5: Fix and Refactor in One Command
 
-Staleness is the default, not a rule. `bb scratchpad --refactor ROOT` saves and then runs `bb update ROOT`, for whoever wants the fix to follow at once. Only the root you name moves. A second program, `summary`, uses `top` and is added now, on the current versions. Then `sort_numbers` gets a second version, the same behavior written as a copy that is sorted in place, and only `report` follows it.
+Staleness is the default, not a rule. `bb scratchpad --refactor=ROOT` saves and then runs `bb update ROOT`, for whoever wants the fix to follow at once. Only the root you name moves. A second program, `summary`, uses `top` and is added now, on the current versions. Then `sort_numbers` gets a second version, the same behavior written as a copy that is sorted in place, and only `report` follows it.
 
 ## Source Files
 
@@ -281,7 +281,7 @@ def check_sort_keeps_duplicates(sort_numbers):
 ```bash
 $ bb add summary_eng.py@eng > /dev/null
 # bb only runs code you have reviewed
-$ yes | bb review summary@eng > /dev/null
+$ yes | bb review do summary@eng > /dev/null
 $ bb run summary@eng 3,1,1,1,2
 top 3
 ```
@@ -291,7 +291,7 @@ top 3
 $ bb scratchpad sort_numbers@eng pad.md > /dev/null
 $ PARENT=$(grep -m1 'bb:parent' pad.md | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" again.md > pad.md
-$ bb scratchpad sort_numbers@eng pad.md -m "sort a copy in place" --refactor report@eng | grep 'Scratchpad\|Updated'
+$ bb scratchpad sort_numbers@eng pad.md --comment="sort a copy in place" --refactor=report@eng | grep 'Scratchpad\|Updated'
 Scratchpad pad.md: saved sort_numbers
 Updated 3 function(s), deepest first:
 ```
@@ -300,7 +300,7 @@ Updated 3 function(s), deepest first:
 `summary` was not named, so it is behind and runs with what it was saved with. So is `compare`: its `new_sort` is found by name, so it follows the current version only when updated (its pin never moves). `bb search --outdated` lists both.
 
 ```bash
-$ yes | bb review report@eng > /dev/null
+$ yes | bb review do report@eng > /dev/null
 $ bb run report@eng 3,1,1,1,2
 median 1 top 3
 $ bb search --outdated | grep '^Name:' | sort
@@ -312,9 +312,9 @@ top 3
 
 ### Step 15: It catches up when we choose
 ```bash
-$ bb update summary@eng -m "follow the sort" | head -1
+$ bb update summary@eng --comment="follow the sort" | head -1
 Updated 1 function(s), deepest first:
-$ bb update compare@eng -m "follow the sort" | head -1
+$ bb update compare@eng --comment="follow the sort" | head -1
 Updated 1 function(s), deepest first:
 $ bb search --outdated | tail -1
 No matches found: nothing outdated
@@ -323,7 +323,7 @@ No matches found: nothing outdated
 `compare` still pins the very first `sort_numbers`, so the program keeps using three versions of one name.
 
 ```bash
-$ yes | bb review compare@eng > /dev/null
+$ yes | bb review do compare@eng > /dev/null
 $ bb run compare@eng 3,1,1,1,2
 old [1, 2, 3] new [1, 1, 1, 2, 3]
 ```

@@ -2,13 +2,13 @@
 
 ## Metadata
 - ID: 14
-- Feature: bb anchor, bb anchor --status/--upgrade/--verify/--snapshots, Anchored: in bb log, anchored: in bb show
+- Feature: bb anchor stamp/upgrade/status/verify/snapshots, Anchored: in bb log, anchored: in bb show
 - Date: 2026-11-23
 - Status: draft
 - Complexity: intermediate
 
 ## Overview
-The date of a record is what its author says. `bb anchor` has it attested: every JSON file of the pool, the worklogs and the reviews gets an OpenTimestamps proof next to it that these exact bytes existed when a given Bitcoin block was mined: first `FILE.pending.ots`, what the calendars promised, then `FILE.anchored.ots`, the complete proof, once a block holds it. Each is written once and the pending one stays. The proofs are tracked with git like everything else, and `ots verify -f FILE FILE.anchored.ots` checks one without bb. Each `bb anchor` also anchors a snapshot, the list of every file with its hash, so that a record removed later is seen.
+The date of a record is what its author says. `bb anchor stamp` has it attested: every JSON file of the pool, the worklogs and the reviews gets an OpenTimestamps proof next to it that these exact bytes existed when a given Bitcoin block was mined: first `FILE.pending.ots`, what the calendars promised, then `FILE.anchored.ots`, the complete proof, once a block holds it. Each is written once and the pending one stays. The proofs are tracked with git like everything else, and `ots verify -f FILE FILE.anchored.ots` checks one without bb. Each `bb anchor stamp` also anchors a snapshot, the list of every file with its hash, so that a record removed later is seen.
 
 bb runs the OpenTimestamps client for this: `ots`, or the command in `$BB_OTS`. So that this transcript needs neither the network nor a few hours of waiting, `$BB_OTS` names a stand-in that writes the same files as the client and answers at once.
 
@@ -78,11 +78,11 @@ Set language: eng
 $ bb add greet_eng.py@eng
 Hash: 0x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1
 Mapping hash: 0x0df0d09f8c9769983af92b4762bb81879d3c17e7ef3b08181073f6b43fc21fe2
-$ bb anchor --status
+$ bb anchor status
 Complete: 0
 Pending: 0
 Not anchored: 3
-Snapshot: none (bb anchor takes one)
+Snapshot: none (bb anchor stamp takes one)
 ```
 
 ### Step 2: Anchor them
@@ -91,9 +91,9 @@ to it (hashes left out here). The last line is the snapshot: the list of
 these three files and their hashes, anchored with them.
 
 ```bash
-$ env BB_OTS="python3 ots_stand_in.py" bb anchor | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
-Anchored: 3 files, pending until a Bitcoin block holds them (in a few hours: bb anchor --upgrade)
-Snapshot: <id> of 3 files (+3 -0), pending (bb anchor --upgrade)
+$ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
+Anchored: 3 files, pending until a Bitcoin block holds them (in a few hours: bb anchor upgrade)
+Snapshot: <id> of 3 files (+3 -0), pending (bb anchor upgrade)
 $ (cd $BB_DIRECTORY/pool && find . -name '*.ots' | sed -E 's/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/[0-9a-f]{64}/<hash>/' | sort)
 ./functions/<hash>/object.json.pending.ots
 ./lineage/<hash>.json.pending.ots
@@ -102,16 +102,16 @@ $ (cd $BB_DIRECTORY/pool && find . -name '*.ots' | sed -E 's/[0-9a-f]{2}\/[0-9a-
 
 ### Step 3: Only what is new is stamped
 A proof is made once. Later records are anchored when you next run
-`bb anchor`: here a worklog and its message.
+`bb anchor stamp`: here a worklog and its message.
 
 ```bash
-$ env BB_OTS="python3 ots_stand_in.py" bb anchor | head -1
+$ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | head -1
 Nothing to anchor.
-$ bb worklog new greet@eng -m "Wrote a first greeting" | grep -c '^Worklog:'
+$ bb worklog new greet@eng --message="Wrote a first greeting" | grep -c '^Worklog:'
 1
-$ env BB_OTS="python3 ots_stand_in.py" bb anchor | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
-Anchored: 2 files, pending until a Bitcoin block holds them (in a few hours: bb anchor --upgrade)
-Snapshot: <id> of 5 files (+2 -0), pending (bb anchor --upgrade)
+$ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
+Anchored: 2 files, pending until a Bitcoin block holds them (in a few hours: bb anchor upgrade)
+Snapshot: <id> of 5 files (+2 -0), pending (bb anchor upgrade)
 ```
 
 A snapshot holds what changed since the one before it: this second one
@@ -131,7 +131,7 @@ The function, its lineage step and the worklog each carry an `Anchored:`
 line under their date.
 
 ```bash
-$ bb anchor --status | head -3
+$ bb anchor status | head -3
 Complete: 0
 Pending: 5
 Not anchored: 0
@@ -141,11 +141,11 @@ $ bb log greet | grep -c '^Anchored: pending'
 
 ### Step 5: Complete the proofs
 ```bash
-$ env BB_OTS="python3 ots_stand_in.py" bb anchor --upgrade | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
+$ env BB_OTS="python3 ots_stand_in.py" bb anchor upgrade | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
 Completed: 5
 Still pending: 0
 Snapshot: <id> of 5 files (+2 -0), Bitcoin block 870000
-$ bb anchor --status | head -3
+$ bb anchor status | head -3
 Complete: 5 (Bitcoin block 870000)
 Pending: 0
 Not anchored: 0
@@ -173,7 +173,7 @@ commits to it is for the client to check against Bitcoin (the real
 client asks a Bitcoin node).
 
 ```bash
-$ env BB_OTS="python3 ots_stand_in.py" bb anchor --verify greet@eng | cut -d: -f2- | sort -u
+$ env BB_OTS="python3 ots_stand_in.py" bb anchor verify greet@eng | cut -d: -f2- | sort -u
  Bitcoin block 870000: Success! Bitcoin block 870000 attests existence as of 2026-11-23 UTC
 ```
 
@@ -190,9 +190,9 @@ without asking anyone.
 ### Step 7: Edit an anchored file
 ```bash
 $ sed -i 's/Greet someone/Greet anyone/' $BB_DIRECTORY/pool/mappings/*/*/eng/*.json
-$ (bb anchor --status 2>&1 || true) | grep -c 'the file changed since it was anchored'
+$ (bb anchor status 2>&1 || true) | grep -c 'the file changed since it was anchored'
 1
-$ bb anchor --status > /dev/null 2>&1 || echo "exit status 1"
+$ bb anchor status > /dev/null 2>&1 || echo "exit status 1"
 exit status 1
 ```
 
@@ -212,7 +212,7 @@ no trace of the worklog, but the last snapshot listed it.
 
 ```bash
 $ rm -r $BB_DIRECTORY/worklog/*
-$ (bb anchor --status 2>/dev/null || true) | grep -A3 '^Since then' | sed -E 's/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/worklog\/[0-9a-f-]{36}/worklog\/<uuid>/'
+$ (bb anchor status 2>/dev/null || true) | grep -A3 '^Since then' | sed -E 's/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/worklog\/[0-9a-f-]{36}/worklog\/<uuid>/'
 Since then: 0 added, 1 changed, 2 removed
   changed: pool/mappings/<hash>/eng/0df0d09f8c9769983af92b4762bb81879d3c17e7ef3b08181073f6b43fc21fe2.json
   removed: worklog/<uuid>/eng/<hash>/message.json
@@ -226,12 +226,12 @@ Every snapshot names the one before it, so the removal is now part of
 what later snapshots are anchored with.
 
 ```bash
-$ (env BB_OTS="python3 ots_stand_in.py" bb anchor 2>/dev/null || true) | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
-Snapshot: <id> of 3 files (+1 -2), pending (bb anchor --upgrade)
-$ (bb anchor --snapshots 2>/dev/null || true) | grep -v 'Date:' | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/; s/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/worklog\/[0-9a-f-]{36}/worklog\/<uuid>/'
+$ (env BB_OTS="python3 ots_stand_in.py" bb anchor stamp 2>/dev/null || true) | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
+Snapshot: <id> of 3 files (+1 -2), pending (bb anchor upgrade)
+$ (bb anchor snapshots 2>/dev/null || true) | grep -v 'Date:' | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/; s/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/worklog\/[0-9a-f-]{36}/worklog\/<uuid>/'
 Snapshot: <id> of 3 files (+3 -0), Bitcoin block 870000
 Snapshot: <id> of 5 files (+2 -0), Bitcoin block 870000
-Snapshot: <id> of 3 files (+1 -2), pending (bb anchor --upgrade)
+Snapshot: <id> of 3 files (+1 -2), pending (bb anchor upgrade)
   removed: worklog/<uuid>/eng/<hash>/message.json
   removed: worklog/<uuid>/worklog.json
 ```
@@ -242,11 +242,11 @@ Snapshot: <id> of 3 files (+1 -2), pending (bb anchor --upgrade)
 
 | Command | Purpose |
 |---------|---------|
-| `bb anchor [X]` | Stamp every file with no proof yet (of function X only) |
-| `bb anchor --status` | Count complete, pending and missing proofs, and what changed since the last snapshot; no network |
-| `bb anchor --upgrade` | Complete the pending proofs once a block holds them |
-| `bb anchor --verify [X]` | Have the client check each complete proof against Bitcoin |
-| `bb anchor --snapshots` | Every snapshot of the pool, and what each removed |
+| `bb anchor stamp [X]` | Stamp every file with no proof yet (of function X only) |
+| `bb anchor status` | Count complete, pending and missing proofs, and what changed since the last snapshot; no network |
+| `bb anchor upgrade` | Complete the pending proofs once a block holds them |
+| `bb anchor verify [X]` | Have the client check each complete proof against Bitcoin |
+| `bb anchor snapshots` | Every snapshot of the pool, and what each removed |
 | `bb log` | `Anchored:` under the date of each anchored record |
 | `bb show X@lang` | `# bb:` lines above the code: what is anchored (and signed) |
 
@@ -254,10 +254,10 @@ Snapshot: <id> of 3 files (+1 -2), pending (bb anchor --upgrade)
 
 1. **`created` is a claim, a proof is evidence**: an anchored record existed, byte for byte, by the time of its block. It may be older; it cannot be newer.
 
-2. **Only `bb anchor` reaches the network**: saving, editing and reviewing stay offline. What the calendars receive is one hash for the whole batch, never the records.
+2. **Only `bb anchor stamp` reaches the network**: saving, editing and reviewing stay offline. What the calendars receive is one hash for the whole batch, never the records.
 
 3. **Proofs are ordinary OpenTimestamps files**: `FILE.pending.ots` and then `FILE.anchored.ots` next to `FILE`, kept in git with it, checked by `ots verify` without bb. bb creates each once and never writes over one.
 
-4. **A snapshot says what else existed**: the list of every file, anchored with them, each naming the one before. A record removed since is listed by `bb anchor --status`, and the next snapshot records the removal.
+4. **A snapshot says what else existed**: the list of every file, anchored with them, each naming the one before. A record removed since is listed by `bb anchor status`, and the next snapshot records the removal.
 
 5. **Records are written once, so a proof is forever**: a file that no longer matches its proof was changed after being anchored, and is reported rather than stamped again.
