@@ -124,7 +124,7 @@ def test_one_mapping_written_from_two_orders_merges(tmp_path):
     """A mapping is named by its content: its bytes must not depend on the order of the source"""
     pools = [person(tmp_path, name) for name in ('alice', 'bob')]
     bindings = ['one = bb.resolve("one")', 'two = bb.resolve("two")']
-    for pool, ordered in zip(pools, (bindings, bindings[::-1])):
+    for pool, ordered in zip(pools, (bindings, bindings[::-1]), strict=True):
         assert pool.add('one', 'def one():\n    return 1\n').returncode == 0
         assert pool.add('two', 'def two():\n    return 2\n').returncode == 0
         result = pool.add('both', 'import bb\n' + '\n'.join(ordered) + '\n\n\ndef both():\n'

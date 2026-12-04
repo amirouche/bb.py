@@ -33,11 +33,6 @@ def french_tree(pool, tmp_path):
     return leaf, other, mid1, mid2, main
 
 
-def latest(pool, identifier):
-    out = pool.bb('search', 'resolve', identifier).stdout
-    return out.split('Hash:')[1].split()[0].removeprefix('0x')
-
-
 def pool_files(tmp_path):
     return sorted((tmp_path / 'bb' / 'pool').rglob('*.json'))
 

@@ -1,10 +1,8 @@
 """
 Unit tests for transcript parser.
 """
-import pytest
-from pathlib import Path
 
-from .parser import TranscriptParser, Transcript, Step
+from .parser import TranscriptParser
 
 
 def test_parser_extracts_metadata():

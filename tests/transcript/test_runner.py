@@ -1,7 +1,6 @@
 """
 Unit tests for transcript runner.
 """
-import pytest
 from pathlib import Path
 
 from .parser import Transcript, Step
@@ -93,7 +92,7 @@ def test_runner_captures_variable_from_output(tmp_path):
     )
 
     runner = TranscriptRunner(transcript, tmp_path, bb_dir, track_coverage=False)
-    results = runner.run_workflow()
+    runner.run_workflow()
 
     # Verify variable was captured
     assert "HASH" in runner.variables

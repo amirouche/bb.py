@@ -93,7 +93,7 @@ def test_dates_of_two_pools_merge_with_git(tmp_path):
 
     git('init', '-q', '-b', 'main')
     git('commit', '-q', '--allow-empty', '-m', 'empty')
-    for branch, pool in zip(('one', 'two'), pools):
+    for branch, pool in zip(('one', 'two'), pools, strict=True):
         git('checkout', '-q', '-b', branch, 'main')
         shutil.copytree(pool_directory(pool) / 'created', repository / 'created')
         git('add', '.')

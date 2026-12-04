@@ -10,13 +10,11 @@ Tests for core functionality that doesn't map directly to CLI commands:
 """
 import ast
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -1521,7 +1519,7 @@ def test_review_pick_current_reads_the_latest_trusted_review_of_each_key():
 def test_review_asks_each_aspect_and_records_the_acknowledgements(mock_bb_dir, monkeypatch, tmp_path, capsys):
     """bb review do asks security, correctness and readability one by one; the review records the answers"""
     func = _pool_add("def one():\n    return 1\n")
-    alice_key = _become(monkeypatch, tmp_path, 'alice')
+    _become(monkeypatch, tmp_path, 'alice')
     monkeypatch.setattr(sys.stdin, 'isatty', lambda: True, raising=False)
 
     def review(*answers):
@@ -1876,7 +1874,7 @@ def test_signature_read_key_refuses_what_is_not_a_signature(tmp_path):
 @needs_ssh_keygen
 def test_worklog_and_its_messages_are_signed(mock_bb_dir, monkeypatch, tmp_path, capsys):
     """A worklog names its original message and its key; a translation is signed by whoever wrote it"""
-    alice_key = _become(monkeypatch, tmp_path, 'alice')
+    _become(monkeypatch, tmp_path, 'alice')
     worklog_id, original = bb.worklog_save('eng', 'Explored', [])
     worklog = bb.worklog_load(worklog_id)
     assert worklog['message'] == original and worklog['public_key'] == bb.helper_signing_identity()[1]
@@ -2018,7 +2016,7 @@ def test_find_similar_reports_near_copies_only(mock_bb_dir):
     near_copy = _pool_add(body.replace("if cleaned:", "if len(cleaned) > 0:").replace("tokenize", "split_words"))
     rewrite = _pool_add("def tokenize(text):\n    import string\n"
                         "    return [w for w in (x.strip(string.punctuation).lower() for x in text.split()) if w]\n")
-    tiny_one = _pool_add("def double(x):\n    return x * 2\n")
+    _pool_add("def double(x):\n    return x * 2\n")
     tiny_two = _pool_add("def triple(x):\n    return x * 3\n")
 
     similar = [h for _, h in bb.code_find_similar(near_copy)]
@@ -2176,7 +2174,9 @@ def test_search_compare_tells_namesakes_apart_by_their_checks(mock_bb_dir, capsy
 
     bb.review_save_state(set(bb.storage_pool_index()['functions']))
     told = search('--compare')
-    behaviour = lambda a, b: told[a][b]['behaviour']
+    def behaviour(a, b):
+        return told[a][b]['behaviour']
+
     assert behaviour(product, added) == behaviour(added, product) == 'interchangeable'
     # partial passes the check of product, not that of added; both pass its own
     assert behaviour(partial, product) == 'interchangeable'

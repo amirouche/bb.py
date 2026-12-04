@@ -143,7 +143,6 @@ def test_log_with_0x_hash_prefix(tmp_path):
 
 
 def test_show_triple_at_with_mapping_prefix(tmp_path):
-    import json
     pool = Pool(tmp_path)
     res = pool.add('echo', ECHO_CODE)
     assert res.returncode == 0, res.stderr

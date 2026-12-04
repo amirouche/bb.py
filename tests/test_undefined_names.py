@@ -1,5 +1,5 @@
 """Saving refuses a function that reads a name defined nowhere: it would only fail with a NameError when run."""
-from tests.test_import_by_name import Pool, hash_of
+from tests.test_import_by_name import Pool
 
 OK = '''import math
 from collections import Counter

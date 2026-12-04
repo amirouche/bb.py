@@ -6,8 +6,8 @@ THRESHOLD = 80
 tree = ET.parse("coverage.xml")
 lines_elem = tree.find('.//class[@name="bb.py"]/lines')
 
-covered = {int(l.get("number")) for l in lines_elem if int(l.get("hits")) > 0}
-missed = {int(l.get("number")) for l in lines_elem if int(l.get("hits")) == 0}
+covered = {int(ln.get("number")) for ln in lines_elem if int(ln.get("hits")) > 0}
+missed = {int(ln.get("number")) for ln in lines_elem if int(ln.get("hits")) == 0}
 
 with open("bb.py") as f:
     bb = f.readlines()

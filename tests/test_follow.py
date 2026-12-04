@@ -1,5 +1,4 @@
 """A name several functions answer to: the caller's lineage step remembers which one it follows."""
-import json
 import os
 import subprocess
 import sys

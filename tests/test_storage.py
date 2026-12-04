@@ -338,8 +338,8 @@ def test_function_load_dispatch_multiple_mappings(mock_bb_dir):
 
     # Create function with two mappings
     bb.object_save(func_hash, normalized_code)
-    hash1 = bb.mapping_save(func_hash, lang, "Doc 1", {"_bb_v_0": "func1"}, {}, "First")
-    hash2 = bb.mapping_save(func_hash, lang, "Doc 2", {"_bb_v_0": "func2"}, {}, "Second")
+    bb.mapping_save(func_hash, lang, "Doc 1", {"_bb_v_0": "func1"}, {}, "First")
+    bb.mapping_save(func_hash, lang, "Doc 2", {"_bb_v_0": "func2"}, {}, "Second")
 
     # Load without specifying mapping_hash (should return first alphabetically)
     loaded_code, loaded_name, loaded_alias, loaded_doc = bb.code_load(func_hash, lang)
@@ -358,7 +358,7 @@ def test_function_load_dispatch_explicit_mapping(mock_bb_dir):
 
     # Create function with two mappings
     bb.object_save(func_hash, normalized_code)
-    hash1 = bb.mapping_save(func_hash, lang, "Doc 1", {"_bb_v_0": "func1"}, {}, "First")
+    bb.mapping_save(func_hash, lang, "Doc 1", {"_bb_v_0": "func1"}, {}, "First")
     hash2 = bb.mapping_save(func_hash, lang, "Doc 2", {"_bb_v_0": "func2"}, {}, "Second")
 
     # Load with specific mapping_hash

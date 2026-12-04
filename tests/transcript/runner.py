@@ -11,13 +11,13 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 from .parser import Transcript, Step
 
 # Check if coverage is available
 try:
-    import coverage
+    import coverage  # noqa: F401  (is it installed?)
     COVERAGE_AVAILABLE = True
 except ImportError:
     COVERAGE_AVAILABLE = False

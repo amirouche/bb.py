@@ -180,7 +180,6 @@ import copy
 import glob
 import hashlib
 import io
-import itertools
 import json
 import keyword
 import math
@@ -197,10 +196,9 @@ import time
 import types
 import unicodedata
 import uuid
-from collections import Counter, namedtuple
-from contextlib import contextmanager
+from collections import Counter
 from pathlib import Path
-from typing import Dict, Set, Tuple, List, Union, Any, Generator, Callable, Optional, Iterable
+from typing import Dict, Set, Tuple, List, Union, Any, Callable, Optional, Iterable
 
 
 # Get all Python built-in names
@@ -1799,7 +1797,7 @@ def glossary_report_synonyms(lang: str = None):
     """One sense under several names; and one definition recorded under several identifiers."""
     uses = glossary_uses(lang)
     found = False
-    for sense_hash, record in sorted(glossary_scan().items()):
+    for sense_hash, _record in sorted(glossary_scan().items()):
         mine = [u for u in uses if u['sense'] == sense_hash]
         if len({u['name'] for u in mine}) > 1:
             found = True
@@ -1958,7 +1956,7 @@ def lineage_save_new(func_hash: str, lang: str, mapping_hash: str, comment: str 
     if not others:
         return lineage_save(None, func_hash, lang, mapping_hash, 'add', comment)
     preferred = storage_read_config()['user'].get('languages') or []
-    rank = {l: i for i, l in enumerate(preferred)}
+    rank = {ln: i for i, ln in enumerate(preferred)}
     source = min(others, key=lambda s: (rank.get(steps[s]['lang'], len(rank)), steps[s]['lang'], s))
     return translate_save_step(func_hash, steps[source]['lang'], steps[source]['mapping'], lang, mapping_hash,
                                comment, renames=False)
@@ -3204,7 +3202,7 @@ def review_render(func_hash: str, preferred_langs: List[str]) -> Optional[Tuple[
     """
     object_check_hash(func_hash)
     available = storage_list_languages(func_hash)
-    for lang in [l for l in preferred_langs if l in available] + available:
+    for lang in [ln for ln in preferred_langs if ln in available] + available:
         if lang not in available:
             continue
         mapping_hash = mapping_select(func_hash, lang)
@@ -3964,11 +3962,11 @@ def command_anchor(identifier: str = None, upgrade: bool = False, verify: bool =
             # The client rewrites the proof it upgrades: it is given copies, never the pending proofs
             with tempfile.TemporaryDirectory() as directory:
                 copies = [Path(directory) / f"{index}.ots" for index in range(len(batch))]
-                for path, copy in zip(batch, copies):
+                for path, copy in zip(batch, copies, strict=True):
                     shutil.copyfile(anchor_proof_path(path), copy)
                 result = anchor_run(['upgrade'] + [str(copy) for copy in copies])
                 anchor_relay(result, expected=('Calendar ', 'Failed! Timestamp not complete', 'Success!', 'Got '))
-                for path, copy in zip(batch, copies):
+                for path, copy in zip(batch, copies, strict=True):
                     if anchor_judge(copy, path)[0] == 'complete':
                         proof = copy.read_bytes()
                         anchored = anchor_new_proof_path(path, 'anchored', proof)
@@ -4209,7 +4207,7 @@ def history_records(identifier: Optional[str], functions: Dict[str, Any], steps:
         add('reviews', created, path.stem, lines, path)
     for worklog in worklogs:
         for lang, translations in worklog['messages'].items():
-            for found_hash, text in translations:
+            for found_hash, _text in translations:
                 if message_hash in (None, found_hash):
                     add('messages', created_load(found_hash), found_hash,
                         [f"Message: 0x{found_hash}", f"Of: worklog {worklog['uuid']} ({lang})"],
@@ -5523,7 +5521,7 @@ def helper_resolve_heads(name: str, lang: str) -> Tuple[List[str], Dict[str, Dic
         (heads, the scan, the language they were found in, None for "any")
     """
     preferred = storage_read_config()['user'].get('languages') or []
-    for candidate in [lang] + [l for l in preferred if l != lang]:
+    for candidate in [lang] + [ln for ln in preferred if ln != lang]:
         heads, functions = helper_find_heads_by_name(name, candidate)
         if heads:
             return heads, functions, candidate
@@ -6351,7 +6349,7 @@ def translate_render_file(hash_value: str, source_lang: str, target_lang: str, n
     out = [f"# Translate {title} from {source_lang} into {target_lang}", '',
            f"<!-- bb:translate 0x{hash_value}@{source_lang}@0x{mapping_hash} {target_lang} -->", '',
            f"Fill in each name after `->`, then the docstring and the documentation in {target_lang},",
-           f"and run the same bb translate command again to save. The code does not change.", '',
+           "and run the same bb translate command again to save. The code does not change.", '',
            f"## Source ({source_lang})", '', '```python', source.rstrip('\n'), '```', '']
     if markdown:
         out += [markdown.rstrip('\n'), '']
@@ -6380,7 +6378,7 @@ def translate_parse_file(text: str, hash_value: str, source_lang: str, target_la
         another function or language, or a source translation that changed
     """
     lines = text.split('\n')
-    marker = next((TRANSLATE_MARKER_RE.match(l.strip()) for l in lines if TRANSLATE_MARKER_RE.match(l.strip())), None)
+    marker = next((TRANSLATE_MARKER_RE.match(ln.strip()) for ln in lines if TRANSLATE_MARKER_RE.match(ln.strip())), None)
     if marker is None:
         raise ValueError("no <!-- bb:translate 0x<hash>@lang@0x<mapping> lang --> line: start from the file bb translate writes")
     if (marker.group(1), marker.group(2), marker.group(4)) != (hash_value, source_lang, target_lang):
@@ -6581,9 +6579,9 @@ def translate_tree_render(plan: Dict[str, Any], target_lang: str, root_label: st
     todo = [h for h in plan['order'] if h not in plan['known']]
     out = [f"<!-- bb:translate-tree {root_label} {target_lang} -->", '',
            f"Translate {len(todo)} function(s) from {lang} into {target_lang}. In each section, fill in every",
-           f"name after `->`, then the docstring and the documentation. The first Names line of a section",
+           "name after `->`, then the docstring and the documentation. The first Names line of a section",
            f"is that function's {target_lang} name, and every caller uses it: there are no aliases to fill in.",
-           f"Run the same bb translate --tree command again to save them all. The code does not change.", '']
+           "Run the same bb translate --tree command again to save them all. The code does not change.", '']
     if plan['known']:
         out += [f"Already in {target_lang}, used as they are: "
                 + ', '.join(f"{plan['source_names'][h]} -> {plan['known'][h]}" for h in plan['order']
@@ -6591,7 +6589,7 @@ def translate_tree_render(plan: Dict[str, Any], target_lang: str, root_label: st
     for h in todo:
         lines = translate_render_file(h, lang, target_lang, plan['source_names'][h]).split('\n')
         lines = lines[2:]  # the title line: the section has its own
-        lines = [l for l in lines if not l.startswith(('Fill in each name after', 'and run the same bb translate'))]
+        lines = [ln for ln in lines if not ln.startswith(('Fill in each name after', 'and run the same bb translate'))]
         # Aliases are filled in from the other sections when saving
         if '## Aliases' in lines:
             start = lines.index('## Aliases')
@@ -6604,7 +6602,7 @@ def translate_tree_render(plan: Dict[str, Any], target_lang: str, root_label: st
 def translate_tree_split(text: str) -> Dict[str, str]:
     """{function hash: its section} of a translate --tree file; a section starts at its bb:translate line."""
     lines = text.split('\n')
-    starts = [i for i, l in enumerate(lines) if TRANSLATE_MARKER_RE.match(l.strip())]
+    starts = [i for i, ln in enumerate(lines) if TRANSLATE_MARKER_RE.match(ln.strip())]
     sections = {}
     for n, start in enumerate(starts):
         end = starts[n + 1] if n + 1 < len(starts) else len(lines)
@@ -6658,8 +6656,8 @@ def command_translate_tree(identifier: str, target_lang: str, file: str, comment
         if h not in sections:
             continue
         names = sections[h].split('## Names', 1)[1].split('\n## ', 1)[0] if '## Names' in sections[h] else ''
-        first = next((TRANSLATE_LINE_RE.match(l.strip()) for l in names.split('\n')
-                      if TRANSLATE_LINE_RE.match(l.strip())), None)
+        first = next((TRANSLATE_LINE_RE.match(ln.strip()) for ln in names.split('\n')
+                      if TRANSLATE_LINE_RE.match(ln.strip())), None)
         if first and first.group(3):
             target_names[h] = first.group(3)
     owners = {}
@@ -6820,7 +6818,7 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
 
     print(f"Mapping hash: 0x{mapping_hash}")
     print()
-    print(f"Translation saved successfully!")
+    print("Translation saved successfully!")
     print(f"View with: bb show 0x{hash_value}@{target_lang}")
 
     # Recursively translate dependencies if requested
@@ -7888,7 +7886,7 @@ def code_pretty_expression(node: ast.AST, indent: int, width: int = CODE_DISPLAY
     if isinstance(node, ast.Tuple) and node.elts and not any(isinstance(e, ast.Starred) for e in node.elts):
         return block('(', [item(e) for e in node.elts], ')')
     if isinstance(node, ast.Dict):
-        items = [('**' + item(v)) if k is None else f"{item(k)}: {item(v)}" for k, v in zip(node.keys, node.values)]
+        items = [('**' + item(v)) if k is None else f"{item(k)}: {item(v)}" for k, v in zip(node.keys, node.values, strict=True)]
         return block('{', items, '}')
 
     def parts(opening: str, pieces: List[str], closing: str) -> str:
@@ -8012,11 +8010,11 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
         if lang in langs:
             return None
         preferred = storage_read_config()['user'].get('languages') or []
-        return next((l for l in preferred if l in langs), min(langs))
+        return next((ln for ln in preferred if ln in langs), min(langs))
 
     def as_text(func_hash, alias):
         name = None
-        for candidate in [lang] + [l for l in storage_list_languages(func_hash) if l != lang]:
+        for candidate in [lang] + [ln for ln in storage_list_languages(func_hash) if ln != lang]:
             if candidate in storage_list_languages(func_hash):
                 name = lineage_name_for(func_hash, candidate, alias) or mapping_name(
                     func_hash, candidate, mapping_select(func_hash, candidate, alias))
@@ -8303,7 +8301,7 @@ def code_prepare_source(source_code: str, lang: str, where: str = None) -> Dict[
     try:
         tree = ast.parse(source_code)
     except SyntaxError as e:
-        raise ValueError(f"Failed to parse {where}: {e}")
+        raise ValueError(f"Failed to parse {where}: {e}") from e
 
     # Fail early with a clear message if there is no function definition
     code_extract_definition(tree)
@@ -8335,7 +8333,7 @@ def code_prepare_source(source_code: str, lang: str, where: str = None) -> Dict[
     try:
         normalized_code, docstring, name_mapping, alias_mapping = code_normalize(tree, lang)
     except Exception as e:
-        raise ValueError(f"Failed to normalize AST: {e}")
+        raise ValueError(f"Failed to normalize AST: {e}") from e
 
     # Verify all bb imports resolve to objects in the local pool
     missing_deps = [(dep_hash, alias) for dep_hash, alias in alias_mapping.items()
@@ -8523,7 +8521,7 @@ def markdown_parse_section(lines: List[Tuple[str, str]], where: str) -> Dict[str
         j = i + 1
         while lines[j][1] != 'close':
             j += 1
-        body = [l for l, _ in lines[i + 1:j]]
+        body = [ln for ln, _ in lines[i + 1:j]]
         if info == EDIT_DEFINITION_INFO:
             if source is not None:
                 raise EditFormatError(f"{where}: more than one ```{EDIT_DEFINITION_INFO} block")
@@ -8898,9 +8896,9 @@ def code_show(identifier: str):
                 sys.exit(1)
 
             print(f"Available languages for 0x{hash_value}:")
-            for l in languages:
-                mappings = mappings_list(hash_value, l)
-                print(f"  {l} - {len(mappings)} mapping(s)")
+            for ln in languages:
+                mappings = mappings_list(hash_value, ln)
+                print(f"  {ln} - {len(mappings)} mapping(s)")
             return
 
     # Show the code the hash names, not whatever bytes were swapped under it:
@@ -9477,7 +9475,7 @@ def code_execute_source(source_code: str, lang: str) -> Callable:
     try:
         exec(compile(tree, f'<bb edit {function_def.name}>', 'exec', optimize=0), namespace)
     except Exception as e:
-        raise ValueError(f"{function_def.name} failed to load: {type(e).__name__}: {e}")
+        raise ValueError(f"{function_def.name} failed to load: {type(e).__name__}: {e}") from e
 
     return namespace[function_def.name]
 
@@ -9676,7 +9674,7 @@ def code_load_normalized(func_hash: str, cache: Dict[str, Callable] = None,
     try:
         exec(compile(tree, f'<bb 0x{func_hash[:12]}>', 'exec', optimize=0), namespace)
     except Exception as e:
-        raise ValueError(f"0x{func_hash[:12]}... failed to load: {type(e).__name__}: {e}")
+        raise ValueError(f"0x{func_hash[:12]}... failed to load: {type(e).__name__}: {e}") from e
 
     cache[func_hash] = namespace['_bb_v_0']
     return cache[func_hash]
@@ -9911,7 +9909,7 @@ def edit_assign_parents(checks: List[Tuple[str, Optional[str]]], originals: List
                     available.discard(original_hash)
                     break
 
-    for i, (name, parent) in enumerate(checks):
+    for i in range(len(checks)):
         if parents[i] is None and i < len(originals) and originals[i][1] in available:
             parents[i] = originals[i][1]
             available.discard(originals[i][1])
@@ -10075,7 +10073,7 @@ def helper_report_show(report: Dict[str, Any], what: str, stale: Dict[str, str] 
     """
     print("Nothing saved (--preview).", file=sys.stderr)
     stale = stale if stale is not None else ({what: report['stale']} if report.get('stale') else {})
-    for where, why in stale.items():
+    for why in stale.values():
         print(f"Stale: {why}. Saving is refused: write a new draft and make the change there.", file=sys.stderr)
     told = {'several': "several functions answer: add --pick={name}=0xHASH, from the # bb: lines above it",
             'none': "no function is called so",
@@ -10353,7 +10351,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     parents = edit_assign_parents([(p['name_mapping']['_bb_v_0'], edit_marker_step(c['parent'], lang))
                                    for c, p in plan['checks']],
                                   [(c['title'], c['parent']) for c in original_checks])
-    for (check, _), parent in zip(plan['checks'], parents):
+    for (check, _), parent in zip(plan['checks'], parents, strict=True):
         check['parent'] = parent
     check_hashes = sorted(set(p['hash'] for _, p in plan['checks']))
     # The checks are part of the implementation's definition, hence of its hash
@@ -10365,7 +10363,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     visible = [mapping_visible_names(p['name_mapping'], p['alias_mapping']) for _, p in sections]
     if not picks_shared:
         glossary_refuse_unused_picks(term_picks, {n for names in visible for n in names}, file or path)
-    for (sec, prep), names in zip(sections, visible):
+    for (sec, prep), names in zip(sections, visible, strict=True):
         left = lineage_index()['steps'].get(sec.get('parent') or '')
         step = (sec['parent'] if left and left['lang'] == lang
                 else glossary_current_step(prep['hash'], lang, prep['name_mapping']['_bb_v_0']))
@@ -11705,6 +11703,31 @@ def code_inline_refs(normalized_code: str, names: Dict[str, str]) -> str:
     return ast.unparse(tree)
 
 
+class CompileRenamer(ast.NodeTransformer):
+    """Rename a function in its code, recursive calls included."""
+
+    def __init__(self, old: str, new: str):
+        self.old = old
+        self.new = new
+
+    def visit_Name(self, node):
+        if node.id == self.old:
+            node.id = self.new
+        return node
+
+    def visit_FunctionDef(self, node):
+        if node.name == self.old:
+            node.name = self.new
+        self.generic_visit(node)
+        return node
+
+    def visit_AsyncFunctionDef(self, node):
+        if node.name == self.old:
+            node.name = self.new
+        self.generic_visit(node)
+        return node
+
+
 def compile_generate_python(func_hash: str, lang: str = None, debug_mode: bool = False) -> str:
     """
     Generate a single Python file that includes all dependencies.
@@ -11803,27 +11826,7 @@ def compile_generate_python(func_hash: str, lang: str = None, debug_mode: bool =
 
             # Rename the denormalized function to the unique name
             tree = ast.parse(code)
-            class FunctionRenamer(ast.NodeTransformer):
-                def visit_Name(self, node):
-                    # Replace recursive calls
-                    if node.id == original_func_name:
-                        node.id = func_name
-                    return node
-
-                def visit_FunctionDef(self, node):
-                    # Replace function definition name
-                    if node.name == original_func_name:
-                        node.name = func_name
-                    self.generic_visit(node)
-                    return node
-
-                def visit_AsyncFunctionDef(self, node):
-                    if node.name == original_func_name:
-                        node.name = func_name
-                    self.generic_visit(node)
-                    return node
-
-            tree = FunctionRenamer().visit(tree)
+            tree = CompileRenamer(original_func_name, func_name).visit(tree)
             code = ast.unparse(tree)
 
         else:
@@ -11834,28 +11837,7 @@ def compile_generate_python(func_hash: str, lang: str = None, debug_mode: bool =
             # Rename the function from _bb_v_0 to unique name using AST
             # This properly handles recursive calls (not just the definition)
             tree = ast.parse(code)
-
-            class FunctionRenamer(ast.NodeTransformer):
-                def visit_Name(self, node):
-                    # Replace recursive calls to _bb_v_0
-                    if node.id == '_bb_v_0':
-                        node.id = func_name
-                    return node
-
-                def visit_FunctionDef(self, node):
-                    # Replace function definition name
-                    if node.name == '_bb_v_0':
-                        node.name = func_name
-                    self.generic_visit(node)
-                    return node
-
-                def visit_AsyncFunctionDef(self, node):
-                    if node.name == '_bb_v_0':
-                        node.name = func_name
-                    self.generic_visit(node)
-                    return node
-
-            tree = FunctionRenamer().visit(tree)
+            tree = CompileRenamer('_bb_v_0', func_name).visit(tree)
             code = ast.unparse(tree)
 
 

@@ -1,5 +1,5 @@
 """bb scratchpad: several functions in one file, written when missing, saved when present."""
-from tests.test_import_by_name import Pool, hash_of
+from tests.test_import_by_name import Pool
 
 MONEY = 'def money(cents):\n    """Cents as dollars."""\n    return f"${cents / 100:.2f}"\n'
 LABEL = 'import bb\nmoney = bb.resolve("money")\n\n\ndef label(cents):\n    """A price label."""\n    return "Price: " + money(cents)\n'
@@ -16,7 +16,7 @@ def test_write_then_save_unchanged_then_edit_two_of_three(tmp_path):
         pool.edit(name, code)
     pad = tmp_path / 'pad.md'
     written = pool.bb('scratchpad', 'money@eng', 'label@eng', 'badge@eng', str(pad))
-    assert 'Wrote' in written.stdout and [l for l in pad.read_text().split('\n') if l.startswith('# ')] == \
+    assert 'Wrote' in written.stdout and [ln for ln in pad.read_text().split('\n') if ln.startswith('# ')] == \
         ['# money', '# label', '# badge']
     again = pool.bb('scratchpad', 'money@eng', 'label@eng', 'badge@eng', str(pad), '--comment=same')
     assert 'saved nothing; unchanged money, label, badge' in again.stdout
@@ -106,7 +106,7 @@ def test_tree_opens_a_function_and_all_it_uses_and_one_section_is_an_edit_file(t
     pool.edit('label', LABEL)
     pad = tmp_path / 'tree.md'
     pool.bb('scratchpad', '--tree=label@eng', str(pad))
-    assert [l for l in pad.read_text().split('\n') if l.startswith('# ')] == ['# label', '# money']
+    assert [ln for ln in pad.read_text().split('\n') if ln.startswith('# ')] == ['# label', '# money']
     one = tmp_path / 'one.md'
     edit = tmp_path / 'edit.md'
     pool.bb('scratchpad', 'money@eng', str(one))

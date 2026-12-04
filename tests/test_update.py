@@ -231,7 +231,8 @@ def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_p
     data['normalized_code'] = data['normalized_code'].replace('* 2', '* 666')
     data.pop('public_key', None)
     path.write_text(json.dumps(data))
-    functions = lambda: sorted(p.parent.name for p in (tmp_path / 'bb' / 'pool' / 'functions').glob('*/*/object.json'))
+    def functions():
+        return sorted(p.parent.name for p in (tmp_path / 'bb' / 'pool' / 'functions').glob('*/*/object.json'))
     before = functions()
 
     refused = pool.bb('update', 'mid@eng', '--comment=catch up')

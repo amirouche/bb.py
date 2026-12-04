@@ -25,7 +25,7 @@ def test_a_tree_is_translated_in_one_file_with_one_name_per_function(tmp_path):
     wrote = pool.bb('translate', '--tree', 'app@eng', 'fra', str(draft))
     assert wrote.returncode == 0 and 'with 3 function(s) to translate' in wrote.stdout, wrote.stderr
     text = draft.read_text()
-    assert sorted(l for l in text.split('\n') if l.startswith('# ')) == ['# app', '# label', '# money']
+    assert sorted(ln for ln in text.split('\n') if ln.startswith('# ')) == ['# app', '# label', '# money']
     assert '## Aliases' not in text  # callers take each function's own name
 
     # Incomplete: every problem at once, nothing saved
