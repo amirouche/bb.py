@@ -30,17 +30,18 @@ to someone who kept an old snapshot id or its proof. Snapshots are not signed.
 
 ## A signature says who vouches, not who wrote
 
-With a signing key, what you save is signed: functions, mappings, lineage steps and
-worklogs (`Signed:` in `bb history`, `# bb:` lines in `bb show`). A signature shows that
-the holder of a key saved that record. It does not show they wrote the code: anyone
+With a signing key, what you save is signed: lineage steps, mappings, glossary senses,
+worklogs and their messages, and reviews (`Signed:` in `bb history`, `# bb:` lines in
+`bb show`). A signature shows that the holder of a key vouched for that record. It does
+not show they wrote the code: anyone
 can add, and sign, a copy of someone else's function. Who came first is a question
 for `bb anchor stamp`, and only between those who anchored.
 
-A function's `object.json` is written once, by whoever adds the code first, and
-keeps that author and signature: adding the same code later signs only your own
-lineage step. A mapping and a worklog message name no author, so removing their
-signature leaves them looking unsigned; what vouches for them is the signed step,
-or worklog, naming their hash. A worklog names its original message only, not its
+A function's `object.json` names no author and is not signed: it holds only what its
+hash determines. Its author and date are those of its earliest lineage step, by the
+date each step claims. A mapping, a sense and a worklog message name no author either,
+so removing their signatures leaves them looking unsigned; a signed step, or worklog,
+that names the hash of a mapping or a message is what vouches for it. A worklog names its original message only, not its
 translations. Records saved before signing existed stay unsigned.
 
 ## Potential Enhancements
