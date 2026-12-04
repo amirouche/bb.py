@@ -39,7 +39,7 @@ It holds `pool/` (`functions/`, `mappings/` and `lineage/`), `worklog/` (worklog
 
 ### Near Functions
 
-`bb search --near X` (name@lang, 0x hash, or FILE.py[@lang], else your first whoami language; read only) ranks current functions by three signals (`search_near_rank`): structure (Jaccard of `code_shingles`), words (BM25 over character trigrams of names, docstrings and what the code says, every language of a function pooled) and shared pool dependencies, fused by reciprocal rank; the fused number only orders, the reasons are shown. `bb audit` lists, for the current functions of your whoami languages, partners in any language whose structure is at least `SIMILAR_THRESHOLD` alike, plus one code under several of your names; ranking never decides what is a duplicate, since something always ranks first. Nothing is cached between runs. Words rarely bridge languages.
+`bb search --near X` (name@lang, 0x hash, or FILE.py[@lang], else your first whoami language; read only) ranks current functions by three signals (`search_near_rank`): structure (Jaccard of `code_shingles`), words (BM25 over character trigrams of names, docstrings and what the code says, every language of a function pooled) and shared pool dependencies, fused by reciprocal rank; the fused number only orders, the reasons are shown. `bb audit` lists, for the current functions of your whoami languages, partners in any language whose structure is at least `SIMILAR_THRESHOLD` alike, plus one code under several of your names; ranking never decides what is a duplicate, since something always ranks first, and pairs are ordered by structure. Nothing is cached between runs. Words rarely bridge languages.
 
 ### Signing
 
