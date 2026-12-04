@@ -10,6 +10,15 @@ def save(pool, tmp_path, name, search, lang, index=0):
     return pool.bb('add', f'{source}@{lang}')
 
 
+def test_a_malformed_search_says_what_resolve_takes(tmp_path):
+    pool = Pool(tmp_path)
+    for search in ('parse@', 'parse@fr', '@eng', 'two words'):
+        refused = save(pool, tmp_path, 'annee', search, 'fra')
+        assert refused.returncode == 1, search
+        assert f"bb.resolve('{search}'): write \"NAME\" or \"NAME@LANG\"" in refused.stderr, refused.stderr
+        assert 'outside its function' not in refused.stderr
+
+
 def test_resolve_in_a_named_language(tmp_path):
     pool = Pool(tmp_path)
     english = hash_of(pool.add('parse', 'def parse(text):\n    """Split."""\n    return text.split("-")\n'))

@@ -7020,6 +7020,10 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
             problems.append(f"  line {node.lineno}: {BB_POOL_IMPORT_HINT}")
         name = code_latest_name(node)
         if name is None:
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in BB_NAME_CALLS
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == 'bb'):
+                problems.append(f"  line {node.lineno}: {ast.unparse(node)}: write \"NAME\" or \"NAME@LANG\" "
+                                f"(LANG: 3 characters or more, e.g. eng)")
             continue
         if id(node) in inside:
             written = ast.unparse(node)
