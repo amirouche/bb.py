@@ -7,7 +7,7 @@ BADGE = 'def badge(text):\n    """A badge."""\n    return "[" + text + "]"\n'
 
 
 def latest(pool, name):
-    return pool.bb('search', 'latest', f'{name}@eng', '--hash').stdout.replace('0x', '').split()
+    return pool.bb('search', 'resolve', f'{name}@eng', '--hash').stdout.replace('0x', '').split()
 
 
 def test_write_then_save_unchanged_then_edit_two_of_three(tmp_path):

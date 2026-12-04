@@ -9,8 +9,8 @@ USES = 'import bb\n{dep} = bb.resolve("{dep}")\n\n\ndef {name}():\n    """Use {d
 
 
 def heads(pool, name):
-    """The current versions of name, as bb search latest --hash prints them."""
-    return pool.bb('search', 'latest', name, '--hash').stdout.replace('0x', '').split()
+    """The current versions of name, as bb search resolve --hash prints them."""
+    return pool.bb('search', 'resolve', name, '--hash').stdout.replace('0x', '').split()
 
 
 def test_two_names_share_one_code_and_each_follows_its_own_edits(tmp_path):
@@ -67,7 +67,7 @@ def test_a_rename_supersedes_the_old_name(tmp_path):
     assert 'Renamed: login_page -> sign_in' in renamed.stdout
     assert f'Parent: 0x{first}' in renamed.stdout
     assert heads(pool, 'sign_in@eng') == [hash_of(renamed)]
-    gone = pool.bb('search', 'latest', 'login_page@eng')
+    gone = pool.bb('search', 'resolve', 'login_page@eng')
     assert gone.returncode == 1 and 'No function found with name: login_page@eng' in gone.stderr
     assert 'Rename: sign_in@eng' in pool.bb('log').stdout
 
@@ -101,7 +101,7 @@ def test_a_french_name_waits_for_the_translation_of_an_english_edit(tmp_path):
     v2 = hash_of(pool.edit('double', 'def double(n):\n    """Twice n."""\n    return n + n\n'))
     assert heads(pool, 'double@eng') == [v2]
     assert heads(pool, 'doubler@fra') == [v1]  # no French step: it waits
-    assert 'Note: newer version in eng, not yet translated to fra' in pool.bb('search', 'latest', 'doubler@fra').stdout
+    assert 'Note: newer version in eng, not yet translated to fra' in pool.bb('search', 'resolve', 'doubler@fra').stdout
     assert 'newer version in eng, not yet translated to fra' in pool.bb('search', 'query', '--outdated').stdout
     assert 'not yet translated to fra (newer in eng)' in pool.bb('tree', 'doubler@fra').stdout
     assert 'not yet translated' not in pool.bb('tree', 'double@eng').stdout
@@ -112,7 +112,7 @@ def test_a_french_name_waits_for_the_translation_of_an_english_edit(tmp_path):
     fill(draft, {'double': 'doubler', 'n': 'nombre'}, docstring='Le double.')
     assert pool.bb('translate', 'double@eng', 'fra', str(draft)).returncode == 0
     assert heads(pool, 'doubler@fra') == [v2]
-    assert 'Note:' not in pool.bb('search', 'latest', 'doubler@fra').stdout
+    assert 'Note:' not in pool.bb('search', 'resolve', 'doubler@fra').stdout
     assert 'nothing outdated' in pool.bb('search', 'query', '--outdated').stdout
 
 

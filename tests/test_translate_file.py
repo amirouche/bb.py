@@ -33,7 +33,7 @@ def test_a_function_is_translated_through_a_file(tmp_path):
     assert 'Name: prix_total@fra' in saved.stdout
     shown = pool.bb('show', 'prix_total@fra').stdout
     assert 'def prix_total(articles, taux):' in shown and 'Additionne les prix' in shown
-    assert pool.bb('search', 'latest', 'prix_total@fra').stdout.split('Hash:')[1].split()[0].removeprefix('0x') == func  # same code, same hash
+    assert pool.bb('search', 'resolve', 'prix_total@fra').stdout.split('Hash:')[1].split()[0].removeprefix('0x') == func  # same code, same hash
 
 
 def test_pool_functions_are_named_in_the_target_language(tmp_path):

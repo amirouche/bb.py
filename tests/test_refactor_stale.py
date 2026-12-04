@@ -15,7 +15,7 @@ def translate(pool, tmp_path, identifier, filename, names):
 
 
 def latest(pool, identifier):
-    out = pool.bb('search', 'latest', identifier).stdout
+    out = pool.bb('search', 'resolve', identifier).stdout
     return out.split('Hash:')[1].split()[0].removeprefix('0x')
 
 
@@ -34,7 +34,7 @@ def french_tree(pool, tmp_path):
 
 
 def latest(pool, identifier):
-    out = pool.bb('search', 'latest', identifier).stdout
+    out = pool.bb('search', 'resolve', identifier).stdout
     return out.split('Hash:')[1].split()[0].removeprefix('0x')
 
 
@@ -116,7 +116,7 @@ def test_bb_refactor_saves_nothing_when_each_language_waits(tmp_path):
 
 
 def current(pool, name):
-    out = pool.bb('search', 'latest', f'{name}@eng').stdout
+    out = pool.bb('search', 'resolve', f'{name}@eng').stdout
     assert f"Current versions of '{name}@eng': 1" in out, out
     return out.split('Hash:')[1].split()[0].removeprefix('0x')
 
@@ -153,7 +153,7 @@ def test_rm_refuses_a_function_still_in_use(tmp_path):
     user = hash_of(pool.edit('user', 'import bb\nleaf = bb.latest("leaf")\n\n\ndef user(n):\n    """User."""\n    return leaf(n)\n'))
     refused = pool.bb('remove', f'0x{leaf}')
     assert refused.returncode == 1 and f'used by user 0x{user}' in refused.stderr
-    assert pool.bb('search', 'latest', 'leaf@eng').returncode == 0  # still there
+    assert pool.bb('search', 'resolve', 'leaf@eng').returncode == 0  # still there
     assert pool.bb('remove', f'0x{user}').returncode == 0  # nothing uses user
     assert pool.bb('remove', f'0x{leaf}').returncode == 0  # and now nothing uses leaf
     assert pool.bb('remove', 'x' * 64).returncode == 1  # a missing function is still an error

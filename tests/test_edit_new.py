@@ -38,7 +38,7 @@ def test_a_new_function_then_a_change_keep_one_current_version(tmp_path):
     assert second.returncode == 0, second.stderr
     assert f'Parent: 0x{first_hash}' in second.stdout
 
-    latest = bb(read, 'search', 'latest', 'slugify@eng')
+    latest = bb(read, 'search', 'resolve', 'slugify@eng')
     assert "Current versions of 'slugify@eng': 1" in latest.stdout  # no ambiguity
 
 
@@ -93,7 +93,7 @@ def test_latest_takes_name_at_lang_like_every_other_command(tmp_path):
     bb(read, 'edit', 'slugify@eng')
     draft.write_text(draft.read_text().replace('raise NotImplementedError', 'return 1'))
     assert bb(editor_env(tmp_path, f'cp {draft}'), 'edit', 'slugify@eng', '--comment=new').returncode == 0
-    assert bb(read, 'search', 'latest', 'slugify@eng').stdout == bb(read, 'search', 'latest', 'slugify@eng').stdout != ''
+    assert bb(read, 'search', 'resolve', 'slugify@eng').stdout == bb(read, 'search', 'resolve', 'slugify@eng').stdout != ''
 
 
 def test_search_alone_lists_functions_log_names_them_latest_hash_prints_hashes(tmp_path):
@@ -108,4 +108,4 @@ def test_search_alone_lists_functions_log_names_them_latest_hash_prints_hashes(t
     assert listed.returncode == 0 and 'Functions (1 current versions)' in listed.stdout
     assert 'Name: slugify (eng)' in listed.stdout
     assert 'Names: slugify@eng' in bb(read, 'log').stdout
-    assert bb(read, 'search', 'latest', 'slugify@eng', '--hash').stdout == '0x' + func_hash + '\n'
+    assert bb(read, 'search', 'resolve', 'slugify@eng', '--hash').stdout == '0x' + func_hash + '\n'
