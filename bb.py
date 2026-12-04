@@ -277,6 +277,7 @@ import io
 import itertools
 import json
 import keyword
+import math
 import os
 import re
 import shlex
@@ -288,6 +289,7 @@ import shutil
 import tempfile
 import time
 import types
+import unicodedata
 import uuid
 from collections import Counter, namedtuple
 from contextlib import contextmanager
@@ -6391,6 +6393,156 @@ def helper_lineage(func_hash: str) -> Set[str]:
     for step_id in lineage_steps_on(func_hash):
         found |= {steps[s]['function'] for s in lineage_ancestors(step_id)}
     return found
+
+
+# Near functions: three signals, fused by rank (bb search --near, bb audit)
+NEAR_MIN_SHINGLES = 20          # smaller functions look alike by nature (see code_find_similar)
+NEAR_WEIGHTS = {'name': 3, 'docstring': 2, 'code': 1}
+NEAR_RRF_K = 60
+NEAR_BM25_K1, NEAR_BM25_B = 1.2, 0.75
+
+
+def code_jaccard(mine: Set, theirs: Set) -> float:
+    """Jaccard index of two sets, 0 to 1; 0 when both are empty."""
+    return len(mine & theirs) / len(mine | theirs) if mine or theirs else 0.0
+
+
+def search_words_split(text: str) -> List[str]:
+    """
+    The words of text, for comparison: NFC, casefolded, snake_case and
+    camelCase split. Marks (accents, vowel signs) stay in their word. A
+    script written without spaces gives one long word: its trigrams
+    (search_words_trigrams) are what match.
+    """
+    text = unicodedata.normalize('NFC', text)
+    text = re.sub(r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])', ' ', text)
+    text = ''.join(c if unicodedata.category(c)[0] in 'LMN' else ' ' for c in text.casefold())
+    return text.split()
+
+
+def search_words_trigrams(word: str) -> List[str]:
+    """The character trigrams of a word; a word of under 3 characters is kept whole."""
+    return [word[i:i + 3] for i in range(len(word) - 2)] or [word]
+
+
+def search_near_code_words(normalized_code: str) -> List[str]:
+    """What the code itself says in words: imported and built-in names, attributes and strings."""
+    found: List[str] = []
+    for node in ast.walk(ast.parse(normalized_code)):
+        if isinstance(node, ast.Name) and node.id != 'bb' and not node.id.startswith('_bb_v_'):
+            found.append(node.id)
+        elif isinstance(node, ast.Attribute) and not (isinstance(node.value, ast.Name) and node.value.id == 'bb'):
+            found.append(node.attr)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                and not _HASH_RE.fullmatch(node.value.removeprefix('0x')):
+            found.append(node.value)
+    return found
+
+
+def search_near_profile(normalized_code: str, mappings: List[Dict[str, Any]],
+                        dependencies: Iterable[str] = None) -> Dict[str, Any]:
+    """
+    What one function is compared by, from its code and all its mappings
+    (so a translated function is found through any of its languages).
+
+    Returns:
+        Dict with 'shingles' (see code_shingles; None when the function is
+        too small to compare), 'dependencies' (pool hashes it calls),
+        'terms' ({trigram: weighted count}, see NEAR_WEIGHTS), 'length'
+        (their total) and 'words' (the words of its names and docstrings)
+    """
+    fields: Dict[str, List[str]] = {'name': [], 'docstring': [], 'code': search_near_code_words(normalized_code)}
+    for mapping in mappings:
+        names = dict(mapping.get('name_mapping') or {})
+        fields['name'].append(names.pop('_bb_v_0', '') or '')
+        fields['docstring'].append(mapping.get('docstring') or '')
+        fields['code'] += list(names.values()) + list((mapping.get('alias_mapping') or {}).values())
+    terms: Counter = Counter()
+    for field, texts in fields.items():
+        for text in texts:
+            for word in search_words_split(text):
+                for gram in search_words_trigrams(word):
+                    terms[gram] += NEAR_WEIGHTS[field]
+    shingles = code_shingles(normalized_code)
+    words = [word for text in fields['name'] + fields['docstring'] for word in search_words_split(text)]
+    return {'shingles': shingles if len(shingles) >= NEAR_MIN_SHINGLES else None,
+            'dependencies': set(code_extract_dependencies(normalized_code) if dependencies is None else dependencies),
+            'terms': terms, 'length': sum(terms.values()), 'words': list(dict.fromkeys(words))}
+
+
+def search_near_bm25(query: Dict[str, Any], corpus: Dict[str, Dict[str, Any]]) -> Dict[str, float]:
+    """BM25 of each profile of corpus against the trigrams of query; only those sharing one."""
+    if not corpus:
+        return {}
+    average = sum(p['length'] for p in corpus.values()) / len(corpus) or 1
+    scores: Dict[str, float] = {}
+    # Sorted: the same sum in the same order, so equal functions tie exactly
+    for gram in sorted(query['terms']):
+        holders = [(h, p) for h, p in corpus.items() if gram in p['terms']]
+        idf = math.log(1 + (len(corpus) - len(holders) + 0.5) / (len(holders) + 0.5))
+        for func_hash, profile in holders:
+            count = profile['terms'][gram]
+            norm = NEAR_BM25_K1 * (1 - NEAR_BM25_B + NEAR_BM25_B * profile['length'] / average)
+            scores[func_hash] = scores.get(func_hash, 0.0) + idf * count * (NEAR_BM25_K1 + 1) / (count + norm)
+    return scores
+
+
+def search_near_rank(query: Dict[str, Any], corpus: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Rank the profiles of corpus by closeness to query.
+
+    Three signals: structure (Jaccard of code_shingles), words (BM25 over
+    character trigrams) and shared dependencies (Jaccard of the pool
+    functions called). Their scales do not compare, so ranks are fused:
+    each signal adds 1/(60 + rank) to the functions it scores above zero,
+    ties sharing a rank. The fused number only orders; what is shown is
+    why: 'structure' (0 to 1, None when either side is too small),
+    'words' (query words found, of how many: half their trigrams) and
+    'shared_dependencies'.
+
+    Returns:
+        [{'hash', 'score', 'structure', 'words', 'shared_dependencies'}],
+        closest first, only functions some signal ranks
+    """
+    signals: List[Dict[str, float]] = [{}, search_near_bm25(query, corpus), {}]
+    structures: Dict[str, float] = {}
+    for func_hash, profile in corpus.items():
+        if query['shingles'] and profile['shingles']:
+            structures[func_hash] = signals[0][func_hash] = code_jaccard(query['shingles'], profile['shingles'])
+        signals[2][func_hash] = code_jaccard(query['dependencies'], profile['dependencies'])
+    fused: Dict[str, float] = {}
+    for scores in signals:
+        ordered = sorted(((round(s, 9), h) for h, s in scores.items() if s > 0), reverse=True)
+        rank, previous = 0, None
+        for position, (score, func_hash) in enumerate(ordered, 1):
+            if score != previous:
+                rank, previous = position, score
+            fused[func_hash] = fused.get(func_hash, 0.0) + 1 / (NEAR_RRF_K + rank)
+    results = []
+    for func_hash in sorted(fused, key=lambda h: (-fused[h], h)):
+        terms = corpus[func_hash]['terms']
+        found = 0
+        for word in query['words']:
+            grams = search_words_trigrams(word)
+            found += 2 * sum(gram in terms for gram in grams) >= len(grams)
+        structure = structures.get(func_hash)
+        results.append({'hash': func_hash, 'score': fused[func_hash],
+                        'structure': None if structure is None else round(structure, 2),
+                        'words': [found, len(query['words'])],
+                        'shared_dependencies': len(query['dependencies'] & corpus[func_hash]['dependencies'])})
+    return results
+
+
+def search_near_reasons(result: Dict[str, Any]) -> str:
+    """Why a function is near, in words: `structure 62%, words 3/4, 2 shared dependencies`."""
+    reasons = []
+    if result['structure']:
+        reasons.append(f"structure {result['structure']:.0%}")
+    reasons.append(f"words {result['words'][0]}/{result['words'][1]}")
+    shared = result['shared_dependencies']
+    if shared:
+        reasons.append(f"{shared} shared dependenc{'y' if shared == 1 else 'ies'}")
+    return ', '.join(reasons)
 
 
 def code_pinned_refs(source_code: str) -> Set[str]:
