@@ -1594,6 +1594,140 @@ def glossary_term_problem(lang: str, names: Set[str], name: str, sense_hash: str
     return None
 
 
+def mapping_visible_names(name_mapping: Dict[str, str], alias_mapping: Dict[str, str]) -> List[str]:
+    """The identifiers a mapping shows: variables, the function's name and its aliases."""
+    return sorted(set(name_mapping.values()) | set(alias_mapping.values()))
+
+
+def glossary_current_step(func_hash: str, lang: str, name: str) -> Optional[str]:
+    """The current step calling func_hash name in lang (the latest of several), or None."""
+    found = lineage_current_steps(lang, name, func_hash)
+    return max(found, key=lambda s: (lineage_created(s), s)) if found else None
+
+
+def glossary_parent(step_id: Optional[str]) -> Optional[Tuple[Set[str], Dict[str, str]]]:
+    """
+    What the mapping of a step settled: (its visible names, its terms), None without a step.
+
+    This is where a settled sense lives between saves: a name the parent
+    has keeps what it had there, a link or none.
+    """
+    record = lineage_index()['steps'].get(step_id or '')
+    if record is None:
+        return None
+    key = (record['function'], record['lang'], record['mapping'])
+    data = mapping_load_json(*key)
+    names = mapping_visible_names(data.get('name_mapping', {}), data.get('alias_mapping', {}))
+    return set(names), mapping_terms(*key)
+
+
+def glossary_settle(lang: str, names: List[str], parent: Optional[Tuple[Set[str], Dict[str, str]]],
+                    picks: Dict[str, Optional[str]], ask: bool = True, enabled: bool = True) -> Dict[str, str]:
+    """
+    The terms of a new mapping: which sense each of its names is used in.
+
+    In order, for each name: a --pick (None unlinks); what the parent
+    mapping had for a name it has, a link or none; for a new name with
+    one sense, that one (printed); with several, the answer to a question,
+    else nothing and a warning with the --pick for each. With enabled
+    False (--no-glossary) only the first two apply. A save is never
+    blocked by a sense; picks keeps the answers, so a name is asked once.
+
+    Raises:
+        ValueError: for a pick naming a sense of another language
+    """
+    terms, unlinked = {}, []
+    for name in names:
+        if name in picks:
+            sense_hash = picks[name]
+            if sense_hash is None:
+                continue
+            if glossary_scan()[sense_hash]['lang'] != lang:
+                raise ValueError(f"--pick {name}=0x{sense_hash[:12]}: that sense is of "
+                                 f"{glossary_scan()[sense_hash]['lang']}, not {lang}. Nothing saved.")
+            terms[name] = sense_hash
+        elif parent and name in parent[0]:
+            if name in parent[1]:
+                terms[name] = parent[1][name]
+        elif enabled:
+            senses = glossary_senses(lang, name)
+            if len(senses) == 1:
+                terms[name] = senses[0]
+                print(f"Term: {name} -> 0x{senses[0]}  {glossary_describe(senses[0])}")
+            elif senses:
+                answer = None
+                if ask and helper_at_terminal():
+                    answer = helper_ask_choice(f"'{name}' has {len(senses)} senses in {lang}:",
+                                               [glossary_describe(h) for h in senses])
+                if answer is None:
+                    unlinked += [f"  --pick {name}=0x{h[:12]}  {glossary_describe(h)}" for h in senses]
+                    if ask and helper_at_terminal():
+                        picks[name] = None
+                else:
+                    terms[name] = picks[name] = senses[answer]
+    if unlinked:
+        print("Warning: names with several senses are left unlinked; to say which is meant:\n"
+              + '\n'.join(unlinked), file=sys.stderr)
+    return terms
+
+
+def glossary_split_picks(picks: List[str] = None) -> Tuple[List[str], Dict[str, Optional[str]]]:
+    """
+    Tell the two kinds of --pick apart: (function picks, {name: sense hash or None}).
+
+    NAME=none unlinks a name. NAME=0xHASH is a sense pick when the hash
+    names a sense; otherwise it is left for the function picks
+    (helper_parse_picks). Exits when it names both, or several senses.
+    """
+    functions, terms = [], {}
+    for pick in picks or []:
+        name, _, value = pick.partition('=')
+        value = value.lower()
+        prefix = value.removeprefix('0x')
+        senses = []
+        if value.startswith('0x') and _HASH_PREFIX_RE.fullmatch(prefix):
+            senses = sorted(h for h in glossary_scan() if h.startswith(prefix))
+        if value != 'none' and not senses:
+            functions.append(pick)
+            continue
+        problem = None
+        try:
+            name = glossary_normalize(name)
+        except ValueError as e:
+            problem = str(e)
+        if senses and any(h.startswith(prefix) for h in helper_find_heads_by_name(name)[0]):
+            problem = "names both a function and a sense: give more characters"
+        elif len(senses) > 1:
+            problem = "names several senses: give more characters"
+        sense_hash = senses[0] if senses else None
+        if terms.get(name, sense_hash) != sense_hash:
+            problem = "one name takes one sense per save"
+        if problem:
+            print(f"Error: --pick {pick}: {problem}", file=sys.stderr)
+            sys.exit(1)
+        terms[name] = sense_hash
+    return functions, terms
+
+
+def glossary_source_names(source_code: str) -> Set[str]:
+    """Every identifier written in source ({} when it does not parse)."""
+    try:
+        tree = ast.parse(source_code)
+    except SyntaxError:
+        return set()
+    return {value for node in ast.walk(tree) for field in ('id', 'arg', 'name', 'asname')
+            for value in [getattr(node, field, None)] if isinstance(value, str)}
+
+
+def glossary_refuse_unused_picks(picks: Dict[str, Optional[str]], names: Set[str], where: str):
+    """Refuse (exit status 1) a sense pick for a name nothing in where has."""
+    unused = sorted(set(picks) - names)
+    if unused:
+        print(f"Error: --pick {', '.join(unused)}: nothing in {where} has that name. Nothing saved.",
+              file=sys.stderr)
+        sys.exit(1)
+
+
 def glossary_split_identifier(identifier: str) -> Tuple[str, str]:
     """(identifier, lang) from IDENTIFIER@lang; exits with an error otherwise."""
     name, _, lang = identifier.partition('@')
@@ -1643,9 +1777,12 @@ def command_glossary(args: List[str], comment: str = ""):
 
 def code_save(hash_value: str, lang: str, normalized_code: str, docstring: str,
               name_mapping: Dict[str, str], alias_mapping: Dict[str, str], comment: str = "",
-              pinned: List[str] = None) -> str:
+              pinned: List[str] = None, terms: Dict[str, str] = None) -> str:
     """
     Save a new function (bb add): its object, its mapping and an 'add' step.
+
+    When only the senses of the current mapping change, the step is a
+    'document' after it: the name keeps one current mapping.
 
     No step is added when the same mapping of the same function is
     already current (adding a file twice changes nothing).
@@ -1663,10 +1800,20 @@ def code_save(hash_value: str, lang: str, normalized_code: str, docstring: str,
         The mapping hash
     """
     object_save(hash_value, normalized_code, code_create_metadata())
-    mapping_hash = mapping_save(hash_value, lang, docstring, name_mapping, alias_mapping, comment, pinned=pinned)
+    previous = glossary_current_step(hash_value, lang, name_mapping.get('_bb_v_0'))
+    mapping_hash = mapping_save(hash_value, lang, docstring, name_mapping, alias_mapping, comment, pinned=pinned,
+                                terms=terms)
     index = lineage_index()
     if not any(s in index['current'] for s in lineage_steps_on(hash_value, lang, mapping=mapping_hash)):
-        lineage_save_new(hash_value, lang, mapping_hash, comment)
+        linked_only = False
+        if previous:
+            old, new = (dict(mapping_load_json(hash_value, lang, m))
+                        for m in (index['steps'][previous]['mapping'], mapping_hash))
+            linked_only = old.pop('terms', None) != new.pop('terms', None) and old == new
+        if linked_only:
+            lineage_save(previous, hash_value, lang, mapping_hash, 'document', comment)
+        else:
+            lineage_save_new(hash_value, lang, mapping_hash, comment)
     return mapping_hash
 
 
@@ -6450,7 +6597,8 @@ def command_rm(identifier: str):
             print(f"Deleted {len(languages)} language mapping(s): {', '.join(languages)}")
 
 
-def code_add(file_path_with_lang: str, comment: str = "", picks: Dict[str, str] = None, ask: bool = True):
+def code_add(file_path_with_lang: str, comment: str = "", picks: Dict[str, str] = None, ask: bool = True,
+             term_picks: Dict[str, Optional[str]] = None, glossary: bool = True):
     """
     Add a function to the pool.
 
@@ -6485,13 +6633,18 @@ def code_add(file_path_with_lang: str, comment: str = "", picks: Dict[str, str] 
         prepared = code_prepare_source(source_code, lang, where=file_path)
         prepared['pinned'] = sorted(pins & set(code_extract_dependencies(prepared['normalized_code'])))
         helper_refuse_unused_picks(picks, set(resolved), file_path)
+        names = mapping_visible_names(prepared['name_mapping'], prepared['alias_mapping'])
+        term_picks = dict(term_picks or {})
+        glossary_refuse_unused_picks(term_picks, set(names), file_path)
+        step = glossary_current_step(prepared['hash'], lang, prepared['name_mapping']['_bb_v_0'])
+        terms = glossary_settle(lang, names, glossary_parent(step), term_picks, ask=ask, enabled=glossary)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
     # Save to v1 format (docstring stored separately in mapping.json)
     code_save(prepared['hash'], lang, prepared['normalized_code'], prepared['docstring'],
-              prepared['name_mapping'], prepared['alias_mapping'], comment, pinned=prepared['pinned'])
+              prepared['name_mapping'], prepared['alias_mapping'], comment, pinned=prepared['pinned'], terms=terms)
     review_approve_own([prepared['hash']])
 
     for name, func_hash in sorted(resolved.items()):
@@ -9606,7 +9759,8 @@ def refactor_after_edit(refactor: str, root: str, old_hash: str, new_hash: str, 
 def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
                  refactor: str = None, at: str = None, file: str = None, fork: bool = False,
                  picks: Dict[str, str] = None, ask: bool = True, picks_shared: bool = False,
-                 show: bool = False, pending: Set[str] = ()):
+                 show: bool = False, pending: Set[str] = (), term_picks: Dict[str, Optional[str]] = None,
+                 glossary: bool = True):
     """
     Edit a function and its checks as one markdown file, then save a new version.
 
@@ -9875,6 +10029,23 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     # The checks are part of the implementation's definition, hence of its hash
     prepared['hash'] = code_compute_function_hash(prepared['normalized_code'], check_hashes)
 
+    # Which sense each name is used in: settled before comparing, so a re-link is a change
+    term_picks = dict(term_picks or {})
+    sections = [(section, prepared)] + plan['checks']
+    visible = [mapping_visible_names(p['name_mapping'], p['alias_mapping']) for _, p in sections]
+    if not picks_shared:
+        glossary_refuse_unused_picks(term_picks, {n for names in visible for n in names}, file or path)
+    for (sec, prep), names in zip(sections, visible):
+        left = lineage_index()['steps'].get(sec.get('parent') or '')
+        step = (sec['parent'] if left and left['lang'] == lang
+                else glossary_current_step(prep['hash'], lang, prep['name_mapping']['_bb_v_0']))
+        try:
+            prep['terms'] = glossary_settle(lang, names, glossary_parent(step), term_picks, ask=ask,
+                                            enabled=glossary)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+
     # Compare with what was loaded: hashes, names and documentation
     original_prints = {s['fingerprint'] for s in [original] + original_checks}
 
@@ -10139,7 +10310,7 @@ def scratchpad_compact_report(report: str) -> str:
 
 def command_scratchpad(identifiers: List[str], file: str, comment: str = None, tree: str = None,
                        unreviewed: bool = False, refactor: str = None, picks: Dict[str, str] = None,
-                       show: bool = False):
+                       show: bool = False, term_picks: Dict[str, Optional[str]] = None, glossary: bool = True):
     """
     Edit several functions in one markdown file, then save every one that changed.
 
@@ -10303,6 +10474,15 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
 
         helper_refuse_unused_picks(picks, {ref for _, text in sections for ref, _ in SCRATCHPAD_REF.findall(text)},
                                    file)
+        written = set()
+        for _, text in sections:
+            try:
+                parsed = markdown_parse_edit(text)
+            except EditFormatError:
+                continue  # the save below reports it
+            for section in [parsed['implementation']] + parsed['checks']:
+                written |= glossary_source_names(section['source'])
+        glossary_refuse_unused_picks(term_picks or {}, written, file)
         clashes = scratchpad_clashes(sections)
         if clashes and not show:
             print(f"Error: {file} gives a name two meanings at the top level of its sections; nothing saved:",
@@ -10351,7 +10531,8 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
                 with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
                     # Its output is collected: nobody can be asked which function a name means
                     command_edit(f"{name}@{lang}", comment=comment, unreviewed=unreviewed, file=str(draft),
-                                 picks=picks, ask=False, picks_shared=True)
+                                 picks=picks, ask=False, picks_shared=True, term_picks=term_picks,
+                                 glossary=glossary)
             except SystemExit as stop:
                 if stop.code:
                     failed = name
@@ -11724,6 +11905,8 @@ def _build_parser():
                             help='Never ask which function a name means, even at a terminal: refuse and list the --pick for each')
     add_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
                             help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
+    add_parser.add_argument('--no-glossary', dest='glossary', action='store_false',
+                            help='Link no new name to a sense (links it already had are kept; --pick still applies)')
 
     # Show command
     show_parser = subparsers.add_parser('show', help='Show a function from the pool')
@@ -11760,6 +11943,8 @@ def _build_parser():
                                    help='After saving, bring ROOT (e.g. app@eng) and everything it uses up to date')
     scratchpad_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
                                    help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
+    scratchpad_parser.add_argument('--no-glossary', dest='glossary', action='store_false',
+                                   help='Link no new name to a sense (links already there are kept)')
     scratchpad_parser.add_argument('--show', action='store_true',
                                    help='Save nothing: print the scratchpad as a save would read it, each name with the function it means and the --pick for the others')
     scratchpad_parser.add_argument('--dangerously-unreviewed', dest='unreviewed', action='store_true',
@@ -11772,6 +11957,8 @@ def _build_parser():
     edit_parser.add_argument('--comment', '-m', default=None, help='Comment for the new version (asked when omitted)')
     edit_parser.add_argument('--refactor', metavar='ROOT', default=None,
                              help='Then update ROOT (a function using it, e.g. app@eng) to the new version')
+    edit_parser.add_argument('--no-glossary', dest='glossary', action='store_false',
+                             help='Link no new name to a sense (links already there are kept)')
     edit_parser.add_argument('--fork', action='store_true',
                              help='Save another function on purpose: the edited one stays current')
     edit_parser.add_argument('--no-ask', dest='no_ask', action='store_true',
@@ -11962,7 +12149,9 @@ def main_dispatch():
     elif args.command == 'whoami':
         command_whoami(args.subcommand, args.value)
     elif args.command == 'add':
-        code_add(args.file, args.comment, picks=helper_parse_picks(args.pick), ask=not args.no_ask)
+        picks, term_picks = glossary_split_picks(args.pick)
+        code_add(args.file, args.comment, picks=helper_parse_picks(picks), ask=not args.no_ask,
+                 term_picks=term_picks, glossary=args.glossary)
     elif args.command == 'show':
         code_show(args.identifier)
     elif args.command == 'translate':
@@ -11981,12 +12170,15 @@ def main_dispatch():
     elif args.command == 'run':
         command_run(args.identifier, func_args=args.func_args)
     elif args.command == 'scratchpad':
+        picks, term_picks = glossary_split_picks(args.pick)
         command_scratchpad(args.names, args.file, comment=args.comment, tree=args.tree, unreviewed=args.unreviewed,
-                           refactor=args.refactor, picks=helper_parse_picks(args.pick), show=args.show)
+                           refactor=args.refactor, picks=helper_parse_picks(picks), show=args.show,
+                           term_picks=term_picks, glossary=args.glossary)
     elif args.command == 'edit':
+        picks, term_picks = glossary_split_picks(args.pick)
         command_edit(args.identifier, comment=args.comment, unreviewed=args.unreviewed, fork=args.fork,
-                     refactor=args.refactor, at=args.at, file=args.file, picks=helper_parse_picks(args.pick),
-                     ask=not args.no_ask, show=args.show)
+                     refactor=args.refactor, at=args.at, file=args.file, picks=helper_parse_picks(picks),
+                     ask=not args.no_ask, show=args.show, term_picks=term_picks, glossary=args.glossary)
     elif args.command == 'review':
         command_review(args.identifier, comment=args.comment)
     elif args.command == 'anchor':

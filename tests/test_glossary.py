@@ -5,7 +5,7 @@ import re
 import pytest
 
 import bb
-from tests.test_import_by_name import Pool
+from tests.test_import_by_name import Pool, hash_of
 
 
 def test_terms_move_the_mapping_hash_only_when_present():
@@ -30,6 +30,101 @@ def sense(pool, identifier, definition, *args):
 
 def entry(tmp_path, sense_hash):
     return tmp_path / 'bb' / 'pool' / 'glossary' / sense_hash[:2] / sense_hash[2:] / 'entry.json'
+
+
+CHARGE = 'def charge(amount):\n    """Charge."""\n    return amount\n'
+
+
+def add(pool, tmp_path, code, *args):
+    source = tmp_path / 'source.py'
+    source.write_text(code)
+    return pool.bb('add', f'{source}@eng', *args)
+
+
+def terms_of(tmp_path, func_hash):
+    """The terms of each mapping of a function."""
+    return [m.get('terms', {}) for m in mapping_files(tmp_path, func_hash).values()]
+
+
+def mapping_files(tmp_path, func_hash, lang='eng'):
+    directory = tmp_path / 'bb' / 'pool' / 'mappings' / func_hash[:2] / func_hash[2:] / lang
+    return {p.stem: json.loads(p.read_text()) for p in directory.glob('*.json')}
+
+
+def steps_of(tmp_path):
+    return [json.loads(p.read_text()) for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*.json')]
+
+
+def test_a_new_name_with_one_sense_is_linked_once(tmp_path):
+    pool = Pool(tmp_path)
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    added = add(pool, tmp_path, CHARGE)
+    assert added.returncode == 0 and f'Term: amount -> 0x{money}' in added.stdout, added.stderr
+    func = hash_of(added)
+    assert terms_of(tmp_path, func) == [{'amount': money}]
+    # A second sense later changes nothing: the file added again keeps what was settled
+    sense(pool, 'amount@eng', 'How many there are.')
+    again = add(pool, tmp_path, CHARGE)
+    assert again.returncode == 0 and 'Warning' not in again.stderr
+    assert terms_of(tmp_path, func) == [{'amount': money}] and len(steps_of(tmp_path)) == 1
+
+
+def test_several_senses_without_a_terminal_link_nothing_and_never_block(tmp_path):
+    pool = Pool(tmp_path)
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    sense(pool, 'amount@eng', 'How many there are.')
+    added = add(pool, tmp_path, CHARGE)
+    assert added.returncode == 0 and f'--pick amount=0x{money[:12]}' in added.stderr, added.stderr
+    assert terms_of(tmp_path, hash_of(added)) == [{}]
+
+
+def test_no_glossary_links_nothing(tmp_path):
+    pool = Pool(tmp_path)
+    sense(pool, 'amount@eng', 'A sum of money.')
+    assert terms_of(tmp_path, hash_of(add(pool, tmp_path, CHARGE, '--no-glossary'))) == [{}]
+
+
+def test_a_pick_relinks_with_one_document_step_through_add(tmp_path):
+    pool = Pool(tmp_path)
+    func = hash_of(add(pool, tmp_path, CHARGE))
+    money = sense(pool, 'sum@eng', 'A sum of money.')  # any name may take it
+    linked = add(pool, tmp_path, CHARGE, '--pick', f'amount=0x{money[:12]}')
+    assert linked.returncode == 0, linked.stderr
+    assert {'amount': money} in terms_of(tmp_path, func)
+    assert sorted(s['relation'] for s in steps_of(tmp_path)) == ['add', 'document']
+    unlinked = add(pool, tmp_path, CHARGE, '--pick', 'amount=none')
+    assert unlinked.returncode == 0, unlinked.stderr
+    assert len(steps_of(tmp_path)) == 3
+
+
+def test_a_pick_relinks_through_edit_and_an_untouched_draft_does_not(tmp_path):
+    pool = Pool(tmp_path)
+    func = hash_of(add(pool, tmp_path, CHARGE))
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    draft = tmp_path / 'charge.md'
+    pool.bb('edit', 'charge@eng', str(draft))
+    assert 'No changes.' in pool.bb('edit', 'charge@eng', str(draft)).stdout
+    saved = pool.bb('edit', 'charge@eng', str(draft), '--pick', f'amount=0x{money}', '-m', 'link')
+    assert saved.returncode == 0, saved.stderr
+    assert {'amount': money} in terms_of(tmp_path, func)
+    assert sorted(s['relation'] for s in steps_of(tmp_path)) == ['add', 'document']
+
+
+def test_a_pick_for_a_name_or_language_that_is_not_there_is_refused(tmp_path):
+    pool = Pool(tmp_path)
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    somme = sense(pool, 'amount@fra', 'Une somme.')
+    unused = add(pool, tmp_path, CHARGE, '--pick', f'total=0x{money}')
+    assert unused.returncode == 1 and 'total' in unused.stderr
+    other = add(pool, tmp_path, CHARGE, '--pick', f'amount=0x{somme}')
+    assert other.returncode == 1 and 'fra' in other.stderr
+
+
+def test_senses_never_change_the_function_hash(tmp_path):
+    pool = Pool(tmp_path)
+    bare = hash_of(add(pool, tmp_path, CHARGE, '--no-glossary'))
+    sense(pool, 'amount@eng', 'A sum of money.')
+    assert hash_of(add(pool, tmp_path, CHARGE)) == bare
 
 
 def test_senses_are_content_addressed_and_listed(tmp_path):
