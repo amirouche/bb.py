@@ -2,7 +2,24 @@
 import json
 import re
 
+import pytest
+
+import bb
 from tests.test_import_by_name import Pool
+
+
+def test_terms_move_the_mapping_hash_only_when_present():
+    args = ('doc', {'_bb_v_0': 'f'}, {}, '')
+    bare = bb.code_compute_mapping_hash(*args)
+    assert bb.code_compute_mapping_hash(*args, terms={}) == bare
+    assert bb.code_compute_mapping_hash(*args, terms={'f': 'a' * 64}) != bare
+    assert 'terms' not in bb.mapping_build('h', 'eng', *args, terms={})
+
+
+def test_terms_that_name_no_sense_are_refused():
+    for terms in ([], {'f': 'x'}, {'a b': 'a' * 64}, {'f': 3}):
+        with pytest.raises(bb.MappingAlteredError):
+            bb.glossary_check_terms(terms)
 
 
 def sense(pool, identifier, definition, *args):
