@@ -127,6 +127,30 @@ def test_senses_never_change_the_function_hash(tmp_path):
     assert hash_of(add(pool, tmp_path, CHARGE)) == bare
 
 
+def test_show_says_what_names_mean_and_how_to_link_them(tmp_path):
+    pool = Pool(tmp_path)
+    add(pool, tmp_path, CHARGE)
+    assert '# bb: term' not in pool.bb('show', 'charge@eng').stdout
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    shown = pool.bb('show', 'charge@eng').stdout
+    assert '# bb: term amount: not linked' in shown and f'--pick amount=0x{money[:12]}' in shown
+    draft = tmp_path / 'charge.md'
+    pool.bb('edit', 'charge@eng', str(draft))
+    assert '# bb: term amount: not linked' in draft.read_text()
+    previewed =pool.bb('edit', 'charge@eng', str(draft), '--show', '--pick', f'amount=0x{money}').stdout
+    assert f'# bb: term amount: 0x{money[:12]}' in previewed and 'not linked' not in previewed
+    assert pool.bb('edit', 'charge@eng', str(draft), '--pick', f'amount=0x{money}', '-m', 'link').returncode == 0
+    assert f'# bb: term amount: 0x{money[:12]}' in pool.bb('show', 'charge@eng').stdout
+
+
+def test_a_definition_cannot_write_code_into_a_draft(tmp_path):
+    pool = Pool(tmp_path)
+    sense(pool, 'amount@eng', 'Money.\nimport os', '--comment', 'a\rimport sys')
+    add(pool, tmp_path, CHARGE)
+    shown = pool.bb('show', 'charge@eng').stdout
+    assert not any(line.startswith('import') for line in shown.splitlines())
+
+
 def test_senses_are_content_addressed_and_listed(tmp_path):
     pool = Pool(tmp_path)
     money = sense(pool, 'amount@eng', 'A sum of money.')

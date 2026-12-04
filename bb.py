@@ -1728,6 +1728,66 @@ def glossary_refuse_unused_picks(picks: Dict[str, Optional[str]], names: Set[str
         sys.exit(1)
 
 
+def glossary_notes(lang: str, names: List[str], terms: Dict[str, str]) -> List[str]:
+    """
+    The `# bb:` lines of a shown function: what its names mean.
+
+    A linked name says its sense; the other senses of that identifier,
+    and every sense of an unlinked name that has some, come with the
+    --pick that links it. A name with no sense and no link says nothing.
+    """
+    notes = []
+    for name in names:
+        sense_hash = terms.get(name)
+        others = [h for h in glossary_senses(lang, name) if h != sense_hash]
+        if sense_hash:
+            notes.append(f"# bb: term {name}: 0x{sense_hash[:12]}...  {glossary_describe(sense_hash)}")
+        elif others:
+            notes.append(f"# bb: term {name}: not linked")
+        notes += [f"# bb: term   --pick {name}=0x{h[:12]}  {glossary_describe(h)}" for h in others]
+    return notes
+
+
+def glossary_annotate(source_code: str, notes: List[str]) -> str:
+    """source_code with notes above its function (and decorators), replacing term notes already there."""
+    lines = [line for line in source_code.split('\n') if not line.startswith('# bb: term')]
+    source_code = '\n'.join(lines)
+    if not notes:
+        return source_code
+    try:
+        tree = ast.parse(source_code)
+    except SyntaxError:
+        return source_code
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            at = min([node.lineno] + [d.lineno for d in node.decorator_list]) - 1
+            lines[at:at] = notes
+            break
+    return '\n'.join(lines)
+
+
+def glossary_preview(section: Dict[str, Any], lang: str, term_picks: Dict[str, Optional[str]],
+                     picks: Dict[str, str], enabled: bool) -> str:
+    """
+    A draft section's source with what saving would link (--show), nothing saved or asked.
+
+    Left as it was when the section cannot be read yet (its other `# bb:`
+    lines say why).
+    """
+    source = section['source']
+    try:
+        resolved, _ = code_resolve_pool_names(source, lang, earlier=lineage_step_references(section.get('parent')),
+                                              picks=dict(picks or {}), ask=False)
+        prepared = code_prepare_source(resolved, lang)
+        names = mapping_visible_names(prepared['name_mapping'], prepared['alias_mapping'])
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            terms = glossary_settle(lang, names, glossary_parent(section.get('parent')), dict(term_picks),
+                                    ask=False, enabled=enabled)
+    except ValueError:
+        return source
+    return glossary_annotate(source, glossary_notes(lang, names, terms))
+
+
 def glossary_split_identifier(identifier: str) -> Tuple[str, str]:
     """(identifier, lang) from IDENTIFIER@lang; exits with an error otherwise."""
     name, _, lang = identifier.partition('@')
@@ -8604,6 +8664,10 @@ def code_show(identifier: str):
         if note:
             print(note)
 
+    names = mapping_visible_names(name_mapping, alias_mapping)
+    original_code = glossary_annotate(original_code, glossary_notes(
+        lang, names, mapping_terms(hash_value, lang, selected_hash)))
+
     # Print the code
     print(original_code)
 
@@ -9470,15 +9534,17 @@ def edit_load_section(func_hash: str, lang: str, name: str = None) -> Dict[str, 
     parent = lineage_step_for(func_hash, section_lang, title, mapping_hash)
     source = code_pretty(code_show_pool_names(source, section_lang, pinned, lineage_step_follows(parent)))
     markdown = mapping_load_markdown(func_hash, section_lang, mapping_hash)
+    terms = mapping_terms(func_hash, section_lang, mapping_hash)
+    source = glossary_annotate(source, glossary_notes(
+        section_lang, mapping_visible_names(name_mapping, alias_mapping), terms))
 
     return {
         'title': title,
-        'source': source + '\n',
+        'source': source.rstrip('\n') + '\n',
         'markdown': markdown,
         'parent': parent,
         'mapping': f"{func_hash}@{section_lang}@{mapping_hash}",
-        'fingerprint': edit_fingerprint(func_hash, docstring, name_mapping, alias_mapping, markdown, pinned,
-                                        mapping_terms(func_hash, section_lang, mapping_hash)),
+        'fingerprint': edit_fingerprint(func_hash, docstring, name_mapping, alias_mapping, markdown, pinned, terms),
     }
 
 
@@ -9946,6 +10012,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
             for shown in [parsed['implementation']] + parsed['checks']:
                 shown['source'], searched = code_annotate_pool_names(
                     shown['source'], lang, lineage_step_references(shown.get('parent')), picks, pending)
+                shown['source'] = glossary_preview(shown, lang, term_picks or {}, picks, glossary)
                 report['searched'].update(searched)
             heading = next((line[2:].strip() for line in edited.split('\n') if line.startswith('# ')), original['title'])
             print(markdown_render_edit(heading, parsed['implementation'], parsed['checks']), end='')
@@ -10502,7 +10569,8 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
                 output = io.StringIO()
                 with contextlib.redirect_stdout(output):
                     shown = command_edit(f"{name}@{lang}", file=str(draft), picks=picks, picks_shared=True,
-                                         show=True, pending=set(titles) - in_pool)
+                                         show=True, pending=set(titles) - in_pool, term_picks=term_picks,
+                                         glossary=glossary)
                 parts.append(output.getvalue().rstrip('\n') + '\n')
                 for searched, why in shown['searched'].items():
                     if report['searched'].get(searched, 'ok') in ('ok', 'pending'):
