@@ -4589,9 +4589,7 @@ def helper_resolve_translation(identifier: str) -> str:
         return f"{func_hash}@{lang}@{mapping_hash}"
 
     func_hash, lang = helper_parse_identifier(identifier)
-    if lang is None:
-        print(f"Error: Missing language suffix: {identifier} (use name@lang or 0x<hash>@lang)", file=sys.stderr)
-        sys.exit(1)
+    lang = helper_require_language(lang, identifier)
     mapping_hash = mapping_select(func_hash, lang)
     if mapping_hash is None:
         print(f"Error: 0x{func_hash[:12]}... has no '{lang}' translation", file=sys.stderr)
@@ -6730,7 +6728,8 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
         print("Error: Missing @lang suffix. Use format: identifier@source_lang", file=sys.stderr)
         sys.exit(1)
 
-    hash_value, source_lang = helper_parse_identifier(identifier_with_lang)
+    hash_value, parsed_lang = helper_parse_identifier(identifier_with_lang)
+    source_lang = helper_require_language(parsed_lang, identifier_with_lang)
     source_name = helper_identifier_name(identifier_with_lang)
 
     if len(target_lang) < 3 or len(target_lang) > 256:
@@ -6889,6 +6888,7 @@ def command_remove(identifier: str):
     remove_lang_only = '@' in identifier
 
     if remove_lang_only:
+        lang = helper_require_language(lang, identifier)
         mappings = [m for m, _ in mappings_list(hash_value, lang)
                     if name is None or mapping_name(hash_value, lang, m) == name]
         if not mappings:
@@ -8926,7 +8926,7 @@ def code_show(identifier: str):
     leaves = mapping_leaves(hash_value, lang)
     if mapping_hash is None and name:
         leaves = [m for m in leaves if mapping_name(hash_value, lang, m) == name] or \
-            [mapping_select(hash_value, lang, name)]
+            [mapping_require(hash_value, lang, name)]
     if mapping_hash is not None:
         # Explicit mapping hash provided
         selected_hash = mapping_hash
@@ -9273,7 +9273,7 @@ def _tree_build(func_hash: str, lang: str, visited: set, index: Dict[str, Any] |
     if code_detect_schema(func_hash) is None:
         return {'hash': func_hash, 'name': None, 'description': '', 'found': False, 'marks': [],
                 'dependencies': []}
-    shown = lang if lang in storage_list_languages(func_hash) else helper_pick_language(func_hash, lang)
+    shown = lang if lang in storage_list_languages(func_hash) else helper_pick_language(func_hash, lang) or ''
     alias = None
     if caller is not None:
         caller_lang = lang if lang in storage_list_languages(caller) else helper_pick_language(caller, lang)
@@ -9398,6 +9398,14 @@ def helper_parse_identifier(identifier: str) -> Tuple[str, Optional[str]]:
 
     # It's a name — resolve it to its single current version
     return helper_resolve_name(part, lang)
+
+
+def helper_require_language(lang: Optional[str], identifier: str) -> str:
+    """The language of identifier where one is needed: without one, an error and exit status 1."""
+    if not lang:
+        print(f"Error: Missing language suffix: {identifier} (use name@lang or 0x<hash>@lang)", file=sys.stderr)
+        sys.exit(1)
+    return lang
 
 
 def helper_resolve_to_hash(identifier: str) -> str:
@@ -10235,6 +10243,7 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
             print(f"Error: 0x{hash_value[:12]}... has no '{lang}' mapping. Translate it first with bb translate.",
                   file=sys.stderr)
             sys.exit(1)
+        lang = helper_require_language(lang, identifier)
         # Load the function (by name: the mapping calling it so) and the checks attached to it;
         # the section's parent is the lineage step the edit continues
         original = edit_load_section(hash_value, lang, None if is_hash else name)
@@ -11004,7 +11013,8 @@ def command_update(identifier: str, comment: str | None = None, unreviewed: bool
     ```
     """
     root, lang = helper_parse_identifier(identifier)
-    lang = lang or lineage_preferred_language(root) or helper_pick_language(root)
+    lang = helper_require_language(lang or lineage_preferred_language(root) or helper_pick_language(root),
+                                   identifier)
     if comment is None:
         try:
             comment = input("Comment (press Enter to skip): ").strip()
@@ -11751,6 +11761,7 @@ def compile_generate_python(func_hash: str, lang: str | None = None, debug_mode:
     """
     if debug_mode and lang is None:
         raise ValueError("debug_mode requires lang parameter")
+    debug_lang = lang or ''  # only read in debug mode, which has one
     # Resolve all dependencies
     deps = code_resolve_dependencies(func_hash)
 
@@ -11758,7 +11769,7 @@ def compile_generate_python(func_hash: str, lang: str | None = None, debug_mode:
         # Debug mode: check that all dependencies have the requested language available
         missing_lang = []
         for dep_hash in deps:
-            mappings = mappings_list(dep_hash, lang)
+            mappings = mappings_list(dep_hash, debug_lang)
             if not mappings:
                 available_langs = storage_list_languages(dep_hash)
                 missing_lang.append((dep_hash, available_langs))
@@ -11790,8 +11801,8 @@ def compile_generate_python(func_hash: str, lang: str | None = None, debug_mode:
         original = {}
         imported = {'sys'}  # the entry point imports sys
         for dep_hash in deps:
-            if mappings_list(dep_hash, lang):
-                _, name_mapping, _, _ = mapping_load(dep_hash, lang, mapping_require(dep_hash, lang))
+            if mappings_list(dep_hash, debug_lang):
+                _, name_mapping, _, _ = mapping_load(dep_hash, debug_lang, mapping_require(dep_hash, debug_lang))
                 original[dep_hash] = name_mapping.get('_bb_v_0', '_bb_v_0')
             for node in ast.walk(ast.parse(object_load(dep_hash)['normalized_code'])):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -11818,8 +11829,8 @@ def compile_generate_python(func_hash: str, lang: str | None = None, debug_mode:
 
         if debug_mode:
             # Debug mode: denormalize to human-readable names
-            mapping_hash = mapping_require(dep_hash, lang)
-            docstring, name_mapping, alias_mapping, _ = mapping_load(dep_hash, lang, mapping_hash)
+            mapping_hash = mapping_require(dep_hash, debug_lang)
+            docstring, name_mapping, alias_mapping, _ = mapping_load(dep_hash, debug_lang, mapping_hash)
 
             # Denormalize the code; pool references already name bundled functions
             normalized_code_with_doc = code_replace_docstring(normalized_code, docstring)
