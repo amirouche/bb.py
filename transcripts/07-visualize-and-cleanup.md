@@ -104,7 +104,7 @@ Same hash!
 
 ### Step 3: Verify get_pi has both languages
 ```bash
-$ bb log | grep "^Languages:" | head -1
+$ bb history | grep "^Languages:" | head -1
 Languages: eng, fra
 ```
 
@@ -125,7 +125,7 @@ $ CALC_HASH=$(bb add calculator_main_eng.py@eng | grep '^Hash:' | awk '{print $2
 
 ### Step 7: Verify all functions are in the pool
 ```bash
-$ bb log | grep "^Hash:" | wc -l
+$ bb history | grep "^Hash:" | wc -l
 4
 ```
 
@@ -184,7 +184,7 @@ Removed language mapping: $PI_HASH@fra
 
 ### Step 13: Verify only English remains
 ```bash
-$ bb log | grep "^Languages:" | head -1
+$ bb history | grep "^Languages:" | head -1
 Languages: eng
 ```
 
@@ -248,8 +248,8 @@ Removed function: $PI_HASH
 
 ### Step 20: Verify pool is empty
 ```bash
-$ bb log
-Pool Log (0 functions, 0 worklogs)
+$ bb history
+Pool History (0 functions, 0 worklogs)
 ================================================================================
 
 ```
@@ -271,7 +271,7 @@ All functions removed successfully.
 
 1. **`bb tree` uses preferred language**: The command respects your `bb whoami language` setting to display function names. If a function doesn't have your preferred language, it falls back to the first available language.
 
-2. **Tree shows full dependency depth**: Unlike `bb log` which just lists functions, `bb tree` recursively shows all dependencies, making it easy to understand the impact of changes.
+2. **Tree shows full dependency depth**: Unlike `bb history` which just lists functions, `bb tree` recursively shows all dependencies, making it easy to understand the impact of changes.
 
 3. **`bb remove` has two modes**:
    - `bb remove 0xHASH@lang` - Removes only the specified language mapping, keeps other languages and the function

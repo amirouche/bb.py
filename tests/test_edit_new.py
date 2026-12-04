@@ -107,5 +107,5 @@ def test_search_alone_lists_functions_log_names_them_latest_hash_prints_hashes(t
     listed = bb(read, 'search', 'query')
     assert listed.returncode == 0 and 'Functions (1 current versions)' in listed.stdout
     assert 'Name: slugify (eng)' in listed.stdout
-    assert 'Names: slugify@eng' in bb(read, 'log').stdout
+    assert 'Names: slugify@eng' in bb(read, 'history').stdout
     assert bb(read, 'search', 'resolve', 'slugify@eng', '--hash').stdout == '0x' + func_hash + '\n'

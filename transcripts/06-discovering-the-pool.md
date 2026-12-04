@@ -117,7 +117,7 @@ $ TOK_HASH=$(bb add tokenize_eng.py@eng | grep '^Hash:' | awk '{print $2}')
 
 ### Step 6: Verify it's in the pool
 ```bash
-$ bb log | grep "^Hash:" | wc -l
+$ bb history | grep "^Hash:" | wc -l
 1
 ```
 
@@ -133,7 +133,7 @@ $ SUMM_HASH=$(bb add summarize_text_eng.py@eng | grep '^Hash:' | awk '{print $2}
 
 ### Step 9: Verify all three functions are in the pool
 ```bash
-$ bb log | grep "^Hash:" | wc -l
+$ bb history | grep "^Hash:" | wc -l
 3
 ```
 

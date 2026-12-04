@@ -186,7 +186,7 @@ def test_reports_log_validate_and_links_kept_by_update(tmp_path):
     assert 'amount@eng' in pool.bb('glossary', 'homonyms').stdout
     add(pool, tmp_path, 'def count(amount):\n    """Count."""\n    return amount + 1\n')
     assert 'Unlinked: amount in count@eng' in pool.bb('glossary', 'show', 'amount@eng').stdout
-    logged = pool.bb('log', f'0x{money}')
+    logged = pool.bb('history', f'0x{money}')
     assert 'amount in charge@eng' in logged.stdout, logged.stderr
     assert pool.bb('validate', '--all').returncode == 0
     entry(tmp_path, money).unlink()

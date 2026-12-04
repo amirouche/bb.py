@@ -2,7 +2,7 @@
 
 ## Metadata
 - ID: 05
-- Feature: bb log, translations sharing one hash, functions importing functions
+- Feature: bb history, translations sharing one hash, functions importing functions
 - Date: 2026-02-12
 - Status: draft
 - Complexity: intermediate
@@ -85,8 +85,8 @@ def jouer_haut_bas(pari):
 
 ### Step 1: Alice starts with an empty pool
 ```bash
-$ bb log
-Pool Log (0 functions, 0 worklogs)
+$ bb history
+Pool History (0 functions, 0 worklogs)
 ================================================================================
 
 ```
@@ -98,7 +98,7 @@ $ DICE_HASH=$(bb add dice_eng.py@eng | grep '^Hash:' | awk '{print $2}')
 
 ### Step 3: Alice verifies it's in her pool
 ```bash
-$ bb log | grep "^Hash:" | awk '{print $2}'
+$ bb history | grep "^Hash:" | awk '{print $2}'
 $DICE_HASH
 ```
 
@@ -117,7 +117,7 @@ Same hash - same logic!
 
 ### Step 5: Verify log shows both English and French
 ```bash
-$ bb log | grep "^Languages:" | head -1
+$ bb history | grep "^Languages:" | head -1
 Languages: eng, fra
 ```
 
@@ -136,7 +136,7 @@ $ GAME_HASH=$(bb add game_fra.py@fra | grep '^Hash:' | awk '{print $2}')
 
 ### Step 7: Both functions are in the pool
 ```bash
-$ bb log | grep "^Hash:" | wc -l
+$ bb history | grep "^Hash:" | wc -l
 2
 ```
 
@@ -146,7 +146,7 @@ $ bb log | grep "^Hash:" | wc -l
 
 | Command | Purpose | What We Did |
 |---------|---------|-------------|
-| `bb log` | Show the pool history | Empty pool, then two functions |
+| `bb history` | Show the pool history | Empty pool, then two functions |
 | `bb add` | Add function to pool | Dice roller (eng+fra), Game (fra) |
 
 ## Key Insights

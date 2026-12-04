@@ -14,7 +14,7 @@ only, and definitions have no keyword-only parameters or `**kwargs`. `bb add` an
 
 `bb anchor stamp` proves that a file's bytes existed by the time of a Bitcoin block. It
 does not prove who wrote them or that they are not older. The block height bb
-prints (`bb log`, `bb show`, `bb anchor status`) is read from the proof and not
+prints (`bb history`, `bb show`, `bb anchor status`) is read from the proof and not
 checked against Bitcoin; `bb anchor verify` asks the OpenTimestamps client, whose
 Python version needs a Bitcoin node for that. Proofs stay pending for a few hours,
 and a pending proof is a calendar's promise, not yet evidence.
@@ -31,7 +31,7 @@ to someone who kept an old snapshot id or its proof. Snapshots are not signed.
 ## A signature says who vouches, not who wrote
 
 With a signing key, what you save is signed: functions, mappings, lineage steps and
-worklogs (`Signed:` in `bb log`, `# bb:` lines in `bb show`). A signature shows that
+worklogs (`Signed:` in `bb history`, `# bb:` lines in `bb show`). A signature shows that
 the holder of a key saved that record. It does not show they wrote the code: anyone
 can add, and sign, a copy of someone else's function. Who came first is a question
 for `bb anchor stamp`, and only between those who anchored.

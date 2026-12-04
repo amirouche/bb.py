@@ -68,6 +68,7 @@ def test_a_group_alone_prints_the_usage_text_and_fails(group):
     (['run', 'f', '-r'], 'bb run FUNCTION -- -r'),
     (['reviews', 'f'], 'bb review list'),
     (['rm', 'f'], 'bb remove'),
+    (['log'], 'bb history'),
     (['latest', 'f'], 'bb search resolve'),
     (['search', 'resolve', 'f', 'eng'], "unexpected argument 'eng'"),
     (['review', 'f'], 'bb review do'),

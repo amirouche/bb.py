@@ -146,10 +146,10 @@ def test_anchor_state_tells_pending_complete_and_stale(tmp_path):
 
 def test_anchor_stamps_only_what_has_no_proof(mock_bb_dir, tmp_path, stand_in, capsys):
     _add(tmp_path)
-    assert _states() == ['none'] * 3  # the object, its mapping and its lineage step
+    assert _states() == ['none'] * 4  # the object, its mapping, the mapping's date and its lineage step
     bb.command_anchor()
-    assert "Anchored: 3 files" in capsys.readouterr().out
-    assert _states() == ['pending'] * 3
+    assert "Anchored: 4 files" in capsys.readouterr().out
+    assert _states() == ['pending'] * 4
     proofs = {path: bb.anchor_proof_path(path).read_bytes() for path in bb.anchor_list_files()}
     # The client's FILE.ots became FILE.pending.ots: nothing else is left
     assert {path.name.split('.json')[-1] for path in bb.storage_get_bb_directory().rglob('*.ots')} == {'.pending.ots'}
@@ -158,7 +158,7 @@ def test_anchor_stamps_only_what_has_no_proof(mock_bb_dir, tmp_path, stand_in, c
     assert "Nothing to anchor." in capsys.readouterr().out
     _add(tmp_path, "def two():\n    return 2\n", 'two.py')
     bb.command_anchor()
-    assert "Anchored: 3 files" in capsys.readouterr().out
+    assert "Anchored: 4 files" in capsys.readouterr().out
     assert all(bb.anchor_proof_path(path).read_bytes() == proof for path, proof in proofs.items())
 
 
@@ -166,8 +166,8 @@ def test_anchor_one_function_only(mock_bb_dir, tmp_path, stand_in, capsys):
     _add(tmp_path)
     _add(tmp_path, "def two():\n    return 2\n", 'two.py')
     bb.command_anchor('one@eng')
-    assert "Anchored: 3 files" in capsys.readouterr().out
-    assert _states() == ['none'] * 3 + ['pending'] * 3
+    assert "Anchored: 4 files" in capsys.readouterr().out
+    assert _states() == ['none'] * 4 + ['pending'] * 4
 
 
 def _proofs():
@@ -180,10 +180,10 @@ def test_anchor_upgrade_adds_the_anchored_proof_and_leaves_the_pending_one(mock_
     _add(tmp_path)
     bb.command_anchor()
     stamped = _proofs()
-    assert len(stamped) == 4  # three records and the snapshot
+    assert len(stamped) == 5  # four records and the snapshot
     bb.command_anchor(upgrade=True)
     out = capsys.readouterr()
-    assert "Completed: 3" in out.out and "Still pending: 0" in out.out and out.err == ""
+    assert "Completed: 4" in out.out and "Still pending: 0" in out.out and out.err == ""
     assert {bb.anchor_state(path) for path in bb.anchor_list_files()} == {('complete', 870000)}
 
     # Nothing was written over: the pending proofs are as they were, the anchored ones are new files
@@ -201,9 +201,9 @@ def test_anchor_upgrade_adds_the_anchored_proof_and_leaves_the_pending_one(mock_
     assert _proofs() == upgraded
 
     bb.command_anchor(status=True)
-    assert "Complete: 3 (Bitcoin block 870000)" in capsys.readouterr().out
-    bb.command_log()
-    assert capsys.readouterr().out.count("Anchored: Bitcoin block 870000") == 2  # the function and its step
+    assert "Complete: 4 (Bitcoin block 870000)" in capsys.readouterr().out
+    bb.command_history()
+    assert capsys.readouterr().out.count("Anchored: Bitcoin block 870000") == 4  # function, mapping, step, snapshot
     bb.code_show('one@eng')
     notes = [line for line in capsys.readouterr().out.splitlines() if line.startswith('# bb:')]
     assert [note.split()[2] for note in notes] == ['function', 'mapping', 'step']
@@ -214,10 +214,10 @@ def test_anchor_verify_relays_the_client(mock_bb_dir, tmp_path, stand_in, capsys
     _add(tmp_path)
     bb.command_anchor()
     bb.command_anchor(verify=True)
-    assert capsys.readouterr().out.count(": pending") == 4  # three records and the snapshot
+    assert capsys.readouterr().out.count(": pending") == 5  # four records and the snapshot
     bb.command_anchor(upgrade=True)
     bb.command_anchor(verify=True)
-    assert capsys.readouterr().out.count("attests existence as of 2026-11-23") == 4
+    assert capsys.readouterr().out.count("attests existence as of 2026-11-23") == 5
 
     monkeypatch.setenv('STAND_IN_REFUSES', '1')
     with pytest.raises(SystemExit) as failure:
@@ -248,9 +248,9 @@ def test_anchor_without_the_client_explains(mock_bb_dir, tmp_path, monkeypatch, 
         bb.command_anchor()
     assert failure.value.code == 1
     assert "OpenTimestamps client not found" in capsys.readouterr().err
-    assert _states() == ['none'] * 3
+    assert _states() == ['none'] * 4
     bb.command_anchor(status=True)  # needs no client
-    assert "Not anchored: 3" in capsys.readouterr().out
+    assert "Not anchored: 4" in capsys.readouterr().out
 
 
 def test_anchor_client_failure_is_an_error(mock_bb_dir, tmp_path, monkeypatch, capsys):
@@ -262,7 +262,7 @@ def test_anchor_client_failure_is_an_error(mock_bb_dir, tmp_path, monkeypatch, c
         bb.command_anchor()
     err = capsys.readouterr().err
     assert failure.value.code == 1
-    assert "ots: no calendar answered" in err and "4 file(s) not anchored" in err  # the snapshot too
+    assert "ots: no calendar answered" in err and "5 file(s) not anchored" in err  # the snapshot too
 
 
 def test_rm_takes_the_proofs_along(mock_bb_dir, tmp_path, stand_in):
@@ -295,9 +295,9 @@ def test_anchor_takes_a_snapshot_of_every_file(mock_bb_dir, tmp_path, stand_in, 
     bb.command_anchor(status=True)
     assert "Snapshot: none" in capsys.readouterr().out
     bb.command_anchor()
-    assert "of 3 files (+3 -0), pending" in capsys.readouterr().out
+    assert "of 4 files (+4 -0), pending" in capsys.readouterr().out
     [(snapshot_id, record)] = _snapshots().items()
-    assert record['previous'] == [] and record['removed'] == [] and record['count'] == 3
+    assert record['previous'] == [] and record['removed'] == [] and record['count'] == 4
     assert record['added'] == bb.snapshot_current_listing()
     assert all(path.startswith('pool/') for path in record['added'])
     assert record['root'] == bb.snapshot_compute_root(record['added'])
@@ -314,14 +314,14 @@ def test_snapshot_holds_what_changed_since_the_one_before(mock_bb_dir, tmp_path,
     [first] = _snapshots()
     _add(tmp_path, "def two():\n    return 2\n", 'two.py')
     bb.command_anchor(status=True)
-    assert "Since then: 3 added, 0 changed, 0 removed" in capsys.readouterr().out
+    assert "Since then: 4 added, 0 changed, 0 removed" in capsys.readouterr().out
     bb.command_anchor()
     snapshots = _snapshots()
     [second] = bb.snapshot_heads(snapshots)
     assert snapshots[second]['previous'] == [first]
-    assert len(snapshots[second]['added']) == 3 and snapshots[second]['count'] == 6
+    assert len(snapshots[second]['added']) == 4 and snapshots[second]['count'] == 8
     assert bb.snapshot_listing(snapshots, second) == bb.snapshot_current_listing()
-    assert len(bb.snapshot_listing(snapshots, first)) == 3
+    assert len(bb.snapshot_listing(snapshots, first)) == 4
 
 
 def test_a_removed_record_is_seen(mock_bb_dir, tmp_path, stand_in, capsys):
@@ -342,13 +342,13 @@ def test_a_removed_record_is_seen(mock_bb_dir, tmp_path, stand_in, capsys):
     bb.command_anchor()
     snapshots = _snapshots()
     [head] = bb.snapshot_heads(snapshots)
-    assert snapshots[head]['removed'] == [gone] and snapshots[head]['count'] == 2
+    assert snapshots[head]['removed'] == [gone] and snapshots[head]['count'] == 3
     capsys.readouterr()
     bb.command_anchor(status=True)
     assert "Since then" not in capsys.readouterr().out
     bb.command_anchor(snapshots=True)
     out = capsys.readouterr().out
-    assert out.index("(+3 -0)") < out.index("(+0 -1)") and f"  removed: {gone}" in out
+    assert out.index("(+4 -0)") < out.index("(+0 -1)") and f"  removed: {gone}" in out
 
 
 def test_a_changed_file_is_in_the_next_snapshot(mock_bb_dir, tmp_path, stand_in, capsys):
@@ -410,7 +410,7 @@ def test_snapshots_taken_apart_are_joined(mock_bb_dir, tmp_path, stand_in, capsy
     bb.command_anchor()
     [mine] = bb.snapshot_heads(_snapshots())
     # Someone else's snapshot, also taken after the first: it arrives with a merge
-    other = {'schema_version': 1, 'previous': [first], 'added': {}, 'removed': [], 'count': 3,
+    other = {'schema_version': 1, 'previous': [first], 'added': {}, 'removed': [], 'count': 4,
              'root': _snapshots()[first]['root'], 'metadata': {'created': '2026-01-01T00:00:00Z', 'name': 'bob'}}
     other_id = bb.hash_compute(json.dumps(other, sort_keys=True, ensure_ascii=False))
     bb.snapshot_path(other_id).write_text(json.dumps(other, indent=2), encoding='utf-8')

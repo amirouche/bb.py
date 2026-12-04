@@ -2,7 +2,7 @@
 
 ## Metadata
 - ID: 09
-- Feature: bb worklog new/translate/list/show, bb log
+- Feature: bb worklog new/translate/list/show, bb history
 - Date: 2026-11-05
 - Status: draft
 - Complexity: beginner
@@ -105,7 +105,7 @@ A worklog does not need a function: this one is a plain note, written
 in French because French now comes first in Alice's languages.
 
 `bb worklog list` shows every worklog whatever its language, newest
-first. `bb log` shows functions and worklogs together.
+first. `bb history` shows functions and worklogs together.
 
 ## Workflow
 
@@ -132,8 +132,8 @@ Attached: 0x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1@eng
 
 ### Step 10: The pool log counts both kinds
 ```bash
-$ bb log | head -1
-Pool Log (1 functions, 1 lineage step, 2 worklogs)
+$ bb history | head -1
+Pool History (1 functions, 1 lineage step, 2 worklogs, 1 mapping, 3 messages)
 ```
 
 ---
@@ -146,7 +146,7 @@ Pool Log (1 functions, 1 lineage step, 2 worklogs)
 | `bb worklog translate ID LANG --message=MSG` | Add a translation of a worklog |
 | `bb worklog show ID[@lang]` | Show one worklog |
 | `bb worklog list` | List every worklog, newest first |
-| `bb log` | Functions and worklogs together, newest first |
+| `bb history` | Functions and worklogs together, newest first |
 
 ## Key Insights
 

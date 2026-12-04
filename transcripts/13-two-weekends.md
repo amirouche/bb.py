@@ -105,7 +105,7 @@ Each function lists the others that answer to its name: which one forked from wh
 $ bb search query est_weekend | grep '^Also' | sort
 Also est_weekend: 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469, this one forked from it (Vendredi et samedi, comme en Algérie), code 69% alike
 Also est_weekend: 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963, forked from this one (Vendredi et samedi, comme en Algérie), code 69% alike
-$ bb log est_weekend@fra | grep -A1 '^Fork:'
+$ bb history est_weekend@fra | grep -A1 '^Fork:'
 Fork: est_weekend@fra 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
 From: est_weekend@fra 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
 ```

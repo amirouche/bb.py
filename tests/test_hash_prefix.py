@@ -56,7 +56,7 @@ def test_a_full_hash_may_be_uppercase(tmp_path):
     other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
 
     for args in (('show', f'0X{upper}@eng'), ('show', f'0x{upper}@eng@0x{mapping}'),
-                 ('worklog', 'new', f'0x{upper}@eng@0x{mapping}', '--message=note'), ('log', f'0x{upper}'),
+                 ('worklog', 'new', f'0x{upper}@eng@0x{mapping}', '--message=note'), ('history', f'0x{upper}'),
                  ('refactor', f'0x{app.upper()}', f'0x{upper}', f'0x{other.upper()}', f'0x{app.upper()}', '--comment=swap')):
         res = pool.bb(*args)
         assert res.returncode == 0, (args, res.stderr)
@@ -153,7 +153,7 @@ def test_a_hash_without_0x_is_refused_and_nothing_is_written(tmp_path):
     result = pool.add('double', 'def double(x):\n    return x * 2\n')
     func_hash, mapping_hash = saved(result)
     full = f'0x{func_hash}'
-    for args in (['show', func_hash], ['show', f'{func_hash}@eng'], ['log', func_hash],
+    for args in (['show', func_hash], ['show', f'{func_hash}@eng'], ['history', func_hash],
                  ['edit', f'{func_hash}@eng', str(tmp_path / 'draft.md')],
                  ['worklog', 'new', f'{func_hash}@eng', '--message=no'],
                  ['worklog', 'new', f'{func_hash}@eng@0x{mapping_hash}', '--message=no'],
@@ -234,13 +234,13 @@ def test_no_command_prints_a_bare_hash(tmp_path):
                                   '    """App."""\n    return echo(a)\n'))
     draft, translation = tmp_path / 'draft.md', tmp_path / 'fra.md'
     commands = [('edit', 'app@eng', str(draft)), ('translate', 'echo@eng', 'fra', str(translation)),
-                ('worklog', 'new', 'app@eng', '--message=note'), ('worklog', 'list'), ('log',), ('show', 'app@eng'),
+                ('worklog', 'new', 'app@eng', '--message=note'), ('worklog', 'list'), ('history',), ('show', 'app@eng'),
                 ('show', 'app'), ('search', 'resolve', 'app@eng'), ('search', 'query', 'app'), ('search', 'query', 'app', '--json'),
                 ('caller', f'0x{echo}'), ('caller', f'0x{echo}', '--json'), ('tree', 'app@eng'),
                 ('tree', 'app@eng', '--json'), ('review', 'list', 'app@eng'), ('review', 'list', 'app@eng', '--json'),
                 ('validate',), ('validate', f'0x{app}'), ('validate', '--checks'), ('anchor', 'stamp',),
                 ('anchor', 'status'), ('anchor', 'snapshots'), ('compile', 'app@eng', '--output=' + str(tmp_path / 'm.py')),
-                ('log',), ('remove', f'0x{echo}'), ('run', 'app@eng', '1'), ('remove', 'echo@fra')]
+                ('history',), ('remove', f'0x{echo}'), ('run', 'app@eng', '1'), ('remove', 'echo@fra')]
     # Refused: echo is still used, and there is no French echo
     refused = {('remove', f'0x{echo}'), ('remove', 'echo@fra')}
 
@@ -272,18 +272,18 @@ def test_log_names_a_step_a_message_and_a_snapshot(tmp_path):
     pool.add('echo', ECHO_CODE)
     message = re.search(r'Message hash: 0x(\w+)',
                         pool.bb('worklog', 'new', 'echo@eng', '--message=a note').stdout)[1]
-    step = re.search(r'^Step: 0x(\w+)', pool.bb('log').stdout, re.M)[1]
+    step = re.search(r'^Step: 0x(\w+)', pool.bb('history').stdout, re.M)[1]
     assert pool.bb('anchor', 'stamp').returncode == 0
     snapshot = next((tmp_path / 'bb' / 'anchor').glob('*.json')).stem
 
     for full, expected in ((step, f'Step: 0x{step}'), (message, 'a note'), (snapshot, f'Snapshot: 0x{snapshot}')):
         for written in (f'0x{full}', f'0x{full[:12]}'):
-            shown = pool.bb('log', written)
+            shown = pool.bb('history', written)
             assert shown.returncode == 0 and expected in shown.stdout, (written, shown.stdout, shown.stderr)
-        refused = pool.bb('log', full)
+        refused = pool.bb('history', full)
         assert refused.returncode == 1 and f'with 0x: 0x{full}' in refused.stderr
 
-    unknown = pool.bb('log', '0x' + '0' * 64)
+    unknown = pool.bb('history', '0x' + '0' * 64)
     assert unknown.returncode == 1 and 'No function, step, message, snapshot, mapping or review' in unknown.stderr
 
 
@@ -301,7 +301,7 @@ def test_log_refuses_a_prefix_that_names_several_things(monkeypatch, capsys):
     monkeypatch.setattr(bb, 'snapshot_scan', lambda: ({}, []))
 
     with pytest.raises(SystemExit):
-        bb.log_resolve_hash('0xabcdef')
+        bb.history_resolve_hash('0xabcdef')
     told = capsys.readouterr().err
     assert f'function 0x{function}' in told and f'step 0x{step}' in told
 
@@ -311,13 +311,13 @@ def test_log_names_a_mapping(tmp_path):
     full_hash, mapping = saved(pool.add('echo', ECHO_CODE))
 
     for written in (f'0x{mapping}', f'0x{mapping[:12]}'):
-        shown = pool.bb('log', written)
+        shown = pool.bb('history', written)
         assert shown.returncode == 0, shown.stderr
         for expected in (f'Mapping: 0x{mapping}', f'Function: 0x{full_hash}', 'Name: echo@eng', 'Echo.'):
             assert expected in shown.stdout
 
     # Both ways: the step names its mapping, the mapping its steps
-    log = pool.bb('log', 'echo').stdout
+    log = pool.bb('history', 'echo').stdout
     step = re.search(r'^Step: 0x(\w+)', log, re.M)[1]
     assert f'Mapping: 0x{mapping}' in log
     assert f'current  0x{step}  add echo@eng' in shown.stdout
@@ -327,11 +327,11 @@ def test_log_names_a_mapping(tmp_path):
     draft.write_text(draft.read_text(encoding='utf-8').replace('Echo.', 'Echo again.'), encoding='utf-8')
     res = pool.bb('edit', 'echo@eng', str(draft), '--comment=reword')
     assert res.returncode == 0, res.stderr
-    assert f'earlier  0x{step}' in pool.bb('log', f'0x{mapping}').stdout
+    assert f'earlier  0x{step}' in pool.bb('history', f'0x{mapping}').stdout
 
     path = next((tmp_path / 'bb' / 'pool' / 'mappings').glob(f'*/*/eng/{mapping}.json'))
     path.write_text(path.read_text(encoding='utf-8').replace('Echo.', 'Other.'), encoding='utf-8')
-    assert 'Signed: INVALID' in pool.bb('log', f'0x{mapping}').stdout
+    assert 'Signed: INVALID' in pool.bb('history', f'0x{mapping}').stdout
 
 
 @needs_ssh_keygen
@@ -347,7 +347,7 @@ def test_log_names_a_review(tmp_path):
     review = re.search(r'id: 0x(\w{64})', pool.bb('review', 'list', 'echo@eng').stdout)[1]
 
     for written in (f'0x{review}', f'0x{review[:12]}'):
-        shown = pool.bb('log', written)
+        shown = pool.bb('history', written)
         assert shown.returncode == 0, shown.stderr
         for expected in (f'Review: 0x{review}', f'Function: 0x{full_hash}', 'current   trusted  approve'):
             assert expected in shown.stdout, shown.stdout
@@ -358,6 +358,6 @@ def test_log_names_a_review(tmp_path):
     for altered in (dict(record, reviewer='nobody', public_key=1), dict(record, public_key='x'),
                     dict(record, public_key=''), [record]):
         path.write_text(json.dumps(altered), encoding='utf-8')
-        shown = pool.bb('log', f'0x{review}')
+        shown = pool.bb('history', f'0x{review}')
         assert shown.returncode == 0, shown.stderr
         assert 'invalid' in shown.stdout.lower(), shown.stdout

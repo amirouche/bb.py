@@ -82,7 +82,7 @@ FIND
     --hash                    print only the hashes
     --json                    machine-readable output
 
-  bb log [NAME | 0xHASH]
+  bb history [NAME | 0xHASH]
 
   bb tree FUNCTION
     --json                    machine-readable output
@@ -1273,6 +1273,62 @@ def object_load_checks(hash_value: str) -> List[str]:
     return object_load(hash_value).get('checks', [])
 
 
+# When a mapping, a sense or a worklog message was first written. Those are
+# content-addressed: a date inside would make two people's copies differ.
+# So each date is its own file, named by the hash of what it says:
+#     $BB_DIRECTORY/pool/created/XX/<rest of record>/<date hash>.json
+# A random 'nonce' makes every one unlike any other, so neither it nor the
+# proofs bb anchor puts next to it can conflict when pools are merged. Two
+# dates of one record are two files; the earliest is read.
+
+def storage_created_directory(record_hash: str) -> Path:
+    """Where the dates of one record live."""
+    return storage_get_pool_directory() / 'created' / record_hash[:2] / record_hash[2:]
+
+
+def created_hash(claim: Dict[str, str]) -> str:
+    """The name of a date file: the hash of its canonical JSON."""
+    return hash_compute(json.dumps(claim, sort_keys=True, ensure_ascii=False))
+
+
+def created_save(record_hash: str):
+    """Say that a record just written was written now (what the author says; bb anchor attests it)."""
+    claim = {'record': record_hash, 'created': code_create_metadata()['created'], 'nonce': os.urandom(16).hex()}
+    path = storage_created_directory(record_hash) / f'{created_hash(claim)}.json'
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(claim, f, indent=2, ensure_ascii=False)
+
+
+def created_load(record_hash: str) -> str:
+    """
+    The earliest date said of a record, '' when none is.
+
+    A file that is not what its name says, or whose date is not a date, is
+    ignored: what is read here is printed.
+    """
+    from datetime import datetime
+
+    found = []
+    for path in storage_created_directory(record_hash).glob('*.json'):
+        try:
+            claim = json.loads(path.read_text(encoding='utf-8'))
+            datetime.strptime(claim['created'], '%Y-%m-%dT%H:%M:%SZ')
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if claim.get('record') == record_hash and created_hash(claim) == path.stem:
+            found.append(claim['created'])
+    return min(found, default='')
+
+
+def created_remove(record_hash: str):
+    """Remove the dates of a record that is removed."""
+    directory = storage_created_directory(record_hash)
+    for path in list(directory.glob('*.json')):
+        storage_unlink(path)
+
+
 def mapping_save(func_hash: str, lang: str, docstring: str,
                  name_mapping: Dict[str, str], alias_mapping: Dict[str, str],
                  comment: str = "", markdown: str = "", pinned: List[str] = None,
@@ -1309,6 +1365,7 @@ def mapping_save(func_hash: str, lang: str, docstring: str,
         identity = helper_signing_identity()
         if identity:
             signature_sign(mapping_json, MAPPING_SIGNATURE_NAMESPACE, identity[0])
+        created_save(mapping_hash)
         storage_cache_clear()
 
     print(f"Mapping hash: 0x{mapping_hash}")
@@ -1429,6 +1486,7 @@ def glossary_save(lang: str, identifier: str, definition: str, comment: str = ""
     identity = helper_signing_identity()
     if identity:
         signature_sign(path, GLOSSARY_SIGNATURE_NAMESPACE, identity[0])
+    created_save(sense_hash)
     storage_cache_clear()
     return sense_hash, True
 
@@ -2508,7 +2566,7 @@ def signature_verify(path: Path, namespace: str, public_key: str) -> bool:
     True when FILE.sig is a signature of the file, in namespace, by public_key.
 
     ssh-keygen checks it, once: a signature found valid is remembered in
-    your private state (signature_verified_key), so that bb log, which
+    your private state (signature_verified_key), so that bb history, which
     says of every signed record whether its signature holds, starts one
     process per record the first time and none afterwards. Only valid
     ones are remembered; a failure is checked again each time.
@@ -3414,6 +3472,9 @@ def anchor_list_files(func_hash: str = None) -> List[Path]:
             if isinstance(terms, dict):
                 senses |= {h for h in terms.values() if h in glossary_scan()}
         files += [storage_sense_path(glossary_scan()[h]['lang'], h) for h in senses]
+        # The dates of its mappings and senses
+        for record in {path.stem for path in storage_mapping_directory(func_hash).glob('*/*.json')} | senses:
+            files += storage_created_directory(record).glob('*.json')
     else:
         files = [*storage_get_pool_directory().rglob('*.json'),
                  *storage_get_worklog_directory().rglob('*.json'),
@@ -3545,13 +3606,13 @@ def anchor_describe(path: Path) -> Optional[str]:
 
 
 def anchor_log_lines(path: Path) -> List[str]:
-    """The 'Anchored:' line of a record in bb log: none when the file has no proof."""
+    """The 'Anchored:' line of a record in bb history: none when the file has no proof."""
     described = anchor_describe(path)
     return [f"Anchored: {described}"] if described else []
 
 
 def signature_log_lines(status: str) -> List[str]:
-    """The 'Signed:' line of a record in bb log: none when it is unsigned."""
+    """The 'Signed:' line of a record in bb history: none when it is unsigned."""
     described = signature_describe(status)
     return [f"Signed: {described}"] if described else []
 
@@ -3908,9 +3969,9 @@ def command_anchor(identifier: str = None, upgrade: bool = False, verify: bool =
         sys.exit(1)
 
 
-def log_resolve_hash(written: str) -> Tuple[str, str]:
+def history_resolve_hash(written: str) -> Tuple[str, str]:
     """
-    What a hash given to bb log names: (kind, full hash), the kind being
+    What a hash given to bb history names: (kind, full hash), the kind being
     'function', 'step', 'message', 'snapshot', 'mapping', 'review' or
     'sense'.
 
@@ -3954,7 +4015,7 @@ def log_review_paths() -> List[Path]:
 
 def log_show_mapping(mapping_hash: str):
     """
-    bb log of one mapping: what it maps, in which language, and its signature.
+    bb history of one mapping: what it maps, in which language, and its signature.
 
     A file holding the hash in several places is shown once per place, so a
     copy under another function or language is seen, as invalid.
@@ -3974,6 +4035,7 @@ def log_show_mapping(mapping_hash: str):
         print(f"Mapping: 0x{mapping_hash}")
         print(f"Function: 0x{func_hash}")
         print(f"Name: {name or '(unreadable)'}@{lang}")
+        print(f"Date: {created_load(mapping_hash) or 'unknown'}")
         for line in anchor_log_lines(path) + signature_log_lines(status):
             print(line)
         for title, text in (('Comment', data.get('comment')), ('Docstring', data.get('docstring'))):
@@ -3996,7 +4058,7 @@ def log_show_mapping(mapping_hash: str):
 
 def log_show_review(review_id: str):
     """
-    bb log of one review: its function, then the review as bb review list shows it.
+    bb history of one review: its function, then the review as bb review list shows it.
 
     A file of that name in several places is shown once per place.
     """
@@ -4024,9 +4086,10 @@ def log_show_review(review_id: str):
 
 
 def log_show_sense(sense_hash: str):
-    """bb log of one sense: what it says, its signature and the mappings using it."""
+    """bb history of one sense: what it says, its signature and the mappings using it."""
     print(f"Sense: 0x{sense_hash}")
     print(f"Meaning: {glossary_describe(sense_hash)}")
+    print(f"Date: {created_load(sense_hash) or 'unknown'}")
     for line in (anchor_log_lines(storage_sense_path(glossary_scan()[sense_hash]['lang'], sense_hash))
                  + signature_log_lines(glossary_signature_status(sense_hash)[0])):
         print(line)
@@ -4036,7 +4099,7 @@ def log_show_sense(sense_hash: str):
 
 
 def log_show_snapshot(snapshot_id: str):
-    """bb log of one snapshot: what it is and what it added and removed."""
+    """bb history of one snapshot: what it is and what it added and removed."""
     record = snapshot_scan()[0][snapshot_id]
     print(f"Snapshot: 0x{snapshot_id}")
     print(f"Date: {(record.get('metadata') or {}).get('created', 'unknown')}")
@@ -4051,13 +4114,81 @@ def log_show_snapshot(snapshot_id: str):
         print(f"  removed: {path}")
 
 
-def command_log(identifier: str = None):
+def history_records(identifier: Optional[str], functions: Dict[str, Any], steps: Dict[str, Any],
+                    worklogs: List[Dict[str, Any]], message_hash: Optional[str]
+                    ) -> Dict[str, List[Tuple[str, str, List[str]]]]:
     """
-    Show the history of the pool: functions, lineage steps and worklogs, newest first.
+    The entries of bb history beside functions, steps and worklogs: {kind: [(date, id, lines)]}.
+
+    Without identifier, every record; else those of the functions, steps
+    and worklogs already kept.
+    """
+    found = {'mappings': [], 'senses': [], 'reviews': [], 'messages': [], 'snapshots': []}
+
+    def add(kind: str, created: str, record: str, lines: List[str], path: Path):
+        found[kind].append((created, record, [*lines, f"Date: {created or 'unknown'}", *anchor_log_lines(path)]))
+
+    named = {(r['function'], r['lang'], r.get('mapping')) for r in steps.values()}
+    senses = set()
+    for path in log_mapping_paths():
+        prefix, rest, lang = path.parts[-4:-1]
+        func_hash, mapping_hash = prefix + rest, path.stem
+        if identifier and (func_hash, lang, mapping_hash) not in named:
+            continue
+        data = mapping_load_json(func_hash, lang, mapping_hash)
+        data = data if isinstance(data, dict) else {}
+        names, terms = data.get('name_mapping'), data.get('terms')
+        name = names.get('_bb_v_0') if isinstance(names, dict) else None
+        senses |= set(terms.values()) if isinstance(terms, dict) else set()
+        add('mappings', created_load(mapping_hash), mapping_hash,
+            [f"Mapping: 0x{mapping_hash}",
+             f"Of: {helper_one_line(str(name or '(unreadable)'))}@{lang} 0x{func_hash}",
+             *signature_log_lines(mapping_signature_status(func_hash, lang, mapping_hash)[0])], path)
+    for sense_hash, record in glossary_scan().items():
+        if identifier and sense_hash not in senses:
+            continue
+        add('senses', created_load(sense_hash), sense_hash,
+            [f"Sense: 0x{sense_hash}", f"Meaning: {glossary_describe(sense_hash)}",
+             *signature_log_lines(glossary_signature_status(sense_hash)[0])],
+            storage_sense_path(record['lang'], sense_hash))
+    for path in log_review_paths():
+        func_hash = path.parts[-4] + path.parts[-3]
+        if identifier and func_hash not in functions:
+            continue
+        record = next((r for r in review_list_shared(func_hash)
+                       if r['id'] == path.stem and isinstance(r.get('public_key'), str)
+                       and helper_key_id(r['public_key']) == path.parent.name), None)
+        lines = [f"Review: 0x{path.stem}", f"Of: 0x{func_hash}"]
+        lines += review_lines(func_hash, record) if record else ["Signed: INVALID (not a readable review)"]
+        created = helper_one_line(str(record.get('created', ''))) if record else ''
+        add('reviews', created, path.stem, lines, path)
+    for worklog in worklogs:
+        for lang, translations in worklog['messages'].items():
+            for found_hash, text in translations:
+                if message_hash in (None, found_hash):
+                    add('messages', created_load(found_hash), found_hash,
+                        [f"Message: 0x{found_hash}", f"Of: worklog {worklog['uuid']} ({lang})"],
+                        worklog_message_path(worklog['uuid'], lang, found_hash))
+    for snapshot_id, record in ({} if identifier else snapshot_scan()[0]).items():
+        created = str((record.get('metadata') or {}).get('created', ''))
+        add('snapshots', created, snapshot_id, [f"Snapshot: 0x{snapshot_id}", f"Files: {record.get('count')}"],
+            snapshot_path(snapshot_id))
+    return found
+
+
+def command_history(identifier: str = None):
+    """
+    Show the history of the pool: every record, newest first.
+
+    Functions, mappings, lineage steps, glossary senses, reviews,
+    worklogs, their messages and snapshots, each at its own date. Mappings,
+    senses and messages are dated by the files in pool/created/; one saved
+    before those has `Date: unknown` and comes last.
 
     With NAME (NAME@lang for one language), only that name's history: its
-    lineage steps, the functions they saved and the worklogs attaching
-    them. With a hash (0x..., in full or a prefix) of a function, the
+    lineage steps, the functions and mappings they saved, the senses those
+    link to, the reviews of the functions, and the worklogs attaching them
+    with their messages. With a hash (0x..., in full or a prefix) of a function, the
     steps on that function; of a lineage step, that step; of a worklog
     message, that message and its worklog; of a snapshot (bb anchor
     snapshots), what it added and removed; of a mapping, its function,
@@ -4084,7 +4215,7 @@ def command_log(identifier: str = None):
         helper_refuse_bare_hash(name)
         kind = None
         if name.startswith(('0x', '0X')):
-            kind, name = log_resolve_hash(name)
+            kind, name = history_resolve_hash(name)
         alone = {'snapshot': log_show_snapshot, 'mapping': log_show_mapping, 'review': log_show_review,
                  'sense': log_show_sense}
         if kind in alone:
@@ -4162,12 +4293,18 @@ def command_log(identifier: str = None):
         lines += [f"    {line}".rstrip() for line in message.split('\n')]
         entries.append((metadata.get('created', ''), worklog['uuid'], lines))
 
+    others = history_records(identifier, functions, steps, worklogs, message_hash)
+    for kind in others:
+        entries += others[kind]
+
     # Newest first; ties broken by identifier so the order is stable
     entries.sort(key=lambda e: (e[0], e[1]), reverse=True)
 
     stepped = f", {len(steps)} lineage step{'' if len(steps) == 1 else 's'}" if steps else ""
-    title = f"Log of {identifier}" if identifier else "Pool Log"
-    print(f"{title} ({len(functions)} functions{stepped}, {len(worklogs)} worklogs)")
+    title = f"History of {identifier}" if identifier else "Pool History"
+    more = ''.join(f", {len(found)} {kind if len(found) != 1 else kind[:-1]}" for kind, found in others.items()
+                   if found)
+    print(f"{title} ({len(functions)} functions{stepped}, {len(worklogs)} worklogs{more})")
     print("=" * 80)
     print()
 
@@ -4253,6 +4390,7 @@ def worklog_save_message(worklog_id: str, lang: str, message: str) -> str:
         identity = helper_signing_identity()
         if identity:
             signature_sign(path, MESSAGE_SIGNATURE_NAMESPACE, identity[0])
+        created_save(message_hash)
     return message_hash
 
 
@@ -6695,6 +6833,7 @@ def command_remove(identifier: str):
             sys.exit(1)
         for mapping_hash in mappings:
             storage_unlink(storage_mapping_path(hash_value, lang, mapping_hash))
+            created_remove(mapping_hash)
         lang_dir = storage_mapping_directory(hash_value) / lang
         if lang_dir.is_dir() and not any(lang_dir.iterdir()):
             lang_dir.rmdir()
@@ -6732,6 +6871,8 @@ def command_remove(identifier: str):
         languages = storage_list_languages(hash_value)
         shutil.rmtree(storage_object_path(hash_value).parent)
         if storage_mapping_directory(hash_value).exists():
+            for path in storage_mapping_directory(hash_value).glob('*/*.json'):
+                created_remove(path.stem)
             shutil.rmtree(storage_mapping_directory(hash_value))
         lineage_prune()
         print(f"Removed function: 0x{hash_value}")
@@ -11875,7 +12016,7 @@ Writing functions for the pool:
   translation to wait for).
 - Finding functions: `bb search query` alone lists every current function;
   `bb search query WORDS` searches names, docs and code; `bb search resolve
-  name@lang --hash` prints only the current hash (for scripts); `bb log`
+  name@lang --hash` prints only the current hash (for scripts); `bb history`
   is the history, with names. After a save, a note may list other
   functions whose code looks like the one you saved ("NAME looks like
   these other functions"): use one instead, or ignore the note if yours
@@ -11888,7 +12029,7 @@ Writing functions for the pool:
   Functions sharing a name are listed together, each with one
   `Also NAME:` line per other function saying how it relates to it.
 - Versions are followed per name and per language: each name has its
-  own lineage (bb log lists the steps), so two names may share identical
+  own lineage (bb history lists the steps), so two names may share identical
   code and each follows its own edits; a rename supersedes the old name.
   One function may not use two names of one code (they would be one
   alias): use one name, or give them different code. An edit in one
@@ -11926,7 +12067,7 @@ Writing functions for the pool:
   - For a new name you may write FILE yourself in that format.
   - For an existing function, start from the file bb writes and keep its
     `<!-- bb:parent 0x<step> -->` line: it names the lineage step you
-    drafted from (a step id from bb log, not the function's hash).
+    drafted from (a step id from bb history, not the function's hash).
     A file without it, or drafted from a version that is no longer the
     current one, is refused: write a new file and make the change there.
   - After a save, bb rewrites FILE in stored form (single quotes, its own
@@ -12022,7 +12163,7 @@ $BB_DIRECTORY with git and use git's own commands to share it.
 
 With a signing key (bb whoami signing-key), what you save is signed
 (ssh-keygen): functions, mappings, lineage steps, worklogs and the reviews
-you give. bb log, bb show and bb review list say whether a signature is by a
+you give. bb history, bb show and bb review list say whether a signature is by a
 peer you trust (bb trust).
 
 Records are written once and say when themselves ('created'). bb anchor
@@ -12131,7 +12272,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
         '--outdated': None, '--diverged': None, '--compare': None, '--uses': 'X', **_CLI_JSON}),
     ('search', 'near'): (command_search_near, 1, 1, {'--limit': 'N', **_CLI_JSON}),
     ('search', 'resolve'): (command_latest, 1, 1, {'--hash': None, **_CLI_JSON}),
-    ('log',): (command_log, 0, 1, {}),
+    ('history',): (command_history, 0, 1, {}),
     ('tree',): (command_tree, 1, 1, _CLI_JSON),
     ('caller',): (command_caller, 1, 1, {'--all': None, **_CLI_JSON}),
     ('audit',): (command_audit, 0, 0, _CLI_JSON),
@@ -12223,6 +12364,8 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
             cli_refuse("there is no 'bb rm': use bb remove FUNCTION")
         if words[0] == 'latest':
             cli_refuse("there is no 'bb latest': use bb search resolve NAME[@LANG]")
+        if words[0] == 'log':
+            cli_refuse("there is no 'bb log': use bb history")
         if words[0] == 'reviews':
             cli_refuse("there is no 'bb reviews': use bb review list FUNCTION")
         if not group:
@@ -12377,8 +12520,8 @@ def main_dispatch():
         case ('search', 'resolve'):
             name, _, lang = first.partition('@')
             command_latest(name, lang or None, as_json=as_json, hash_only=option('--hash', False))
-        case ('log',):
-            command_log(first)
+        case ('history',):
+            command_history(first)
         case ('tree',):
             command_tree(first, as_json=as_json)
         case ('caller',):

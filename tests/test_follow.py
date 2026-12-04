@@ -342,7 +342,7 @@ def test_a_pick_moves_a_caller_to_a_fork_holding_the_code_it_already_uses(tmp_pa
     assert 'No changes.' not in moved.stdout and f'Follows: is_weekend 0x{old}' in moved.stdout
     assert pool.bb('search', 'resolve', 'opening@eng', '--hash').stdout.replace('0x', '').split() == [opening]
     assert outdated(pool) == []
-    assert 'Follow: opening@eng' in pool.bb('log').stdout
+    assert 'Follow: opening@eng' in pool.bb('history').stdout
     assert 'is valid' in pool.bb('validate').stdout
     # And stays there: the next save keeps to the fork, and picking it again changes nothing
     assert 'No changes.' in pool.bb('edit', 'opening@eng', str(draft), f'--pick=is_weekend=0x{old[:12]}').stdout

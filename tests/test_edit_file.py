@@ -263,7 +263,7 @@ def test_a_fork_that_renames_a_check_leaves_the_origin_its_name(tmp_path):
     assert forked.returncode == 0, forked.stderr
     assert pool.bb('search', 'resolve', 'saturday@eng', '--hash').stdout.replace('0x', '').split() == check
     assert pool.bb('search', 'resolve', 'samedi@eng', '--hash').stdout.replace('0x', '').split() == check
-    assert 'Fork: samedi@eng' in pool.bb('log').stdout
+    assert 'Fork: samedi@eng' in pool.bb('history').stdout
     assert 'is valid' in pool.bb('validate').stdout
     # A check that keeps its code and its name cannot be two functions: it remains the origin's
     reworded = tmp_path / 'reworded.md'

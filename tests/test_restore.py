@@ -96,7 +96,7 @@ def test_a_restore_is_in_the_log_and_not_a_language(tmp_path):
     pool.bb('edit', 'qux@eng', str(draft), '--comment=v2')
     set_code(draft, QUX.format(1))
     pool.bb('edit', 'qux@eng', str(draft), '--comment=v2 broke the totals')
-    log = pool.bb('log').stdout
+    log = pool.bb('history').stdout
     assert 'lineage steps' in log and f'Restore: qux@eng 0x{v1}' in log and 'v2 broke the totals' in log
     assert 'Languages: eng\n' in log
     assert not (tmp_path / 'bb' / 'restore').exists()  # restores are lineage steps now
@@ -130,7 +130,7 @@ def test_log_of_one_name_shows_its_steps_only(tmp_path):
     pool.edit('alpha', 'def alpha():\n    """A."""\n    return 1\n')
     pool.edit('alpha', 'def alpha():\n    """A again."""\n    return 2\n')
     pool.edit('beta', 'def beta():\n    """B."""\n    return 3\n')
-    log = pool.bb('log', 'alpha@eng').stdout
-    assert log.startswith('Log of alpha@eng (2 functions, 2 lineage steps')
+    log = pool.bb('history', 'alpha@eng').stdout
+    assert log.startswith('History of alpha@eng (2 functions, 2 lineage steps')
     assert 'beta' not in log
-    assert pool.bb('log', 'nobody@eng').returncode == 1
+    assert pool.bb('history', 'nobody@eng').returncode == 1
