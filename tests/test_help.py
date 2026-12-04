@@ -113,3 +113,21 @@ def test_a_printed_term_works_when_pasted_back(tmp_path):
     hint = re.search(r'--term=total=0x[0-9a-f]+', warned.stdout + warned.stderr).group()
     saved = pool.bb('add', f'{tmp_path}/echo_eng.py@eng', hint)
     assert saved.returncode == 0, saved.stderr
+
+
+def test_skills_is_written_for_users_not_from_the_code():
+    """bb skills prints handler docstrings: no Args/Returns blocks, parameters or internal names leak into it"""
+    out = cli_run(['skills']).stdout
+    for leaked in ('Args:', 'Returns:', 'Raises:', 'Tuple of', 'what_hash', 'hash_only', 'file_path_with_lang',
+                   'search_near_rank', 'glossary_close', 'REVIEW_ACKS', 'lineage_prune'):
+        assert leaked not in out, leaked
+    # A hash is always written 0x, in examples too
+    assert not re.search(r'(?<![0-9a-zA-Z_x])[0-9a-f]{6,}\.\.\.@', out)
+    for variable in ('BB_DIRECTORY', 'BB_STATE_DIRECTORY', 'BB_OTS'):
+        assert variable in out and variable in bb.__doc__
+
+
+def test_skills_does_not_say_functions_are_signed():
+    out = cli_run(['skills']).stdout
+    assert 'A function itself is not signed' in out
+    assert '(ssh-keygen): functions' not in out and 'signed among the function' not in out
