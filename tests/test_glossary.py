@@ -28,8 +28,8 @@ def sense(pool, identifier, definition, *args):
     return re.search(r'Sense: 0x([0-9a-f]{64})', added.stdout).group(1)
 
 
-def entry(tmp_path, sense_hash):
-    return tmp_path / 'bb' / 'pool' / 'glossary' / sense_hash[:2] / sense_hash[2:] / 'entry.json'
+def entry(tmp_path, sense_hash, lang='eng'):
+    return tmp_path / 'bb' / 'pool' / 'glossary' / lang / sense_hash[:2] / sense_hash[2:] / 'entry.json'
 
 
 CHARGE = 'def charge(amount):\n    """Charge."""\n    return amount\n'
@@ -293,6 +293,19 @@ def test_an_altered_sense_is_not_offered(tmp_path):
     money = sense(pool, 'amount@eng', 'A sum of money.')
     entry(tmp_path, money).write_text(entry(tmp_path, money).read_text().replace('money', 'time'))
     assert 'No sense' in pool.bb('glossary', 'amount@eng').stdout
+
+
+def test_senses_are_filed_by_language(tmp_path):
+    pool = Pool(tmp_path)
+    montant = sense(pool, 'montant@fra', 'Une somme.')
+    path = entry(tmp_path, montant, 'fra')
+    assert path.exists()
+    # moved under another language, it is not a sense of either
+    misfiled = entry(tmp_path, montant, 'eng')
+    misfiled.parent.mkdir(parents=True)
+    path.rename(misfiled)
+    for lang in ('fra', 'eng'):
+        assert 'No sense' in pool.bb('glossary', f'montant@{lang}').stdout
 
 
 def test_a_signed_sense_says_so(tmp_path):

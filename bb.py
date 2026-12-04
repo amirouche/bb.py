@@ -1447,13 +1447,13 @@ GLOSSARY_SIGNATURE_NAMESPACE = 'bb-glossary'
 
 
 def storage_get_glossary_directory() -> Path:
-    """$BB_DIRECTORY/pool/glossary: one directory per sense."""
+    """$BB_DIRECTORY/pool/glossary: one directory per language, then one per sense."""
     return storage_get_pool_directory() / 'glossary'
 
 
-def storage_sense_path(sense_hash: str) -> Path:
+def storage_sense_path(lang: str, sense_hash: str) -> Path:
     """Where one sense lives."""
-    return storage_get_glossary_directory() / sense_hash[:2] / sense_hash[2:] / 'entry.json'
+    return storage_get_glossary_directory() / lang / sense_hash[:2] / sense_hash[2:] / 'entry.json'
 
 
 def glossary_normalize(identifier: str) -> str:
@@ -1494,7 +1494,7 @@ def glossary_save(lang: str, identifier: str, definition: str, comment: str = ""
         raise ValueError("a sense needs a definition")
     record = glossary_build(lang, glossary_normalize(identifier), definition, comment.strip())
     sense_hash = glossary_hash(record)
-    path = storage_sense_path(sense_hash)
+    path = storage_sense_path(lang, sense_hash)
     if path.exists():
         return sense_hash, False
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1511,18 +1511,20 @@ def glossary_scan() -> Dict[str, Dict[str, str]]:
     """
     {hash: sense} for every sense whose content is what its hash names.
 
-    One that was altered is left out: it is never offered nor linked.
+    One that was altered, or is filed under another language, is left out:
+    it is never offered nor linked.
     """
     def build():
         found = {}
-        for path in storage_get_glossary_directory().glob('*/*/entry.json'):
+        for path in storage_get_glossary_directory().glob('*/*/*/entry.json'):
             sense_hash = path.parts[-3] + path.parts[-2]
             try:
                 record = json.loads(path.read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 continue
             if (isinstance(record, dict) and set(record) == {'lang', 'identifier', 'definition', 'comment'}
-                    and all(isinstance(v, str) for v in record.values()) and glossary_hash(record) == sense_hash):
+                    and all(isinstance(v, str) for v in record.values()) and glossary_hash(record) == sense_hash
+                    and record['lang'] == path.parts[-4]):
                 found[sense_hash] = record
         return found
     return storage_cached('glossary', build)
@@ -1538,7 +1540,7 @@ def glossary_signature_status(sense_hash: str) -> Tuple[str, str]:
     """Whether a sense is signed, and by which key; 'invalid' when altered (see signature_status)."""
     if sense_hash not in glossary_scan():
         return 'invalid', ''
-    return signature_status(storage_sense_path(sense_hash), GLOSSARY_SIGNATURE_NAMESPACE, named=False)
+    return signature_status(storage_sense_path(glossary_scan()[sense_hash]['lang'], sense_hash), GLOSSARY_SIGNATURE_NAMESPACE, named=False)
 
 
 def glossary_describe(sense_hash: str) -> str:
@@ -3490,7 +3492,7 @@ def anchor_list_files(func_hash: str = None) -> List[Path]:
             terms = mapping_load_json(func_hash, path.parent.name, path.stem).get('terms')
             if isinstance(terms, dict):
                 senses |= {h for h in terms.values() if h in glossary_scan()}
-        files += [storage_sense_path(h) for h in senses]
+        files += [storage_sense_path(glossary_scan()[h]['lang'], h) for h in senses]
     else:
         files = [*storage_get_pool_directory().rglob('*.json'),
                  *storage_get_worklog_directory().rglob('*.json'),
@@ -4104,7 +4106,7 @@ def log_show_sense(sense_hash: str):
     """bb log of one sense: what it says, its signature and the mappings using it."""
     print(f"Sense: 0x{sense_hash}")
     print(f"Meaning: {glossary_describe(sense_hash)}")
-    for line in (anchor_log_lines(storage_sense_path(sense_hash))
+    for line in (anchor_log_lines(storage_sense_path(glossary_scan()[sense_hash]['lang'], sense_hash))
                  + signature_log_lines(glossary_signature_status(sense_hash)[0])):
         print(line)
     for use in glossary_uses():
