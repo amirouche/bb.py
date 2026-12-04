@@ -59,6 +59,8 @@ Writing functions for the pool:
     NAME FILE --show`) saves nothing and prints the draft with, above
     each bb.resolve, the function it would be saved on and the --pick
     for every other one; add --pick to read a choice back.
+  - bb.resolve("name@lang") searches that language only; drafts write
+    it for a function with no name in theirs.
   - The choice is made once. The function's lineage step records which
     function each reference follows, so later saves ask nothing: the
     code keeps saying bb.resolve("name") and goes on along that
@@ -367,12 +369,14 @@ BB_NAME_CALLS = ('resolve', 'latest')
 
 
 def code_latest_name(node: ast.AST) -> Optional[str]:
-    """The name in a bb.resolve("name") call (or bb.latest, the same), or None when node is not one."""
+    """What a bb.resolve call (or bb.latest, the same) searches, "name" or "name@lang"; None when node is not one."""
     if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in BB_NAME_CALLS
             and isinstance(node.func.value, ast.Name) and node.func.value.id == 'bb'
             and len(node.args) == 1 and not node.keywords and isinstance(node.args[0], ast.Constant)
-            and isinstance(node.args[0].value, str) and node.args[0].value.isidentifier()):
-        return node.args[0].value
+            and isinstance(node.args[0].value, str)):
+        name, at, lang = node.args[0].value.partition('@')
+        if name.isidentifier() and (not at or (3 <= len(lang) <= 256 and lang.isidentifier())):
+            return node.args[0].value
     return None
 
 
@@ -6494,10 +6498,14 @@ def helper_refuse_unused_picks(picks: Optional[Dict[str, str]], searched: Set[st
         sys.exit(1)
 
 
-def resolve_choose(name: str, alias: Optional[str], lang: str,
+def resolve_choose(search: str, alias: Optional[str], lang: str,
                    earlier: Dict[str, Tuple[str, Optional[str]]], picks: Dict[str, str]) -> Dict[str, Any]:
     """
-    Which function bb.resolve(name), bound to alias, means in lang, as far as it can be told without asking.
+    Which function bb.resolve(search), bound to alias, means in lang, as far as it can be told without asking.
+
+    search is NAME, looked for in lang then the other languages
+    (helper_resolve_heads), or NAME@LANG, looked for in LANG only. picks
+    are keyed by NAME.
 
     The order is code_resolve_pool_names's: a pick, the function the
     reference already follows (earlier, see lineage_step_references), the
@@ -6512,12 +6520,13 @@ def resolve_choose(name: str, alias: Optional[str], lang: str,
         of the lineage followed when it has several) and 'followed'
     """
     steps = lineage_index()['steps']
-    heads, _, _ = helper_resolve_heads(name, lang)
+    name, _, only = search.partition('@')
+    heads = helper_find_heads_by_name(name, only)[0] if only else helper_resolve_heads(name, lang)[0]
     choice = {'chosen': None, 'how': 'several', 'heads': heads, 'candidates': heads, 'followed': None}
     if alias in earlier:
         dep, step = earlier[alias]
-        ends = sorted({steps[s]['function'] for s in lineage_end_steps(dep, lang, alias, step)
-                       if steps[s]['name'] == name})
+        ends = sorted({steps[s]['function'] for s in lineage_end_steps(dep, only or lang, alias, step)
+                       if steps[s]['name'] == name and (not only or steps[s]['lang'] == only)})
         if len(ends) == 1:
             choice['followed'] = ends[0]
         elif ends:
@@ -6565,28 +6574,30 @@ def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tup
         if name is None or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
             continue
         choice = resolve_choose(name, node.targets[0].id, lang, earlier, picks)
+        bare, _, only = name.partition('@')
         if choice['chosen']:
             how = {'pick': '--pick', 'followed': 'the one it follows', 'only': 'the only one'}[choice['how']]
             notes = [f"{name}: saved on 0x{choice['chosen'][:12]}... ({how})"]
             if len(choice['heads']) > 1:
-                notes += [f"  {line}" for line in resolve_describe_candidates(name, lang, choice['heads'],
+                notes += [f"  {line}" for line in resolve_describe_candidates(bare, only or lang, choice['heads'],
                                                                            choice['chosen'], mark="this one")]
             searched[name] = 'ok'
-        elif choice['how'] == 'none' and name in pending:
+        elif choice['how'] == 'none' and only in ('', lang) and bare in pending:
             notes = [f"{name}: a function of this file, saved first"]
             searched[name] = 'pending'
         elif choice['how'] == 'none':
-            notes = [f"no function called {name} in {lang} (nor in your other languages): saving is refused"]
+            where_not = f"{bare} in {only}" if only else f"{bare} in {lang} (nor in your other languages)"
+            notes = [f"no function called {where_not}: saving is refused"]
             searched[name] = 'none'
         elif choice['how'] == 'bad pick':
-            notes = [f"--pick {name}=0x{picks[name]} names {'several' if choice['matching'] else 'none'} of the "
+            notes = [f"--pick {bare}=0x{picks[bare]} names {'several' if choice['matching'] else 'none'} of the "
                      f"functions called {name}: saving is refused"]
-            notes += [f"  {line}" for line in resolve_describe_candidates(name, lang, choice['heads'],
+            notes += [f"  {line}" for line in resolve_describe_candidates(bare, only or lang, choice['heads'],
                                                                        choice['followed'])]
             searched[name] = 'bad pick'
         else:
             notes = [f"{len(choice['candidates'])} functions answer to {name}: saving needs a --pick"]
-            notes += [f"  {line}" for line in resolve_describe_candidates(name, lang, choice['candidates'])]
+            notes += [f"  {line}" for line in resolve_describe_candidates(bare, only or lang, choice['candidates'])]
             searched[name] = 'several'
         start = node.lineno - 1
         while start > 0 and lines[start - 1].lstrip().startswith('# bb:'):
@@ -6604,7 +6615,8 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
     Resolve `NAME = bb.resolve("NAME")` to the function it names, before the code is read.
 
     bb.resolve (bb.latest is the same) is a search by name: in lang, then
-    your languages (bb whoami language) in order, then any language. It
+    your languages (bb whoami language) in order, then any language;
+    bb.resolve("NAME@LANG") searches LANG only. It
     becomes bb.ref("0x<hash>"): stored code always holds a hash, so a
     function keeps the version it was saved with. Never resolved by time.
 
@@ -6670,18 +6682,20 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
                             f"(NAME = {written}) and use NAME")
             continue
         choice = resolve_choose(name, aliases.get(id(node)), lang, earlier, picks)
+        search = name
+        name, _, only = search.partition('@')
         heads, candidates, chosen, followed = (choice[key] for key in ('heads', 'candidates', 'chosen', 'followed'))
         if choice['how'] == 'bad pick':
             problems.append(f"  line {node.lineno}: --pick {name}=0x{picks[name]} names "
                             f"{'several' if choice['matching'] else 'none'} of the functions called '{name}':")
-            problems += [f"    {line}" for line in resolve_describe_candidates(name, lang, heads, followed)]
+            problems += [f"    {line}" for line in resolve_describe_candidates(name, only or lang, heads, followed)]
             continue
         if choice['how'] == 'none':
-            problems.append(f"  line {node.lineno}: no function called '{name}' in {lang} "
-                            f"(nor in your other languages)")
+            where_not = f"in {only}" if only else f"in {lang} (nor in your other languages)"
+            problems.append(f"  line {node.lineno}: no function called '{name}' {where_not}")
             continue
         if chosen is None:
-            described = resolve_describe_candidates(name, lang, candidates)
+            described = resolve_describe_candidates(name, only or lang, candidates)
             answer = helper_ask_choice(f"{where}, line {node.lineno}: {len(candidates)} functions answer to "
                                        f"'{name}' (bb search {name} tells them apart):", described) if ask and helper_at_terminal() else None
             if answer is None:
@@ -6690,7 +6704,8 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
                 problems += [f"    {line}" for line in described]
                 continue
             chosen = picks[name] = candidates[answer]
-        resolved[name] = chosen
+        # By NAME, as --pick is given; by NAME@LANG when two languages of one name differ
+        resolved[name if resolved.get(name, chosen) == chosen else search] = chosen
         spans.append((node, f"bb.ref('0x{chosen}')"))
     by_hash: Dict[str, List[str]] = {}
     for name, func_hash in sorted(resolved.items()):
@@ -6869,7 +6884,8 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
     version of every name: editing a function is when its debt is paid,
     and a function nobody edits keeps the versions it was saved with.
     NAME is the function's name in lang (the alias, when it is one of its
-    names there), or in another language when it has none in lang.
+    names there), or in another language when it has none in lang, written
+    NAME@LANG then (derived each time: nothing stores the suffix).
     The name is the one its lineage goes by now (it may have been
     renamed). When several functions answer to that name, `# bb:` lines
     list them: the one followed, and for each other its --pick and where
@@ -6895,6 +6911,14 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
     pinned = set(pinned or ())
     steps = lineage_index()['steps']
 
+    def other_language(end_steps):
+        """The language to write after the name: None when what is followed has one in lang."""
+        langs = {steps[s]['lang'] for s in end_steps}
+        if lang in langs:
+            return None
+        preferred = storage_read_config()['user'].get('languages') or []
+        return next((l for l in preferred if l in langs), min(langs))
+
     def as_text(func_hash, alias):
         name = None
         for candidate in [lang] + [l for l in storage_list_languages(func_hash) if l != lang]:
@@ -6915,21 +6939,30 @@ def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
         if len(ends) > 1:
             lines = [f"# bb: the lineage of 0x{func_hash[:12]}... has {len(ends)} ends: saving asks which (or --pick)"]
             lines += [f"# bb:   {line}" for line in resolve_describe_candidates(name, lang, ends)]
-            return '\n'.join(lines) + f"\n{alias} = bb.resolve({name!r})"
+            only = other_language(end_steps)
+            if only:
+                name = steps[next(s for s in end_steps if steps[s]['lang'] == only)]['name']
+            search = f'{name}@{only}' if only else name
+            return '\n'.join(lines) + f"\n{alias} = bb.resolve({search!r})"
         # The name its lineage goes by now (it may have been renamed)
         name = steps[end_steps[0]]['name'] or name
-        heads = helper_resolve_heads(name, lang)[0]
+        search, only = name, other_language(end_steps)
+        if only:
+            name = steps[next(s for s in end_steps if steps[s]['lang'] == only)]['name']
+            search = f'{name}@{only}'
+        heads = helper_find_heads_by_name(name, only)[0] if only else helper_resolve_heads(name, lang)[0]
         note = (f"# bb: out of date: uses 0x{func_hash[:12]}..., saving picks 0x{ends[0][:12]}...\n"
                 if ends[0] != func_hash else "")
         if len(heads) > 1:
             note += (f"# bb: {len(heads)} functions are called {name}: this follows 0x{ends[0][:12]}... "
                      f"and saving keeps to it (--pick follows another)\n")
-            note += ''.join(f"# bb:   {line}\n" for line in resolve_describe_candidates(name, lang, heads, ends[0]))
+            note += ''.join(f"# bb:   {line}\n"
+                            for line in resolve_describe_candidates(name, only or lang, heads, ends[0]))
         waits = {(steps[end]['name'], newer, steps[end]['lang'])
                  for end in end_steps for newer in lineage_waiting(end)}
         waits |= {wait[1:] for end in end_steps for wait in lineage_waits(end)}
         note += ''.join(f"# bb: waits: {helper_describe_wait(*wait)}\n" for wait in sorted(waits))
-        return f"{note}{alias} = bb.resolve({name!r})"
+        return f"{note}{alias} = bb.resolve({search!r})"
 
     replacements = []
     for node in tree.body:
@@ -8904,7 +8937,7 @@ def helper_report_show(report: Dict[str, Any], what: str, stale: Dict[str, str] 
             'bad pick': "its --pick names none, or several, of the functions called so"}
     refused = {name: why for name, why in sorted(report['searched'].items()) if why in told}
     for name, why in refused.items():
-        print(f"Not ready: {name}: {told[why].format(name=name)}.", file=sys.stderr)
+        print(f"Not ready: {name}: {told[why].format(name=name.partition('@')[0])}.", file=sys.stderr)
     if not refused and not stale:
         print(f"Every name in {what} means one function: saving it as shown asks nothing.", file=sys.stderr)
 
@@ -9359,7 +9392,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
         helper_report_similar(prepared['hash'], helper_lineage(prepared['hash']) | set(check_hashes))
 
 
-SCRATCHPAD_REF = re.compile(r"""bb\.(?:resolve|latest)\(\s*['"]([A-Za-z_]\w*)['"]""")
+SCRATCHPAD_REF = re.compile(r"""bb\.(?:resolve|latest)\(\s*['"]([A-Za-z_]\w*)(?:@(\w+))?['"]""")
 
 
 def scratchpad_split(text: str) -> List[Tuple[str, str]]:
@@ -9619,7 +9652,9 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
             titles = [n for n in titles if n not in duplicates]
 
         # A function is saved before the sections that use it
-        uses = {name: {ref for ref in SCRATCHPAD_REF.findall(text) if ref in titles and ref != name}
+        # NAME@LANG in another language is not a section of this file
+        uses = {name: {ref for ref, only in SCRATCHPAD_REF.findall(text)
+                       if only in ('', lang) and ref in titles and ref != name}
                 for name, text in sections}
         order, placed = [], set()
         while len(order) < len(titles):
@@ -9632,7 +9667,8 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
             order.append(ready[0])
             placed.add(ready[0])
 
-        helper_refuse_unused_picks(picks, {ref for _, text in sections for ref in SCRATCHPAD_REF.findall(text)}, file)
+        helper_refuse_unused_picks(picks, {ref for _, text in sections for ref, _ in SCRATCHPAD_REF.findall(text)},
+                                   file)
         clashes = scratchpad_clashes(sections)
         if clashes and not show:
             print(f"Error: {file} gives a name two meanings at the top level of its sections; nothing saved:",
