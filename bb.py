@@ -5499,7 +5499,7 @@ def translate_render_file(hash_value: str, source_lang: str, target_lang: str, n
     normalized_code, names, aliases, docstring = code_load(hash_value, source_lang, mapping_hash)
     markdown = mapping_load_markdown(hash_value, source_lang, mapping_hash)
     source = code_denormalize(code_replace_docstring(normalized_code, docstring), names, aliases)
-    title = names.get('_bb_v_0', hash_value[:12])
+    title = names.get('_bb_v_0', '0x' + hash_value[:12])
     out = [f"# Translate {title} from {source_lang} into {target_lang}", '',
            f"<!-- bb:translate 0x{hash_value}@{source_lang}@0x{mapping_hash} {target_lang} -->", '',
            f"Fill in each name after `->`, then the docstring and the documentation in {target_lang},",
@@ -8291,6 +8291,10 @@ def code_load_refs(tree: ast.AST, cache: Dict[str, Callable]) -> types.SimpleNam
     """
     loaded = {}
     for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'ref'
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == 'bb' and not code_ref_hash(node)):
+            raise ValueError(f"{ast.unparse(node.func)}: stored by an older bb, which wrote the hash without 0x; "
+                             f"add the function again")
         func_hash = code_ref_hash(node)
         if func_hash and func_hash not in loaded:
             loaded[func_hash] = code_load_normalized(func_hash, cache)
@@ -8492,7 +8496,7 @@ def edit_load_section(func_hash: str, lang: str, name: str = None) -> Dict[str, 
     normalized_code, name_mapping, alias_mapping, docstring = code_load(func_hash, section_lang, mapping_hash)
     pinned = mapping_load_json(func_hash, section_lang, mapping_hash).get('pinned') or []
     source = code_denormalize(code_replace_docstring(normalized_code, docstring), name_mapping, alias_mapping)
-    title = name_mapping.get('_bb_v_0', func_hash[:12])
+    title = name_mapping.get('_bb_v_0', '0x' + func_hash[:12])
     parent = lineage_step_for(func_hash, section_lang, title, mapping_hash)
     source = code_pretty(code_show_pool_names(source, section_lang, pinned, lineage_step_follows(parent)))
     markdown = mapping_load_markdown(func_hash, section_lang, mapping_hash)
@@ -8538,7 +8542,7 @@ def edit_describe_step(step_id: Optional[str]) -> str:
     """A lineage step for messages: its function hash and a short step id."""
     record = lineage_index()['steps'].get(step_id or '')
     if record is None:
-        return step_id or 'nothing'
+        return f'0x{step_id}' if step_id else 'nothing'
     return f"0x{record['function']} (step 0x{step_id[:12]}...)"
 
 

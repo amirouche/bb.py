@@ -581,7 +581,7 @@ $ bb validate --checks --dangerously-unreviewed | grep -c "5 checks: 5 passed"
 
 3. **Saving is gated**: The file must parse and every check must pass before anything reaches the pool.
 
-4. **Lineage is recorded**: A new version stores the edited one as `parent`, and each `<!-- bb:parent HASH -->` marker tells bb which check a section came from.
+4. **Lineage is recorded**: A new version stores the edited one as `parent`, and each `<!-- bb:parent 0xHASH -->` marker tells bb which check a section came from.
 
 5. **Documentation lives in the mapping**: Prose and examples around the `python def` block are stored per language, outside the hash, like docstrings.
 

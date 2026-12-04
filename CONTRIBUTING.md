@@ -259,7 +259,7 @@ All code lives in `bb.py`. No modularization into packages. This keeps the tool 
 ## Git Workflow
 
 - Branch naming: `claude/*` for AI-generated branches
-- Commit messages: imperative mood ("Add", "Extract", "Fix"), be specific ("Add 'bb show HASH@lang' command")
+- Commit messages: imperative mood ("Add", "Extract", "Fix"), be specific ("Add 'bb show 0x<hash>@lang' command")
 
 ## Creating a New Transcript
 

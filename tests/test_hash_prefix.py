@@ -1,12 +1,18 @@
 """0x hashes and prefixes outside bb show."""
+import ast
 import json
 import re
 import shutil
 import subprocess
 import sys
 
+import pytest
+
+import bb
+
 from tests.test_anchor import STAND_IN
 from tests.test_import_by_name import BB, Pool, hash_of
+from tests.test_internals import needs_ssh_keygen
 
 ECHO_CODE = 'def echo(a):\n    """Echo."""\n    return a\n'
 
@@ -216,6 +222,7 @@ def test_worklog_does_not_write_a_name_as_a_hash(tmp_path):
     assert '0xecho' not in refused.stderr
 
 
+@needs_ssh_keygen
 def test_no_command_prints_a_bare_hash(tmp_path):
     """Whatever bb says or writes in a draft, a hash in it carries 0x (paths and UUIDs aside)."""
     pool = Pool(tmp_path)
@@ -233,15 +240,24 @@ def test_no_command_prints_a_bare_hash(tmp_path):
                 ('tree', 'app@eng', '--json'), ('reviews', 'app@eng'), ('reviews', 'app@eng', '--json'),
                 ('validate',), ('validate', f'0x{app}'), ('validate', '--checks'), ('anchor',),
                 ('anchor', '--status'), ('anchor', '--snapshots'), ('compile', 'app@eng', '-o', str(tmp_path / 'm.py')),
-                ('rm', f'0x{echo}'), ('run', 'app@eng', '1'), ('rm', 'echo@fra')]
-    printed = []
+                ('log',), ('rm', f'0x{echo}'), ('run', 'app@eng', '1'), ('rm', 'echo@fra')]
+    # Refused: echo is still used, and there is no French echo
+    refused = {('rm', f'0x{echo}'), ('rm', 'echo@fra')}
+
+    # A signed review first, so that reviews has one to show
+    key = tmp_path / 'key'
+    subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
+    for field, value in (('email', 'a@example.org'), ('signing-key', str(key))):
+        assert pool.bb('whoami', field, value).returncode == 0
+    review = subprocess.run([sys.executable, str(BB), 'review', 'app@eng'], input='y\n' * 20, text=True,
+                            capture_output=True, env=pool.env, check=True)
+    printed = [('review', review.stdout + review.stderr)]
     for args in commands:
         res = pool.bb(*args)
+        assert res.returncode == (1 if args in refused else 0), (args, res.stdout, res.stderr)
         printed.append((args, res.stdout + res.stderr))
-    review = subprocess.run([sys.executable, str(BB), 'review', 'app@eng'], input='y\n' * 20, text=True,
-                            capture_output=True, env=pool.env)
-    printed += [('review', review.stdout + review.stderr), ('draft', draft.read_text()),
-                ('translation', translation.read_text())]
+    assert 'approved' in dict(printed)[('reviews', 'app@eng')]
+    printed += [('draft', draft.read_text()), ('translation', translation.read_text())]
 
     for what, text in printed:
         text = re.sub(r'\S*/\S*', '', text)  # file paths hold bare hashes
@@ -269,3 +285,22 @@ def test_log_names_a_step_a_message_and_a_snapshot(tmp_path):
 
     unknown = pool.bb('log', '0x' + '0' * 64)
     assert unknown.returncode == 1 and 'No function, step, message or snapshot' in unknown.stderr
+
+
+def test_a_stored_bare_bb_ref_is_refused_when_loaded():
+    code = "def _bb_v_0():\n    return bb.ref('" + 'a' * 64 + "')()"
+    with pytest.raises(ValueError, match='without 0x'):
+        bb.code_load_refs(ast.parse(code), {})
+
+
+def test_log_refuses_a_prefix_that_names_several_things(monkeypatch, capsys):
+    function, step = 'abcdef' + '0' * 58, 'abcdef' + '1' * 58
+    monkeypatch.setattr(bb, 'storage_list_functions', lambda: [function])
+    monkeypatch.setattr(bb, 'lineage_index', lambda: {'steps': {step: {}}})
+    monkeypatch.setattr(bb, 'worklog_list', lambda: [])
+    monkeypatch.setattr(bb, 'snapshot_scan', lambda: ({}, []))
+
+    with pytest.raises(SystemExit):
+        bb.log_resolve_hash('0xabcdef')
+    told = capsys.readouterr().err
+    assert f'function 0x{function}' in told and f'step 0x{step}' in told

@@ -14,8 +14,8 @@ This transcript demonstrates pool maintenance commands through a realistic scena
 The story shows:
 - Building a three-level dependency hierarchy (constants → operations → calculator)
 - Visualizing the dependency tree with `bb tree`
-- Removing specific language mappings with `bb rm HASH@lang`
-- Removing entire functions with `bb rm HASH`
+- Removing specific language mappings with `bb rm 0xHASH@lang`
+- Removing entire functions with `bb rm 0xHASH`
 - Impact of removal on dependent functions
 
 ## Prerequisites
@@ -174,7 +174,7 @@ Leaf functions have no dependencies, so the tree is just the function name.
 
 # Chapter 3: Removing Language Mappings
 
-Sometimes you want to remove a specific language translation while keeping others. Use `bb rm HASH@lang` to remove just one language mapping.
+Sometimes you want to remove a specific language translation while keeping others. Use `bb rm 0xHASH@lang` to remove just one language mapping.
 
 ### Step 12: Remove French translation of get_pi
 ```bash
@@ -202,7 +202,7 @@ The function is still accessible in English.
 
 # Chapter 4: Removing Entire Functions
 
-When you want to completely remove a function from the pool, use `bb rm HASH` (without the language suffix). This removes the function and all its language mappings.
+When you want to completely remove a function from the pool, use `bb rm 0xHASH` (without the language suffix). This removes the function and all its language mappings.
 
 ### Step 15: Remove get_pi (creates broken dependencies)
 bb refuses to remove a function other functions still use, and lists them:
@@ -276,10 +276,10 @@ All functions removed successfully.
 
 | Command | Purpose | What We Did |
 |---------|---------|-------------|
-| `bb tree <hash>` | Visualize dependency tree | Showed 3-level hierarchy |
+| `bb tree 0x<hash>` | Visualize dependency tree | Showed 3-level hierarchy |
 | `bb tree <name@lang>` | Tree by name | Alternative to hash |
-| `bb rm <hash@lang>` | Remove language mapping | Removed French, kept English |
-| `bb rm <hash>` | Remove entire function | Removed 4 functions completely |
+| `bb rm 0x<hash>@lang` | Remove language mapping | Removed French, kept English |
+| `bb rm 0x<hash>` | Remove entire function | Removed 4 functions completely |
 
 ## Key Insights
 
@@ -288,8 +288,8 @@ All functions removed successfully.
 2. **Tree shows full dependency depth**: Unlike `bb log` which just lists functions, `bb tree` recursively shows all dependencies, making it easy to understand the impact of changes.
 
 3. **`bb rm` has two modes**:
-   - `bb rm HASH@lang` - Removes only the specified language mapping, keeps other languages and the function
-   - `bb rm HASH` - Removes the function entirely with all language mappings
+   - `bb rm 0xHASH@lang` - Removes only the specified language mapping, keeps other languages and the function
+   - `bb rm 0xHASH` - Removes the function entirely with all language mappings
 
 4. **`bb rm` doesn't check dependencies**: The tool will let you remove functions that other functions depend on, creating broken dependency chains. Use `bb caller` before removal to check if anything depends on the function.
 
@@ -300,9 +300,9 @@ All functions removed successfully.
 ## Workflow Recommendations
 
 Before removing a function:
-1. **Check callers**: `bb caller HASH` to see what depends on it
+1. **Check callers**: `bb caller 0xHASH` to see what depends on it
 2. **Visualize impact**: `bb tree <each-caller>` to understand the full impact
-3. **Consider language-only removal**: If you just want to remove a translation, use `bb rm HASH@lang`
+3. **Consider language-only removal**: If you just want to remove a translation, use `bb rm 0xHASH@lang`
 
 ## Notes
 
