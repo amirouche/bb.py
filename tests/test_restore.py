@@ -32,7 +32,15 @@ def test_editing_back_to_old_code_restores_it(tmp_path):
     assert 'No matches found' in pool.bb('search', 'query', '--diverged').stdout
 
 
-def test_edit_back_with_refactor_restores_the_app_too(tmp_path):
+def edit_then_refactor(pool, name, draft, comment, root):
+    """Save draft as name's new version, then bb refactor root from the old version to it."""
+    old = current(pool, name)
+    assert pool.bb('edit', f'{name}@eng', str(draft), f'--comment={comment}').returncode == 0
+    new = current(pool, name)  # a restore prints no 'Hash:'
+    return pool.bb('refactor', f'0x{current(pool, root)}', f'0x{old}', f'0x{new}', f'--comment={comment}')
+
+
+def test_refactor_back_restores_the_app_too(tmp_path):
     pool = Pool(tmp_path)
     draft = tmp_path / 'qux.md'
     pool.bb('edit', 'qux@eng', str(draft))
@@ -40,10 +48,10 @@ def test_edit_back_with_refactor_restores_the_app_too(tmp_path):
     pool.bb('edit', 'qux@eng', str(draft), '--comment=v1')
     app1 = hash_of(pool.edit('app', APP))
     set_code(draft, QUX.format(2))
-    assert pool.bb('edit', 'qux@eng', str(draft), '--comment=v2', '--refactor=app@eng').returncode == 0
+    assert edit_then_refactor(pool, 'qux', draft, 'v2', 'app').returncode == 0
     assert current(pool, 'app') != app1
     set_code(draft, QUX.format(1))
-    back = pool.bb('edit', 'qux@eng', str(draft), '--comment=back', '--refactor=app@eng')
+    back = edit_then_refactor(pool, 'qux', draft, 'back', 'app')
     assert back.returncode == 0, back.stderr
     assert f'restored: 0x{app1}' in back.stdout
     assert current(pool, 'app') == app1
@@ -58,7 +66,8 @@ def test_refactoring_to_an_older_dependency_restores_the_caller(tmp_path):
     v1 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v1'))
     app1 = hash_of(pool.edit('app', APP))
     set_code(draft, QUX.format(2))
-    v2 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v2', '--refactor=app@eng'))
+    assert edit_then_refactor(pool, 'qux', draft, 'v2', 'app').returncode == 0
+    v2 = current(pool, 'qux')
     app2 = current(pool, 'app')
     back = pool.bb('refactor', f'0x{app2}', f'0x{v2}', f'0x{v1}', '--comment=use v1 again')
     assert f'restored: 0x{app1}' in back.stdout
