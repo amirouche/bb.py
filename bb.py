@@ -154,7 +154,7 @@ Writing functions for the pool:
   block, and an optional `## Checks` section.
   - For a new name you may write FILE yourself in that format.
   - For an existing function, start from the file bb writes and keep its
-    `<!-- bb:parent <step> -->` line: it names the lineage step you
+    `<!-- bb:parent 0x<step> -->` line: it names the lineage step you
     drafted from (a step id from bb log, not the function's hash).
     A file without it, or drafted from a version that is no longer the
     current one, is refused: write a new file and make the change there.
@@ -5398,8 +5398,8 @@ def command_run(identifier: str, func_args: list = None):
         sys.exit(1)
 
 
-TRANSLATE_MARKER_RE = re.compile(r'^<!--\s*bb:translate\s+([0-9a-f]{64})@(\w+)@([0-9a-f]{64})\s+(\w+)\s*-->$')
-TRANSLATE_LINE_RE = re.compile(r'^-\s+(\S+)(?:\s+\(([0-9a-f]{12,64})\.*\))?\s*->\s*(.*?)\s*$')
+TRANSLATE_MARKER_RE = re.compile(r'^<!--\s*bb:translate\s+0x([0-9a-f]{64})@(\w+)@0x([0-9a-f]{64})\s+(\w+)\s*-->$')
+TRANSLATE_LINE_RE = re.compile(r'^-\s+(\S+)(?:\s+\(0x([0-9a-f]{12,64})\.*\))?\s*->\s*(.*?)\s*$')
 
 
 def translate_render_file(hash_value: str, source_lang: str, target_lang: str, name: str = None) -> str:
@@ -5420,7 +5420,7 @@ def translate_render_file(hash_value: str, source_lang: str, target_lang: str, n
     source = code_denormalize(code_replace_docstring(normalized_code, docstring), names, aliases)
     title = names.get('_bb_v_0', hash_value[:12])
     out = [f"# Translate {title} from {source_lang} into {target_lang}", '',
-           f"<!-- bb:translate {hash_value}@{source_lang}@{mapping_hash} {target_lang} -->", '',
+           f"<!-- bb:translate 0x{hash_value}@{source_lang}@0x{mapping_hash} {target_lang} -->", '',
            f"Fill in each name after `->`, then the docstring and the documentation in {target_lang},",
            f"and run the same bb translate command again to save. The code does not change.", '',
            f"## Source ({source_lang})", '', '```python', source.rstrip('\n'), '```', '']
@@ -5436,7 +5436,7 @@ def translate_render_file(hash_value: str, source_lang: str, target_lang: str, n
             if target_lang in storage_list_languages(dep):
                 known = mapping_load_json(dep, target_lang, mapping_select(dep, target_lang)).get(
                     'name_mapping', {}).get('_bb_v_0', '')
-            out.append(f"- {alias} ({dep[:12]}...) -> {known}")
+            out.append(f"- {alias} (0x{dep[:12]}...) -> {known}")
     out += ['', f"## Docstring ({target_lang})", '', '', f"## Documentation ({target_lang})", '', '']
     return '\n'.join(out)
 
@@ -5701,7 +5701,7 @@ def command_translate_tree(identifier: str, target_lang: str, file: str, comment
             continue
         mapping_hash = mapping_select(h, lang, plan['source_names'][h])
         _, _, aliases, _ = code_load(h, lang, mapping_hash)
-        alias_lines = [f"- {alias} ({dep[:12]}...) -> {target_names.get(dep, '')}" for dep, alias in aliases.items()]
+        alias_lines = [f"- {alias} (0x{dep[:12]}...) -> {target_names.get(dep, '')}" for dep, alias in aliases.items()]
         text = sections[h] + ('\n\n## Aliases\n\n' + '\n'.join(alias_lines) + '\n' if alias_lines else '')
         try:
             parsed[h] = translate_parse_file(text, h, lang, target_lang, plan['source_names'][h])
@@ -7004,7 +7004,7 @@ def code_replace_docstring(code: str, new_docstring: str) -> str:
 #     # name
 #
 #     ## Implementation
-#     <!-- bb:parent HASH -->
+#     <!-- bb:parent 0xHASH -->
 #     prose, examples...
 #     ```python def
 #     def name(...): ...
@@ -7013,7 +7013,7 @@ def code_replace_docstring(code: str, new_docstring: str) -> str:
 #     ## Checks
 #
 #     ### check_name
-#     <!-- bb:parent HASH -->
+#     <!-- bb:parent 0xHASH -->
 #     prose...
 #     ```python def
 #     def check_name(name): ...
@@ -7034,7 +7034,8 @@ _EDIT_FENCE_RE = re.compile(r'^(`{3,}|~{3,})\s*(.*?)\s*$')
 _EDIT_MARKER_RE = re.compile(r'^<!--\s*bb:(.*?)\s*-->$')
 # A whole-line HTML comment (<!-- ... -->): invisible in markdown, so dropping it loses nothing
 _EDIT_COMMENT_RE = re.compile(r'^<!--.*-->$')
-_EDIT_PARENT_RE = re.compile(r'^parent\s+([0-9a-f]{64})$')
+_EDIT_PARENT_RE = re.compile(r'^parent\s+0x([0-9a-f]{64})$')
+_EDIT_BARE_PARENT_RE = re.compile(r'^parent\s+([0-9a-f]{64})$')
 
 
 class EditFormatError(ValueError):
@@ -7106,6 +7107,9 @@ def markdown_parse_section(lines: List[Tuple[str, str]], where: str) -> Dict[str
                     if parent is not None:
                         raise EditFormatError(f"{where}: more than one bb:parent marker")
                     parent = found.group(1)
+                bare = _EDIT_BARE_PARENT_RE.match(marker.group(1))
+                if bare:
+                    raise EditFormatError(f"{where}: write the marker <!-- bb:parent 0x{bare.group(1)} -->")
                 i += 1
                 continue
             doc.append(line)
@@ -7205,7 +7209,7 @@ def markdown_render_section(section: Dict[str, Any]) -> List[str]:
     """Render a section body: parent marker, documentation, then the python def block."""
     out = []
     if section.get('parent'):
-        out.append(f"<!-- bb:parent {section['parent']} -->")
+        out.append(f"<!-- bb:parent 0x{section['parent']} -->")
         out.append('')
     if section.get('markdown'):
         out.append(section['markdown'])

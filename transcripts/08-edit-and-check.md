@@ -342,7 +342,7 @@ def compute_pi(n):
 
 ### check_pi_n1
 
-<!-- bb:parent 2167cba54fcc33557df52a907b2505f99e5353f727553761ce20361d3e9bc8a9 -->
+<!-- bb:parent 0x2167cba54fcc33557df52a907b2505f99e5353f727553761ce20361d3e9bc8a9 -->
 
 One term of the series is exactly 4.
 
@@ -354,7 +354,7 @@ def check_pi_n1(compute_pi):
 
 ### check_pi_n2
 
-<!-- bb:parent 21e213ce99f1901b6fc990357820956883f36ea7b6e6e91b70ac80fb4965e566 -->
+<!-- bb:parent 0x21e213ce99f1901b6fc990357820956883f36ea7b6e6e91b70ac80fb4965e566 -->
 
 Even iterations undershoot.
 
@@ -366,7 +366,7 @@ def check_pi_n2(compute_pi):
 
 ### check_pi_n3
 
-<!-- bb:parent 1be89fa3f2bcd4945a558592e1a76c858360d104dcf7f7f21941f76359e28e83 -->
+<!-- bb:parent 0x1be89fa3f2bcd4945a558592e1a76c858360d104dcf7f7f21941f76359e28e83 -->
 
 Odd iterations overshoot.
 
@@ -378,7 +378,7 @@ def check_pi_n3(compute_pi):
 
 ### check_pi_n5
 
-<!-- bb:parent 38e0166a6c0837246b9a296f565a23deb0e1cc1142ffddedded78307ac601149 -->
+<!-- bb:parent 0x38e0166a6c0837246b9a296f565a23deb0e1cc1142ffddedded78307ac601149 -->
 
 ```python def
 def check_pi_n5(compute_pi):
@@ -388,7 +388,7 @@ def check_pi_n5(compute_pi):
 
 ### check_pi_n8
 
-<!-- bb:parent 5f8de2e0762a54b00e9c4147e65a2a18ec640bcf9bb8bd42a9dc8ec1c7e7bd48 -->
+<!-- bb:parent 0x5f8de2e0762a54b00e9c4147e65a2a18ec640bcf9bb8bd42a9dc8ec1c7e7bd48 -->
 
 ```python def
 def check_pi_n8(compute_pi):

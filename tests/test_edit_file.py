@@ -7,7 +7,7 @@ from tests.test_import_by_name import Pool, hash_of
 
 def step_of(tmp_path, draft):
     """The lineage step a draft's bb:parent marker names."""
-    step_id = re.search(r'bb:parent ([0-9a-f]{64})', draft.read_text()).group(1)
+    step_id = re.search(r'bb:parent 0x([0-9a-f]{64})', draft.read_text()).group(1)
     return json.loads((tmp_path / 'bb' / 'pool' / 'lineage' / step_id[:2] / f'{step_id[2:]}.json').read_text())
 
 
