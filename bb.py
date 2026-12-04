@@ -3205,7 +3205,7 @@ def review_render(func_hash: str, preferred_langs: List[str]) -> Optional[Tuple[
     for lang in [ln for ln in preferred_langs if ln in available] + available:
         if lang not in available:
             continue
-        mapping_hash = mapping_select(func_hash, lang)
+        mapping_hash = mapping_require(func_hash, lang)
         normalized_code, name_mapping, alias_mapping, docstring = code_load(func_hash, lang, mapping_hash)
         source = code_denormalize(code_replace_docstring(normalized_code, docstring), name_mapping, alias_mapping)
         return name_mapping.get('_bb_v_0', 'unknown'), lang, source, mapping_hash
@@ -6337,7 +6337,7 @@ def translate_render_file(hash_value: str, source_lang: str, target_lang: str, n
     """
     # A translator reads this code and vouches for names that fit it: it must be the hash's
     helper_require_hash(hash_value, "translate")
-    mapping_hash = mapping_select(hash_value, source_lang, name)
+    mapping_hash = mapping_require(hash_value, source_lang, name)
     normalized_code, names, aliases, docstring = code_load(hash_value, source_lang, mapping_hash)
     markdown = mapping_load_markdown(hash_value, source_lang, mapping_hash)
     source = code_denormalize(code_replace_docstring(normalized_code, docstring), names, aliases)
@@ -6361,7 +6361,7 @@ def translate_render_file(hash_value: str, source_lang: str, target_lang: str, n
             # A pool function's name in the target language, when it has one
             known = ''
             if target_lang in storage_list_languages(dep):
-                known = mapping_load_json(dep, target_lang, mapping_select(dep, target_lang)).get(
+                known = mapping_load_json(dep, target_lang, mapping_select(dep, target_lang) or '').get(
                     'name_mapping', {}).get('_bb_v_0', '')
             out.append(f"- {alias} (0x{dep[:12]}...) -> {known}")
     out += ['', f"## Docstring ({target_lang})", '', '', f"## Documentation ({target_lang})", '', '']
@@ -6671,7 +6671,7 @@ def command_translate_tree(identifier: str, target_lang: str, file: str, comment
     for h in todo:
         if h not in sections:
             continue
-        mapping_hash = mapping_select(h, lang, plan['source_names'][h])
+        mapping_hash = mapping_require(h, lang, plan['source_names'][h])
         _, _, aliases, _ = code_load(h, lang, mapping_hash)
         alias_lines = [f"- {alias} (0x{dep[:12]}...) -> {target_names.get(dep, '')}" for dep, alias in aliases.items()]
         text = sections[h] + ('\n\n## Aliases\n\n' + '\n'.join(alias_lines) + '\n' if alias_lines else '')
@@ -6761,8 +6761,8 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
         return
 
     # Load source function
-    source_mapping = mapping_select(hash_value, source_lang, source_name)
     try:
+        source_mapping = mapping_require(hash_value, source_lang, source_name)
         normalized_code, name_mapping_source, alias_mapping_source, docstring_source = \
             code_load(hash_value, source_lang, source_mapping)
     except SystemExit:
@@ -8017,7 +8017,7 @@ def code_show_pool_names(source_code: str, lang: str, pinned: Iterable[str] = ()
         for candidate in [lang] + [ln for ln in storage_list_languages(func_hash) if ln != lang]:
             if candidate in storage_list_languages(func_hash):
                 name = lineage_name_for(func_hash, candidate, alias) or mapping_name(
-                    func_hash, candidate, mapping_select(func_hash, candidate, alias))
+                    func_hash, candidate, mapping_select(func_hash, candidate, alias) or '')
                 if name:
                     break
         heads = helper_resolve_heads(name, lang)[0] if name else []
@@ -8800,6 +8800,15 @@ def mapping_select(func_hash: str, lang: str, name: str | None = None) -> Option
     return None
 
 
+def mapping_require(func_hash: str, lang: str, name: str | None = None) -> str:
+    """mapping_select where there must be a mapping: without one, an error and exit status 1."""
+    mapping_hash = mapping_select(func_hash, lang, name)
+    if mapping_hash is None:
+        print(f"Error: No mappings found for language '{lang}'", file=sys.stderr)
+        sys.exit(1)
+    return mapping_hash
+
+
 def code_load(hash_value: str, lang: str, mapping_hash: str | None = None) -> Tuple[str, Dict[str, str], Dict[str, str], str]:
     """
     Load a function from the bb pool (v1 format only).
@@ -8829,10 +8838,7 @@ def code_load(hash_value: str, lang: str, mapping_hash: str | None = None) -> Tu
         # Explicit mapping requested
         selected_hash = mapping_hash
     else:
-        selected_hash = mapping_select(hash_value, lang)
-        if selected_hash is None:
-            print(f"Error: No mappings found for language '{lang}'", file=sys.stderr)
-            sys.exit(1)
+        selected_hash = mapping_require(hash_value, lang)
 
     # Load the mapping
     docstring, name_mapping, alias_mapping, comment = mapping_load(hash_value, lang, selected_hash)
@@ -9273,7 +9279,7 @@ def _tree_build(func_hash: str, lang: str, visited: set, index: Dict[str, Any] |
         caller_lang = lang if lang in storage_list_languages(caller) else helper_pick_language(caller, lang)
         alias = index['functions'].get(caller, {}).get('mappings', {}).get(caller_lang, {}).get(
             'alias_mapping', {}).get(func_hash)
-    mapping_hash = mapping_select(func_hash, shown, name or lineage_name_for(func_hash, shown, alias) or alias)
+    mapping_hash = mapping_require(func_hash, shown, name or lineage_name_for(func_hash, shown, alias) or alias)
     normalized_code, name_mapping, _, docstring = code_load(func_hash, shown, mapping_hash)
     node = {
         'hash': func_hash,
@@ -9685,7 +9691,7 @@ def helper_function_label(func_hash: str) -> str:
     lang = helper_pick_language(func_hash)
     if lang is None:
         return f"0x{func_hash[:12]}..."
-    mapping = mapping_load_json(func_hash, lang, mapping_select(func_hash, lang))
+    mapping = mapping_load_json(func_hash, lang, mapping_select(func_hash, lang) or '')
     return mapping.get('name_mapping', {}).get('_bb_v_0') or f"0x{func_hash[:12]}..."
 
 
@@ -9714,7 +9720,7 @@ def helper_display_names(func_hash: str) -> Dict[str, str]:
     lang = helper_pick_language(func_hash)
     if lang is None:
         return {}
-    return mapping_load_json(func_hash, lang, mapping_select(func_hash, lang)).get('name_mapping', {})
+    return mapping_load_json(func_hash, lang, mapping_select(func_hash, lang) or '').get('name_mapping', {})
 
 
 def check_run_all(func_hash: str, checks: List[str], source: str | None = None,
@@ -9825,7 +9831,7 @@ def edit_load_section(func_hash: str, lang: str, name: str | None = None) -> Dic
         print(f"Error: {e}; refusing to open it for editing.", file=sys.stderr)
         sys.exit(1)
 
-    mapping_hash = mapping_select(func_hash, section_lang, name)
+    mapping_hash = mapping_require(func_hash, section_lang, name)
     normalized_code, name_mapping, alias_mapping, docstring = code_load(func_hash, section_lang, mapping_hash)
     pinned = mapping_load_json(func_hash, section_lang, mapping_hash).get('pinned') or []
     source = code_denormalize(code_replace_docstring(normalized_code, docstring), name_mapping, alias_mapping)
@@ -10491,7 +10497,7 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
         # The version of each name the edited function used, to show what saving changed
         for old_hash in code_extract_dependencies(object_load(hash_value)['normalized_code']):
             if lang in storage_list_languages(old_hash):
-                old_name = mapping_load_json(old_hash, lang, mapping_select(old_hash, lang)).get(
+                old_name = mapping_load_json(old_hash, lang, mapping_select(old_hash, lang) or '').get(
                     'name_mapping', {}).get('_bb_v_0')
                 was.setdefault(old_name, old_hash)
     for name, func_hash in sorted(plan.get('resolved', {}).items()):
@@ -11785,7 +11791,7 @@ def compile_generate_python(func_hash: str, lang: str | None = None, debug_mode:
         imported = {'sys'}  # the entry point imports sys
         for dep_hash in deps:
             if mappings_list(dep_hash, lang):
-                _, name_mapping, _, _ = mapping_load(dep_hash, lang, mapping_select(dep_hash, lang))
+                _, name_mapping, _, _ = mapping_load(dep_hash, lang, mapping_require(dep_hash, lang))
                 original[dep_hash] = name_mapping.get('_bb_v_0', '_bb_v_0')
             for node in ast.walk(ast.parse(object_load(dep_hash)['normalized_code'])):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -11812,7 +11818,7 @@ def compile_generate_python(func_hash: str, lang: str | None = None, debug_mode:
 
         if debug_mode:
             # Debug mode: denormalize to human-readable names
-            mapping_hash = mapping_select(dep_hash, lang)
+            mapping_hash = mapping_require(dep_hash, lang)
             docstring, name_mapping, alias_mapping, _ = mapping_load(dep_hash, lang, mapping_hash)
 
             # Denormalize the code; pool references already name bundled functions
