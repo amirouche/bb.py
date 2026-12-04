@@ -10,6 +10,7 @@ import pytest
 
 import bb
 from tests.conftest import normalize_code_for_test
+from tests.conftest import load_bb_json
 
 
 # ============================================================================
@@ -642,7 +643,7 @@ def test_object_save_writes_once(mock_bb_dir):
 def _search(capsys, *query, **flags):
     capsys.readouterr()  # drop what saving the pool printed
     bb.command_search(list(query), as_json=True, **flags)
-    return json.loads(capsys.readouterr().out)
+    return load_bb_json(capsys.readouterr().out)
 
 
 def test_search_lists_current_versions_unless_all(mock_bb_dir, capsys):

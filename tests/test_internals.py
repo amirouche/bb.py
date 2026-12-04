@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import bb
 
 from tests.conftest import normalize_code_for_test
+from tests.conftest import load_bb_json
 
 
 # ============================================================================
@@ -2187,7 +2188,7 @@ def test_search_compare_tells_namesakes_apart_by_their_checks(mock_bb_dir, capsy
     def search(*flags):
         capsys.readouterr()
         bb.command_search(['double'], as_json=True, compare='--compare' in flags)
-        found = json.loads(capsys.readouterr().out)
+        found = load_bb_json(capsys.readouterr().out)
         return {r['hash']: {o['hash']: o for o in r['relatives']} for r in found}
 
     # Without --compare nothing runs and nothing is said
@@ -2425,7 +2426,7 @@ def test_search_describe_asks_how_a_function_uses_the_pool_once(mock_bb_dir, mon
     monkeypatch.setattr(bb, 'search_uses', lambda function: calls.append(function['hash']) or real(function))
     capsys.readouterr()
     bb.command_search(['both'], as_json=True)
-    [found] = json.loads(capsys.readouterr().out)
+    [found] = load_bb_json(capsys.readouterr().out)
     assert found['hash'] == caller
     # Once for what it shows, once for what is out of date and once for what is behind
     # (each memoized apart); it was once per field, and again for every dependency

@@ -1,5 +1,6 @@
 """0x hashes and prefixes outside bb show."""
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -179,3 +180,16 @@ def test_markers_carry_0x_and_bare_ones_are_refused(tmp_path):
     translation.write_text(translation.read_text().replace('0x', ''))
     refused = pool.bb('translate', 'echo@eng', 'fra', str(translation))
     assert refused.returncode == 1 and 'bb:translate' in refused.stderr, refused.stderr
+
+
+def test_json_output_carries_0x(tmp_path):
+    pool = Pool(tmp_path)
+    echo, _ = saved(pool.add('echo', ECHO_CODE))
+    app = hash_of(pool.add('app', f'import bb\necho = bb.ref("0x{echo}")\n\n\ndef app(a):\n'
+                                  '    """App."""\n    return echo(a)\n'))
+
+    for args in (('latest', 'app@eng'), ('caller', f'0x{echo}'), ('tree', f'0x{app}'), ('search', 'app'),
+                 ('reviews', f'0x{app}')):
+        res = pool.bb(*args, '--json')
+        assert res.returncode == 0, (args, res.stderr)
+        assert not re.search(r'(?<!0x)(?<![0-9a-f])[0-9a-f]{64}', res.stdout.replace("bb.ref('0x", '')), (args, res.stdout)

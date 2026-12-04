@@ -3,6 +3,7 @@ import json
 import re
 
 from tests.test_import_by_name import Pool, hash_of
+from tests.conftest import load_bb_json
 
 
 def step_of(tmp_path, draft):
@@ -137,7 +138,7 @@ def test_a_fork_leaves_its_origin_current_and_nothing_out_of_date(tmp_path):
     assert sorted(pool.bb('latest', 'is_weekend@eng', '--hash').stdout.replace('0x', '').split()) == sorted([origin, other])
     assert 'nothing outdated' in pool.bb('search', '--outdated').stdout
     assert 'No matches found' in pool.bb('search', '--diverged').stdout
-    found = json.loads(pool.bb('search', 'is_weekend', '--json').stdout)
+    found = load_bb_json(pool.bb('search', 'is_weekend', '--json').stdout)
     relatives = {r['hash']: r['relatives'] for r in found if r['name'] == 'is_weekend'}
     assert [(r['hash'], r['relation'], r['comment']) for r in relatives[other]] == \
         [(origin, 'fork', 'Friday and Saturday, as in Algeria')]
@@ -182,7 +183,7 @@ def test_two_forks_of_one_function_are_kin(tmp_path):
                        'sums', 'one.md'))
     two = hash_of(fork(pool, tmp_path, f'0x{origin}@eng', 'def double(n):\n    """Twice n."""\n    return n << 1\n',
                        'shifts', 'two.md'))
-    found = {r['hash']: r for r in json.loads(pool.bb('search', 'double', '--json').stdout)}
+    found = {r['hash']: r for r in load_bb_json(pool.bb('search', 'double', '--json').stdout)}
     assert {r['hash']: r['relation'] for r in found[one]['relatives']} == {origin: 'fork', two: 'kin'}
     assert not found[one]['diverged']
 

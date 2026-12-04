@@ -10,6 +10,8 @@ Test Philosophy:
 - Assert: Check CLI output and/or files directly
 - Unit tests only for complex low-level aspects (AST, hashing, schema, migration)
 """
+import re
+import json
 import ast
 import subprocess
 import sys
@@ -26,6 +28,20 @@ import bb
 __all__ = ['normalize_code_for_test', 'mock_bb_dir', 'sample_function_code',
            'sample_function_file', 'sample_async_function_code', 'sample_async_function_file',
            'cli_run', 'cli_runner']
+
+
+def load_bb_json(text):
+    """--json output parsed, its 0x hashes made bare so they compare with the pool's."""
+    def bare(value):
+        if isinstance(value, dict):
+            return {bare(k): bare(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [bare(v) for v in value]
+        if isinstance(value, str) and re.fullmatch(r'0x[0-9a-f]{64}', value):
+            return value[2:]
+        return value
+
+    return bare(json.loads(text))
 
 
 def normalize_code_for_test(code: str) -> str:
