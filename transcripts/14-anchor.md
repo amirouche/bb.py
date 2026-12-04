@@ -254,7 +254,7 @@ Snapshot: <id> of 3 files (+1 -2), pending (bb anchor upgrade)
 
 1. **`created` is a claim, a proof is evidence**: an anchored record existed, byte for byte, by the time of its block. It may be older; it cannot be newer.
 
-2. **Only `bb anchor stamp` reaches the network**: saving, editing and reviewing stay offline. What the calendars receive is one hash for the whole batch, never the records.
+2. **Only `bb anchor` reaches the network**: saving, editing and reviewing stay offline. What the calendars receive is one hash for the whole batch, never the records.
 
 3. **Proofs are ordinary OpenTimestamps files**: `FILE.pending.ots` and then `FILE.anchored.ots` next to `FILE`, kept in git with it, checked by `ots verify` without bb. bb creates each once and never writes over one.
 

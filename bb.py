@@ -3373,7 +3373,7 @@ def review_run_checks(func_hash: str, reviewed: set) -> bool:
 # bb runs the OpenTimestamps client (`ots`, or the command in $BB_OTS) to
 # stamp, upgrade and verify, and reads the proofs itself to say, offline,
 # which block attests a file or that a proof is for other content. Only
-# `bb anchor stamp` reaches the network: saving never does.
+# `bb anchor` reaches the network: saving never does.
 
 ANCHOR_MAGIC = b'\x00OpenTimestamps\x00\x00Proof\x00\xbf\x89\xe2\xe8\x84\xe8\x92\x94'
 ANCHOR_ATTESTATION_BITCOIN = bytes.fromhex('0588960d73d71901')
@@ -4068,7 +4068,7 @@ def command_log(identifier: str = None):
     snapshots), what it added and removed; of a mapping, its function,
     language, signature, comment, docstring and the lineage steps using it,
     marked current or earlier; of a review (the id bb
-    reviews prints), that review; of a sense (bb glossary), what it says
+    review list prints), that review; of a sense (bb glossary), what it says
     and the current mappings using it.
 
     Functions show their names, author and languages. Lineage steps show
@@ -5919,7 +5919,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
                   or FILE.py[@lang], a file without @lang being read in your
                   first language), closest first, each with why: structure,
                   words found, shared dependencies. Nothing is saved or run.
-                  --limit N lists N (10)
+                  --limit=N lists N (10)
     --json        machine-readable output
     ```
     """
@@ -10783,7 +10783,7 @@ def update_check_rewritten(base: str, new_hash: str, new_code: str, checks: List
 
     Like bb edit, nothing runs that you have not approved: the rewrite
     imports pool functions and so do its checks. Those not approved are
-    reported as failures (bb review do them), unless unreviewed. The rewrite
+    reported as failures (bb review do FUNCTION), unless unreviewed. The rewrite
     is the body of base with other references, and the checks call it:
     base must be approved or yours as well. The versions it leaves do not
     run and need no approval, and neither do those planned ({hash: code}):
@@ -12090,7 +12090,7 @@ With a signing key (bb whoami signing-key), what you save is signed
 you give. bb log, bb show and bb review list say whether a signature is by a
 peer you trust (bb trust).
 
-Records are written once and say when themselves ('created'). bb anchor stamp
+Records are written once and say when themselves ('created'). bb anchor
 has it attested: an OpenTimestamps proof next to each file (FILE.anchored.ots) that
 it existed when a given Bitcoin block was mined. It is the only command
 that reaches the network, through the OpenTimestamps client (ots, or the
@@ -12254,7 +12254,7 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
         sys.exit(0)
     words = standalone + extra
     short = next((key for key, _ in keywords if key in CLI_SHORT_OPTIONS), None)
-    if short:
+    if short and words[:1] != ['run']:  # an argument of the function: said below
         long = CLI_SHORT_OPTIONS[short]
         if words[:1] == ['worklog']:
             long = long.replace('--comment', '--message')
