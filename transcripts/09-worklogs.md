@@ -52,7 +52,7 @@ Mapping hash: 0x0df0d09f8c9769983af92b4762bb81879d3c17e7ef3b08181073f6b43fc21fe2
 and mapping hash.
 
 ```bash
-$ WORKLOG=$(bb worklog new greet@eng -m "Wrote a first greeting" | grep '^Worklog:' | awk '{print $2}')
+$ WORKLOG=$(bb worklog new greet@eng --message="Wrote a first greeting" | grep '^Worklog:' | awk '{print $2}')
 ```
 
 ### Step 4: Read it back
@@ -76,7 +76,7 @@ with the original message shown as comments.
 
 ### Step 5: Add a French translation
 ```bash
-$ bb worklog translate $WORKLOG fra -m "Écrit une première salutation"
+$ bb worklog translate $WORKLOG fra --message="Écrit une première salutation"
 Message hash: 0xfdfaaa247ddd17ebd751cb88f9c99b968b3921059f1b35717675b7420755c50f
 ```
 
@@ -111,7 +111,7 @@ first. `bb log` shows functions and worklogs together.
 
 ### Step 8: A note attached to nothing
 ```bash
-$ bb worklog new -m "Une note sans fonction" | grep '^Message hash:'
+$ bb worklog new --message="Une note sans fonction" | grep '^Message hash:'
 Message hash: 0xfdb7cf48f4bf8b65e62f6df320bb8056e4a0c6a720af27963d342924fb241425
 ```
 
@@ -142,8 +142,8 @@ Pool Log (1 functions, 1 lineage step, 2 worklogs)
 
 | Command | Purpose |
 |---------|---------|
-| `bb worklog new [name@lang ...] -m MSG` | Write a worklog in your preferred language, optionally attached to translations |
-| `bb worklog translate ID LANG -m MSG` | Add a translation of a worklog |
+| `bb worklog new [name@lang ...] --message=MSG` | Write a worklog in your preferred language, optionally attached to translations |
+| `bb worklog translate ID LANG --message=MSG` | Add a translation of a worklog |
 | `bb worklog show ID[@lang]` | Show one worklog |
 | `bb worklog list` | List every worklog, newest first |
 | `bb log` | Functions and worklogs together, newest first |

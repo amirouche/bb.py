@@ -259,7 +259,7 @@ $ bb search --unreviewed text | grep "^Hash:" | wc -l
 ```bash
 $ bb search --unused | grep "^Hash:"
 Hash: $SUMM_HASH
-$ bb search --uses $TOK_HASH | grep "^Hash:"
+$ bb search --uses=$TOK_HASH | grep "^Hash:"
 Hash: $COUNT_HASH
 ```
 
@@ -314,7 +314,7 @@ Note: split_words looks like these other functions:
 | `bb search <terms>` | Find functions by content | Found 2 "text" functions, 1 "frequency" function |
 | `bb latest <name>` | Get most recent version | Found latest `tokenize`, `count_words` |
 | `bb caller 0x<hash>` | Find reverse dependencies | `tokenize` → 1 caller, `count_words` → 1 caller, `summarize_text` → 0 callers |
-| `bb search --untested/--unreviewed/--unused/--uses X/--diverged` | Architecture questions | 3 untested, `summarize_text` unused, `count_words` uses `tokenize` |
+| `bb search --untested/--unreviewed/--unused/--uses=X/--diverged` | Architecture questions | 3 untested, `summarize_text` unused, `count_words` uses `tokenize` |
 | `... --json` | Output for agents | Names and dependency trees as JSON |
 | `bb add` near-copy note | Reuse before rewriting | `split_words` is 55% `tokenize` |
 

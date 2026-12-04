@@ -74,7 +74,7 @@ def test_several_senses_without_a_terminal_link_nothing_and_never_block(tmp_path
     money = sense(pool, 'amount@eng', 'A sum of money.')
     sense(pool, 'amount@eng', 'How many there are.')
     added = add(pool, tmp_path, CHARGE)
-    assert added.returncode == 0 and f'--term amount=0x{money[:12]}' in added.stderr, added.stderr
+    assert added.returncode == 0 and f'--term=amount=0x{money[:12]}' in added.stderr, added.stderr
     assert terms_of(tmp_path, hash_of(added)) == [{}]
 
 
@@ -88,11 +88,11 @@ def test_a_term_relinks_with_one_document_step_through_add(tmp_path):
     pool = Pool(tmp_path)
     func = hash_of(add(pool, tmp_path, CHARGE))
     money = sense(pool, 'sum@eng', 'A sum of money.')  # any name may take it
-    linked = add(pool, tmp_path, CHARGE, '--term', f'amount=0x{money[:12]}')
+    linked = add(pool, tmp_path, CHARGE, f'--term=amount=0x{money[:12]}')
     assert linked.returncode == 0, linked.stderr
     assert {'amount': money} in terms_of(tmp_path, func)
     assert sorted(s['relation'] for s in steps_of(tmp_path)) == ['add', 'document']
-    unlinked = add(pool, tmp_path, CHARGE, '--term', 'amount=none')
+    unlinked = add(pool, tmp_path, CHARGE, '--term=amount=none')
     assert unlinked.returncode == 0, unlinked.stderr
     assert len(steps_of(tmp_path)) == 3
 
@@ -104,7 +104,7 @@ def test_a_term_relinks_through_edit_and_an_untouched_draft_does_not(tmp_path):
     draft = tmp_path / 'charge.md'
     pool.bb('edit', 'charge@eng', str(draft))
     assert 'No changes.' in pool.bb('edit', 'charge@eng', str(draft)).stdout
-    saved = pool.bb('edit', 'charge@eng', str(draft), '--term', f'amount=0x{money}', '-m', 'link')
+    saved = pool.bb('edit', 'charge@eng', str(draft), f'--term=amount=0x{money}', '--comment=link')
     assert saved.returncode == 0, saved.stderr
     assert {'amount': money} in terms_of(tmp_path, func)
     assert sorted(s['relation'] for s in steps_of(tmp_path)) == ['add', 'document']
@@ -114,9 +114,9 @@ def test_a_term_for_a_name_or_language_that_is_not_there_is_refused(tmp_path):
     pool = Pool(tmp_path)
     money = sense(pool, 'amount@eng', 'A sum of money.')
     somme = sense(pool, 'amount@fra', 'Une somme.')
-    unused = add(pool, tmp_path, CHARGE, '--term', f'total=0x{money}')
+    unused = add(pool, tmp_path, CHARGE, f'--term=total=0x{money}')
     assert unused.returncode == 1 and 'total' in unused.stderr
-    other = add(pool, tmp_path, CHARGE, '--term', f'amount=0x{somme}')
+    other = add(pool, tmp_path, CHARGE, f'--term=amount=0x{somme}')
     assert other.returncode == 1 and 'fra' in other.stderr
 
 
@@ -133,19 +133,19 @@ def test_show_says_what_names_mean_and_how_to_link_them(tmp_path):
     assert '# bb: term' not in pool.bb('show', 'charge@eng').stdout
     money = sense(pool, 'amount@eng', 'A sum of money.')
     shown = pool.bb('show', 'charge@eng').stdout
-    assert '# bb: term amount: not linked' in shown and f'--term amount=0x{money[:12]}' in shown
+    assert '# bb: term amount: not linked' in shown and f'--term=amount=0x{money[:12]}' in shown
     draft = tmp_path / 'charge.md'
     pool.bb('edit', 'charge@eng', str(draft))
     assert '# bb: term amount: not linked' in draft.read_text()
-    previewed =pool.bb('edit', 'charge@eng', str(draft), '--show', '--term', f'amount=0x{money}').stdout
+    previewed =pool.bb('edit', 'charge@eng', str(draft), '--show', f'--term=amount=0x{money}').stdout
     assert f'# bb: term amount: 0x{money[:12]}' in previewed and 'not linked' not in previewed
-    assert pool.bb('edit', 'charge@eng', str(draft), '--term', f'amount=0x{money}', '-m', 'link').returncode == 0
+    assert pool.bb('edit', 'charge@eng', str(draft), f'--term=amount=0x{money}', '--comment=link').returncode == 0
     assert f'# bb: term amount: 0x{money[:12]}' in pool.bb('show', 'charge@eng').stdout
 
 
 def test_a_definition_cannot_write_code_into_a_draft(tmp_path):
     pool = Pool(tmp_path)
-    sense(pool, 'amount@eng', 'Money.\nimport os', '--comment', 'a\rimport sys')
+    sense(pool, 'amount@eng', 'Money.\nimport os', '--comment=a\rimport sys')
     add(pool, tmp_path, CHARGE)
     shown = pool.bb('show', 'charge@eng').stdout
     assert not any(line.startswith('import') for line in shown.splitlines())
@@ -169,7 +169,7 @@ def test_a_translation_settles_its_own_language_and_saving_it_again_is_a_no_op(t
     sense(pool, 'facturer@fra', 'Demander un paiement.')
     again = pool.bb('translate', 'charge@eng', 'fra', str(leaf))
     assert again.returncode == 0 and len(steps_of(tmp_path)) == steps, again.stderr
-    refused = pool.bb('translate', 'charge@eng', 'fra', str(leaf), '--term', f'montant=0x{money}')
+    refused = pool.bb('translate', 'charge@eng', 'fra', str(leaf), f'--term=montant=0x{money}')
     assert refused.returncode == 1 and 'not of fra' in refused.stderr
 
 
@@ -178,14 +178,14 @@ def test_reports_log_validate_and_links_kept_by_update(tmp_path):
     money = sense(pool, 'amount@eng', 'A sum of money.')
     add(pool, tmp_path, CHARGE)
     add(pool, tmp_path, 'def refund(price):\n    """Refund."""\n    return -price\n',
-        '--term', f'price=0x{money}')
-    assert 'No homonyms.' in pool.bb('glossary', '--homonyms', 'eng').stdout
-    synonyms = pool.bb('glossary', '--synonyms').stdout
+        f'--term=price=0x{money}')
+    assert 'No homonyms.' in pool.bb('glossary', 'homonyms', 'eng').stdout
+    synonyms = pool.bb('glossary', 'synonyms').stdout
     assert 'amount in charge@eng' in synonyms and 'price in refund@eng' in synonyms
     sense(pool, 'amount@eng', 'How many there are.')
-    assert 'amount@eng' in pool.bb('glossary', '--homonyms').stdout
+    assert 'amount@eng' in pool.bb('glossary', 'homonyms').stdout
     add(pool, tmp_path, 'def count(amount):\n    """Count."""\n    return amount + 1\n')
-    assert 'Unlinked: amount in count@eng' in pool.bb('glossary', 'amount@eng').stdout
+    assert 'Unlinked: amount in count@eng' in pool.bb('glossary', 'show', 'amount@eng').stdout
     logged = pool.bb('log', f'0x{money}')
     assert 'amount in charge@eng' in logged.stdout, logged.stderr
     assert pool.bb('validate', '--all').returncode == 0
@@ -201,7 +201,7 @@ def test_update_keeps_links(tmp_path):
     add(pool, tmp_path, 'import bb\ndouble = bb.resolve("double")\n\n\ndef charge(amount):\n'
                         '    """Charge."""\n    return double(amount)\n')
     assert pool.edit('double', 'def double(n):\n    """Twice."""\n    return n + n\n').returncode == 0
-    updated = pool.bb('update', 'charge@eng', '-m', 'update')
+    updated = pool.bb('update', 'charge@eng', '--comment=update')
     assert updated.returncode == 0, updated.stderr
     shown = pool.bb('show', 'charge@eng').stdout
     assert first not in shown and f'# bb: term amount: 0x{money[:12]}' in shown
@@ -211,7 +211,7 @@ def test_a_relink_with_a_comment_keeps_one_current_mapping(tmp_path):
     pool = Pool(tmp_path)
     add(pool, tmp_path, CHARGE)
     money = sense(pool, 'amount@eng', 'A sum of money.')
-    linked = add(pool, tmp_path, CHARGE, '--term', f'amount=0x{money}', '--comment', 'link')
+    linked = add(pool, tmp_path, CHARGE, f'--term=amount=0x{money}', '--comment=link')
     assert linked.returncode == 0, linked.stderr
     assert sorted(s['relation'] for s in steps_of(tmp_path)) == ['add', 'document']
     assert 'Multiple mappings' not in pool.bb('show', 'charge@eng').stdout
@@ -224,19 +224,19 @@ def test_an_alias_takes_a_function_pick_and_a_term(tmp_path):
     meaning = sense(pool, 'double@eng', 'Twice as much.')
     caller = ('import bb\ndouble = bb.resolve("double")\n\n\ndef charge(amount):\n'
               '    """Charge."""\n    return double(amount)\n')
-    added = add(pool, tmp_path, caller, '--pick', f'double=0x{one}', '--term', f'double=0x{meaning}')
+    added = add(pool, tmp_path, caller, f'--pick=double=0x{one}', f'--term=double=0x{meaning}')
     assert added.returncode == 0, added.stderr
     assert other != one and f'Import: double -> 0x{one}' in added.stdout
     assert terms_of(tmp_path, hash_of(added)) == [{'double': meaning}]
 
 
-@pytest.mark.parametrize('flag, value, said', [
-    ('--term', 'amount=0xabcdef', 'no sense has that hash'),
-    ('--term', 'amount=abcdef', 'expected NAME=0xHASH'),
-    ('--pick', 'amount=none', 'expected NAME=0xHASH'),  # --pick means functions only
+@pytest.mark.parametrize('argument, said', [
+    ('--term=amount=0xabcdef', 'no sense has that hash'),
+    ('--term=amount=abcdef', 'expected NAME=0xHASH'),
+    ('--pick=amount=none', 'expected NAME=0xHASH'),  # --pick means functions only
 ])
-def test_a_malformed_or_unknown_term_is_refused(tmp_path, flag, value, said):
-    refused = add(Pool(tmp_path), tmp_path, CHARGE, flag, value)
+def test_a_malformed_or_unknown_term_is_refused(tmp_path, argument, said):
+    refused = add(Pool(tmp_path), tmp_path, CHARGE, argument)
     assert refused.returncode == 1 and said in refused.stderr, refused.stderr
 
 
@@ -246,7 +246,7 @@ def test_a_term_through_scratchpad(tmp_path):
     money = sense(pool, 'amount@eng', 'A sum of money.')
     pad = tmp_path / 'pad.md'
     pool.bb('scratchpad', 'charge@eng', str(pad))
-    saved = pool.bb('scratchpad', 'charge@eng', str(pad), '--term', f'amount=0x{money}', '-m', 'link')
+    saved = pool.bb('scratchpad', 'charge@eng', str(pad), f'--term=amount=0x{money}', '--comment=link')
     assert saved.returncode == 0, saved.stderr
     assert {'amount': money} in terms_of(tmp_path, func)
 
@@ -259,7 +259,7 @@ def test_a_term_through_translate_tree(tmp_path):
     pool.bb('translate', '--tree', 'charge@eng', 'fra', str(leaf))
     leaf.write_text(leaf.read_text().replace('- charge -> \n', '- charge -> facturer\n')
                     .replace('- amount -> \n', '- amount -> montant\n'))
-    saved = pool.bb('translate', '--tree', 'charge@eng', 'fra', str(leaf), '--term', f'montant=0x{somme}')
+    saved = pool.bb('translate', '--tree', 'charge@eng', 'fra', str(leaf), f'--term=montant=0x{somme}')
     assert saved.returncode == 0, saved.stdout + saved.stderr
     assert list(mapping_files(tmp_path, func, 'fra').values())[0]['terms'] == {'montant': somme}
 
@@ -271,16 +271,16 @@ def test_senses_are_content_addressed_and_listed(tmp_path):
     assert money != count and sense(pool, 'amount@eng', '  A sum of money.  ') == money
     assert json.loads(entry(tmp_path, money).read_text()) == {
         'lang': 'eng', 'identifier': 'amount', 'definition': 'A sum of money.', 'comment': ''}
-    listed = pool.bb('glossary', 'amount@eng').stdout
+    listed = pool.bb('glossary', 'show', 'amount@eng').stdout
     assert f'0x{money}' in listed and f'0x{count}' in listed
-    assert 'No sense' in pool.bb('glossary', 'amount@fra').stdout
+    assert 'No sense' in pool.bb('glossary', 'show', 'amount@fra').stdout
 
 
 def test_identifiers_are_normalized_as_python_reads_them(tmp_path):
     pool = Pool(tmp_path)
     ligature = sense(pool, 'ﬁle@eng', 'A file.')
     assert json.loads(entry(tmp_path, ligature).read_text())['identifier'] == 'file'
-    assert f'0x{ligature}' in pool.bb('glossary', 'file@eng').stdout
+    assert f'0x{ligature}' in pool.bb('glossary', 'show', 'file@eng').stdout
 
 
 def test_what_is_not_an_identifier_is_refused(tmp_path):
@@ -294,7 +294,7 @@ def test_an_altered_sense_is_not_offered(tmp_path):
     pool = Pool(tmp_path)
     money = sense(pool, 'amount@eng', 'A sum of money.')
     entry(tmp_path, money).write_text(entry(tmp_path, money).read_text().replace('money', 'time'))
-    assert 'No sense' in pool.bb('glossary', 'amount@eng').stdout
+    assert 'No sense' in pool.bb('glossary', 'show', 'amount@eng').stdout
 
 
 def test_senses_are_filed_by_language(tmp_path):
@@ -307,7 +307,7 @@ def test_senses_are_filed_by_language(tmp_path):
     misfiled.parent.mkdir(parents=True)
     path.rename(misfiled)
     for lang in ('fra', 'eng'):
-        assert 'No sense' in pool.bb('glossary', f'montant@{lang}').stdout
+        assert 'No sense' in pool.bb('glossary', 'show', f'montant@{lang}').stdout
 
 
 def test_a_signed_sense_says_so(tmp_path):
@@ -319,7 +319,7 @@ def test_a_signed_sense_says_so(tmp_path):
     assert pool.bb('whoami', 'signing-key', str(key)).returncode == 0
     money = sense(pool, 'amount@eng', 'A sum of money.')
     assert (entry(tmp_path, money).parent / 'entry.json.sig').exists()
-    assert 'signed: trusted' in pool.bb('glossary', 'amount@eng').stdout
+    assert 'signed: trusted' in pool.bb('glossary', 'show', 'amount@eng').stdout
 
 
 @pytest.mark.parametrize('identifier, definition', [
@@ -332,7 +332,7 @@ def test_a_close_sense_is_refused_unless_forced(tmp_path, identifier, definition
     money = sense(pool, 'amount@eng', 'A sum of money.')
     refused = pool.bb('glossary', 'new', identifier, definition)
     assert refused.returncode == 1
-    assert f'--term NAME=0x{money}' in refused.stderr and '--force' in refused.stderr
+    assert f'--term=NAME=0x{money}' in refused.stderr and '--force' in refused.stderr
     assert len(list((tmp_path / 'bb' / 'pool' / 'glossary').rglob('entry.json'))) == 1
     assert pool.bb('glossary', 'new', identifier, definition, '--force').returncode == 0
 

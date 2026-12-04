@@ -27,14 +27,14 @@ def test_a_new_function_then_a_change_keep_one_current_version(tmp_path):
         'def slugify():\n    """Say what slugify does."""\n    raise NotImplementedError',
         'def slugify(text):\n    """Lower-case words joined by dashes."""\n    return "-".join(text.lower().split())'))
     write = editor_env(tmp_path, f'cp {draft}')
-    first = bb(write, 'edit', 'slugify@eng', '--comment', 'first version')
+    first = bb(write, 'edit', 'slugify@eng', '--comment=first version')
     assert first.returncode == 0, first.stderr
     first_hash = first.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
     assert 'Parent:' not in first.stdout
 
     bb(read, 'edit', 'slugify@eng')
     draft.write_text(draft.read_text().replace("'-'.join", "'_'.join"))
-    second = bb(write, 'edit', 'slugify@eng', '--comment', 'underscores')
+    second = bb(write, 'edit', 'slugify@eng', '--comment=underscores')
     assert second.returncode == 0, second.stderr
     assert f'Parent: 0x{first_hash}' in second.stdout
 
@@ -58,7 +58,7 @@ def test_saving_runs_nothing_without_checks_and_checks_need_reviewed_imports(tmp
     draft.write_text(draft.read_text().replace(
         'def double():\n    """Say what double does."""\n    raise NotImplementedError',
         'def double(n):\n    """Twice n."""\n    return 2 * n'))
-    helper = bb(write, 'edit', 'double@eng', '-m', 'new').stdout.split('Hash:')[1].split()[0].removeprefix('0x')
+    helper = bb(write, 'edit', 'double@eng', '--comment=new').stdout.split('Hash:')[1].split()[0].removeprefix('0x')
 
     # No checks: saved without running it, though double was never reviewed
     bb(read, 'edit', 'quadruple@eng')
@@ -66,7 +66,7 @@ def test_saving_runs_nothing_without_checks_and_checks_need_reviewed_imports(tmp
         'def quadruple():\n    """Say what quadruple does."""\n    raise NotImplementedError',
         f'import bb\ndouble = bb.ref("0x{helper}")\n\n\ndef quadruple(n):\n    """Four times n."""\n'
         '    return double(double(n))'))
-    saved = bb(write, 'edit', 'quadruple@eng', '-m', 'new')
+    saved = bb(write, 'edit', 'quadruple@eng', '--comment=new')
     assert saved.returncode == 0 and 'Hash:' in saved.stdout and 'reviewed' not in saved.stderr
 
     # A check runs the code. double was saved here, by you: it may run
@@ -75,15 +75,15 @@ def test_saving_runs_nothing_without_checks_and_checks_need_reviewed_imports(tmp
                                                    'def check_quadruple(quadruple):\n    """Four times one."""\n'
                                                    '    assert quadruple(1) == 4\n```\n')
     draft.write_text(with_check)
-    ran = bb(write, 'edit', 'quadruple@eng', '-m', 'with a check')
+    ran = bb(write, 'edit', 'quadruple@eng', '--comment=with a check')
     assert ran.returncode == 0 and 'PASS check_quadruple' in ran.stdout, ran.stderr
 
     # Someone else's double (here: another user's private state) is not reviewed: refused, or the flag
     other = {**write, 'BB_STATE_DIRECTORY': str(tmp_path / 'other-state')}
     draft.write_text(with_check.replace('quadruple(1) == 4', 'quadruple(2) == 8'))
-    refused = bb(other, 'edit', 'quadruple@eng', '-m', 'their check')
+    refused = bb(other, 'edit', 'quadruple@eng', '--comment=their check')
     assert refused.returncode == 1 and 'not reviewed' in refused.stderr
-    allowed = bb(other, 'edit', 'quadruple@eng', '-m', 'their check', '--dangerously-unreviewed')
+    allowed = bb(other, 'edit', 'quadruple@eng', '--comment=their check', '--dangerously-unreviewed')
     assert allowed.returncode == 0 and 'nobody reviewed' in allowed.stderr and 'Parent:' in allowed.stdout
 
 
@@ -92,7 +92,7 @@ def test_latest_takes_name_at_lang_like_every_other_command(tmp_path):
     read = editor_env(tmp_path, f'sh -c \'cp "$0" {draft}\'')
     bb(read, 'edit', 'slugify@eng')
     draft.write_text(draft.read_text().replace('raise NotImplementedError', 'return 1'))
-    assert bb(editor_env(tmp_path, f'cp {draft}'), 'edit', 'slugify@eng', '-m', 'new').returncode == 0
+    assert bb(editor_env(tmp_path, f'cp {draft}'), 'edit', 'slugify@eng', '--comment=new').returncode == 0
     assert bb(read, 'latest', 'slugify@eng').stdout == bb(read, 'latest', 'slugify', 'eng').stdout != ''
 
 
@@ -101,7 +101,7 @@ def test_search_alone_lists_functions_log_names_them_latest_hash_prints_hashes(t
     read = editor_env(tmp_path, f'sh -c \'cp "$0" {draft}\'')
     bb(read, 'edit', 'slugify@eng')
     draft.write_text(draft.read_text().replace('raise NotImplementedError', 'return 1'))
-    saved = bb(editor_env(tmp_path, f'cp {draft}'), 'edit', 'slugify@eng', '-m', 'new')
+    saved = bb(editor_env(tmp_path, f'cp {draft}'), 'edit', 'slugify@eng', '--comment=new')
     func_hash = saved.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
 
     listed = bb(read, 'search')

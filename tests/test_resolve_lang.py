@@ -47,7 +47,7 @@ def test_resolve_in_a_named_language(tmp_path):
     draft = tmp_path / 'annee.md'
     pool.bb('edit', 'annee@fra', str(draft))
     assert "bb.resolve('parse@eng')" in draft.read_text()
-    kept = pool.bb('edit', 'annee@fra', str(draft), '-m', 'same')
+    kept = pool.bb('edit', 'annee@fra', str(draft), '--comment=same')
     assert kept.returncode == 0, kept.stderr
     assert 'No changes.' in kept.stdout
 
@@ -72,12 +72,12 @@ def test_scratchpad_reads_the_suffix(tmp_path):
     # bb add takes the same pick for a suffixed reference
     source = tmp_path / 'again.py'
     source.write_text('import bb\ndep = bb.resolve("parse@eng")\n\n\ndef again(t):\n    """A."""\n    return dep(t)[1]\n')
-    added = pool.bb('add', f'{source}@eng', '--pick', f'parse=0x{english}')
+    added = pool.bb('add', f'{source}@eng', f'--pick=parse=0x{english}')
     assert added.returncode == 0, added.stderr
 
     # A pick is given by the bare name, as the draft's notes say
     pad.write_text(pad.read_text().replace("bb.resolve('parse')", "bb.resolve('parse@eng')"))
-    picked = pool.bb('scratchpad', str(pad), '--show', '--pick', f'parse=0x{english}')
+    picked = pool.bb('scratchpad', str(pad), '--show', f'--pick=parse=0x{english}')
     assert picked.returncode == 0, picked.stderr
     assert '(--pick)' in picked.stdout
 
@@ -88,5 +88,5 @@ def test_scratchpad_reads_the_suffix(tmp_path):
                    '# inner\n\n```python def\ndef inner(t):\n    """Inner."""\n    return t\n```\n')
     shown = pool.bb('scratchpad', str(new), '--show')
     assert 'a function of this file, saved first' in shown.stdout, shown.stdout + shown.stderr
-    saved = pool.bb('scratchpad', str(new), '-m', 'two')
+    saved = pool.bb('scratchpad', str(new), '--comment=two')
     assert saved.returncode == 0, saved.stdout + saved.stderr

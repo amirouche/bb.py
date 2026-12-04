@@ -28,7 +28,7 @@ def test_a_function_is_translated_through_a_file(tmp_path):
     assert 'prix_total' not in pool.bb('search', 'prix_total').stdout.split('Search Results')[1].split('\n', 2)[2]
     fill(draft, {'items': 'articles', 'rate': 'taux', 'total': 'somme', 'item': 'article'},
          docstring='Additionne les prix, taxe comprise.')
-    saved = pool.bb('translate', 'total_price@eng', 'fra', str(draft), '-m', 'en français')
+    saved = pool.bb('translate', 'total_price@eng', 'fra', str(draft), '--comment=en français')
     assert saved.returncode == 0, saved.stderr
     assert 'Name: prix_total@fra' in saved.stdout
     shown = pool.bb('show', 'prix_total@fra').stdout
@@ -85,7 +85,7 @@ def test_callers_go_by_the_names_of_their_own_language(tmp_path):
     pool.bb('edit', 'analyser_date@fra', str(draft))
     set_code(draft, 'def analyser_date(texte):\n    """Analyse toujours."""\n'
                     "    morceaux = texte.split('-')\n    return tuple(int(morceau) for morceau in morceaux)\n")
-    newer = hash_of(pool.bb('edit', 'analyser_date@fra', str(draft), '-m', 'un tuple'))
+    newer = hash_of(pool.bb('edit', 'analyser_date@fra', str(draft), '--comment=un tuple'))
     outdated = pool.bb('search', '--outdated').stdout
     assert 'annee (fra)' in outdated, outdated  # behind in French, not invisible
     shown = pool.bb('show', 'annee@fra').stdout

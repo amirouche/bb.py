@@ -33,7 +33,7 @@ def change(pool, tmp_path, identifier, old, new):
     draft.unlink(missing_ok=True)
     pool.bb('edit', identifier, str(draft))
     draft.write_text(draft.read_text().replace(old, new))
-    saved = pool.bb('edit', identifier, str(draft), '-m', 'change')
+    saved = pool.bb('edit', identifier, str(draft), '--comment=change')
     assert saved.returncode == 0, saved.stderr
 
 
@@ -70,7 +70,7 @@ def test_one_waiting_branch_keeps_the_whole_tree_from_updating(tmp_path):
     pool_files = tmp_path / 'bb' / 'pool'
     before = sorted(pool_files.rglob('*.json'))
 
-    refused = pool.bb('update', 'deux@fra', '-m', 'x')
+    refused = pool.bb('update', 'deux@fra', '--comment=x')
     assert refused.returncode == 1, refused.stdout
     assert 'Nothing saved' in refused.stderr and 'doubler, newer in eng' in refused.stderr, refused.stderr
     assert sorted(pool_files.rglob('*.json')) == before
@@ -91,7 +91,7 @@ def test_callers_wait_for_a_translation(tmp_path):
     draft = tmp_path / 'p.md'
     pool.bb('edit', 'parse_date@eng', str(draft))
     set_code(draft, 'def parse_date(text):\n    """Break."""\n    return text.strip().split("-")\n')
-    new = hash_of(pool.bb('edit', 'parse_date@eng', str(draft), '-m', 'strip'))
+    new = hash_of(pool.bb('edit', 'parse_date@eng', str(draft), '--comment=strip'))
 
     why = 'analyser_date, newer in eng, not yet translated to fra'
     assert f'# bb: waits: {why}' in pool.bb('show', 'annee@fra').stdout
@@ -103,7 +103,7 @@ def test_callers_wait_for_a_translation(tmp_path):
     assert outdated['year']['outdated']
     assert 'epingle' not in outdated  # pinned on purpose
     for name in ('annee', 'siecle'):
-        updated = pool.bb('update', f'{name}@fra', '-m', 'x')
+        updated = pool.bb('update', f'{name}@fra', '--comment=x')
         assert updated.returncode == 0, updated.stderr
         assert f'waits: {why}' in updated.stdout
         assert 'up to date' not in updated.stdout
@@ -112,14 +112,14 @@ def test_callers_wait_for_a_translation(tmp_path):
     kept = tmp_path / 'annee.md'
     pool.bb('edit', 'annee@fra', str(kept))
     assert f'# bb: waits: {why}' in kept.read_text()
-    resaved = pool.bb('edit', 'annee@fra', str(kept), '-m', 'z')
+    resaved = pool.bb('edit', 'annee@fra', str(kept), '--comment=z')
     assert resaved.returncode == 0, resaved.stderr
 
     # Translated: ordinary debt, which bb update pays
     translate(pool, tmp_path, f'0x{new}@eng', 'b.fra.md', {'parse_date': 'analyser_date', 'text': 'texte'})
     shown = pool.bb('show', 'annee@fra').stdout
     assert 'out of date' in shown and 'waits' not in shown
-    updated = pool.bb('update', 'siecle@fra', '-m', 'y')
+    updated = pool.bb('update', 'siecle@fra', '--comment=y')
     assert updated.returncode == 0, updated.stderr
     assert 'waits' not in updated.stdout
     assert not results(pool, 'annee')['annee']['waits']

@@ -50,7 +50,7 @@ def test_two_names_share_one_code_and_each_follows_its_own_edits(tmp_path):
     assert f'saving picks 0x{register[:12]}' in pool.bb('show', 'show_register@eng').stdout
 
     # Updating one name brings that name along, not the other one
-    assert pool.bb('update', 'show_register@eng', '-m', 'catch up').returncode == 0
+    assert pool.bb('update', 'show_register@eng', '--comment=catch up').returncode == 0
     assert heads(pool, 'show_login@eng') == callers
     assert heads(pool, 'show_register@eng') != callers
     assert f"bb.ref('0x{register}')" in json.dumps(pool.bb('show', 'show_register@eng').stdout) or \
@@ -80,7 +80,7 @@ def test_update_moves_every_name_of_a_shared_version(tmp_path):
     assert hash_of(pool.edit('register_page', page.format(name='register_page'))) == shared
     pool.edit('layout', 'def layout():\n    """Frame."""\n    return "<main class=page>"\n')
 
-    updated = pool.bb('update', 'login_page@eng', '-m', 'new layout')
+    updated = pool.bb('update', 'login_page@eng', '--comment=new layout')
     assert updated.returncode == 0, updated.stderr
     new = hash_of(updated)
     assert new != shared
@@ -182,8 +182,8 @@ def test_caller_follows_a_switch_between_two_names_of_one_code(tmp_path):
     assert hash_of(pool.edit('page', USES.format(name='page', dep='stat_card'))) == first
     assert first not in pool.bb('caller', 'stats_card@eng').stdout
     assert first in pool.bb('caller', 'stat_card@eng').stdout
-    assert first not in pool.bb('search', '--uses', 'stats_card@eng').stdout
-    assert first in pool.bb('search', '--uses', 'stat_card@eng').stdout
+    assert first not in pool.bb('search', '--uses=stats_card@eng').stdout
+    assert first in pool.bb('search', '--uses=stat_card@eng').stdout
 
 
 def test_audit_lists_one_code_saved_under_two_names(tmp_path):

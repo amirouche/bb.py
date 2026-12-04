@@ -59,7 +59,7 @@ Import: est_weekend -> 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932
 ### Step 2: Open on Friday, closed on Sunday
 ```bash
 # bb only runs code you have reviewed
-$ yes | bb review ouvert@fra > /dev/null
+$ yes | bb review do ouvert@fra > /dev/null
 $ bb run ouvert@fra 4
 ouvert
 $ bb run ouvert@fra 6
@@ -79,7 +79,7 @@ Algiers rests on Friday and Saturday. That is not a fix of the Dakar function, a
 $ bb edit est_weekend@fra alger.md
 Wrote alger.md. Change it, then run the same command again to save it.
 $ sed -i 's/(5, 6)/(4, 5)/' alger.md
-$ bb edit est_weekend@fra alger.md --fork -m "Vendredi et samedi, comme en Algérie"
+$ bb edit est_weekend@fra alger.md --fork --comment="Vendredi et samedi, comme en Algérie"
 No checks.
 Forked from: 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469 (still current)
 Hash: 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
@@ -146,9 +146,9 @@ def est_weekend(jour):
 At a terminal, bb lists the candidates and asks. With nobody to answer (a script, an agent), saving is refused with a `--pick` for each candidate; a fork says what it left and why.
 
 ```bash
-$ (bb add ouvert_alger_fra.py@fra 2>&1 < /dev/null || true) | grep -o -- '--pick est_weekend=0x[0-9a-f]*' | sort
---pick est_weekend=0x258117aefda8
---pick est_weekend=0x6968570ec4b3
+$ (bb add ouvert_alger_fra.py@fra 2>&1 < /dev/null || true) | grep -o -- '--pick=est_weekend=0x[0-9a-f]*' | sort
+--pick=est_weekend=0x258117aefda8
+--pick=est_weekend=0x6968570ec4b3
 $ (bb add ouvert_alger_fra.py@fra 2>&1 < /dev/null || true) | grep -o 'a fork of.*'
 a fork of 0x258117aefda8... (Vendredi et samedi, comme en Algérie)
 ```
@@ -157,9 +157,9 @@ a fork of 0x258117aefda8... (Vendredi et samedi, comme en Algérie)
 The first characters of the hash are enough. The stored code holds the hash, and the shop's lineage step records which function it follows.
 
 ```bash
-$ bb add ouvert_alger_fra.py@fra --pick est_weekend=0x6968570ec4b3 | grep '^Import'
+$ bb add ouvert_alger_fra.py@fra --pick=est_weekend=0x6968570ec4b3 | grep '^Import'
 Import: est_weekend -> 0x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
-$ yes | bb review ouvert_alger@fra > /dev/null
+$ yes | bb review do ouvert_alger@fra > /dev/null
 $ bb run ouvert_alger@fra 4
 fermé
 $ bb run ouvert_alger@fra 6
@@ -182,7 +182,7 @@ $ bb show ouvert@fra | head -5 | sed 's/^# //; s/followed: .*/followed/'
 import bb
 bb: 2 functions are called est_weekend: this follows 0x258117aefda8... and saving keeps to it (--pick follows another)
 bb:   0x258117aefda8...  followed
-bb:   0x6968570ec4b3...  --pick est_weekend=0x6968570ec4b3: a fork of 0x258117aefda8... (Vendredi et samedi, comme en Algérie)
+bb:   0x6968570ec4b3...  --pick=est_weekend=0x6968570ec4b3: a fork of 0x258117aefda8... (Vendredi et samedi, comme en Algérie)
 est_weekend = bb.resolve('est_weekend')
 ```
 
@@ -193,7 +193,7 @@ A plain edit: a newer version of the Dakar weekend. It is edited by hash, since 
 $ bb edit $DAKAR@fra dakar.md
 Wrote dakar.md. Change it, then run the same command again to save it.
 $ sed -i 's/in (5, 6)/>= 5/' dakar.md
-$ bb edit $DAKAR@fra dakar.md -m "Plus court"
+$ bb edit $DAKAR@fra dakar.md --comment="Plus court"
 No checks.
 Parent: 0x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
 Hash: 0xd53984577b6d626ecfe381ae2d29a49d1b769a081a707854d2cac56219dc1d1f
@@ -219,7 +219,7 @@ bb: out of date: uses 0x258117aefda8..., saving picks 0xd53984577b6d...
 
 ### Step 12: Updating goes to the new Dakar weekend, never to the fork
 ```bash
-$ bb update ouvert@fra -m "Suivre Dakar" | head -1
+$ bb update ouvert@fra --comment="Suivre Dakar" | head -1
 Updated 1 function(s), deepest first:
 $ bb search --outdated | tail -1
 No matches found: nothing outdated
@@ -230,7 +230,7 @@ bb: 2 functions are called est_weekend: this follows 0xd53984577b6d...
 
 ### Step 13: Two shops, two weekends, one name
 ```bash
-$ yes | bb review ouvert@fra > /dev/null
+$ yes | bb review do ouvert@fra > /dev/null
 $ bb run ouvert@fra 4
 ouvert
 $ bb run ouvert_alger@fra 4
@@ -261,7 +261,7 @@ not compared (no checks)
 
 3. **A name is a search**: when several functions answer to it, bb does not pick. `bb search NAME` tells them apart; commands take a hash.
 
-4. **The choice is made once, and the lineage keeps it**: a new reference to a shared name is settled by an answer at the terminal or by `--pick NAME=0xHASH`. The code keeps saying `bb.resolve("name")`; the caller's lineage step records which function it follows, and later saves ask nothing. `--pick` on `bb edit` moves a caller to another fork. `bb.ref("0x<hash>")` stays on one version.
+4. **The choice is made once, and the lineage keeps it**: a new reference to a shared name is settled by an answer at the terminal or by `--pick=NAME=0xHASH`. The code keeps saying `bb.resolve("name")`; the caller's lineage step records which function it follows, and later saves ask nothing. `--pick` on `bb edit` moves a caller to another fork. `bb.ref("0x<hash>")` stays on one version.
 
 5. **Callers never lose their way**: `bb show` and `bb edit` list, in `# bb:` comments, the function followed and the others with their `--pick` and the reason each fork gave, and `bb search --outdated` and `bb update` keep following the right lineage.
 

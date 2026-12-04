@@ -18,12 +18,12 @@ def test_write_then_save_unchanged_then_edit_two_of_three(tmp_path):
     written = pool.bb('scratchpad', 'money@eng', 'label@eng', 'badge@eng', str(pad))
     assert 'Wrote' in written.stdout and [l for l in pad.read_text().split('\n') if l.startswith('# ')] == \
         ['# money', '# label', '# badge']
-    again = pool.bb('scratchpad', 'money@eng', 'label@eng', 'badge@eng', str(pad), '-m', 'same')
+    again = pool.bb('scratchpad', 'money@eng', 'label@eng', 'badge@eng', str(pad), '--comment=same')
     assert 'saved nothing; unchanged money, label, badge' in again.stdout
     before = latest(pool, 'badge')
     text = pad.read_text().replace("cents / 100:.2f", "cents / 100:.1f").replace("'Price: '", "'Cost: '")
     pad.write_text(text)
-    saved = pool.bb('scratchpad', 'money@eng', 'label@eng', 'badge@eng', str(pad), '-m', 'two')
+    saved = pool.bb('scratchpad', 'money@eng', 'label@eng', 'badge@eng', str(pad), '--comment=two')
     assert saved.returncode == 0, saved.stderr
     assert 'saved money, label; unchanged badge' in saved.stdout
     assert latest(pool, 'badge') == before
@@ -37,7 +37,7 @@ def test_a_new_function_in_the_file_is_saved_before_what_uses_it(tmp_path):
     pad = tmp_path / 'pad.md'
     pad.write_text(f'# label\n\n## Implementation\n\n```python def\n{LABEL}```\n\n'
                    f'# money\n\n## Implementation\n\n```python def\n{MONEY}```\n')
-    saved = pool.bb('scratchpad', 'label@eng', str(pad), '-m', 'new')
+    saved = pool.bb('scratchpad', 'label@eng', str(pad), '--comment=new')
     assert saved.returncode == 0, saved.stderr
     assert saved.stdout.index('── money') < saved.stdout.index('── label')
     assert latest(pool, 'money') and latest(pool, 'label')
@@ -52,7 +52,7 @@ def test_a_stale_section_stops_the_save_and_keeps_the_rest_as_written(tmp_path):
     pool.bb('scratchpad', 'badge@eng', 'money@eng', 'label@eng', str(pad))
     pool.edit('label', LABEL.replace('Price', 'Total'))  # label changes after the scratchpad was written
     pad.write_text(pad.read_text().replace("'[' + text", "'<' + text").replace("'Price: '", "'Due: '"))
-    result = pool.bb('scratchpad', 'badge@eng', 'money@eng', 'label@eng', str(pad), '-m', 'try')
+    result = pool.bb('scratchpad', 'badge@eng', 'money@eng', 'label@eng', str(pad), '--comment=try')
     assert result.returncode == 1
     assert 'Stopped at label: saved badge; unchanged money' in result.stderr
     assert "'Due: '" in pad.read_text()  # the refused section keeps the text written
@@ -64,7 +64,7 @@ def test_a_check_without_assert_is_refused(tmp_path):
     check = ('\n## Checks\n\n### check_money\n\n```python def\ndef check_money(money):\n'
              '    """Two decimals."""\n    return money(150) == "$1.50"\n```\n')
     pad.write_text(f'# money\n\n## Implementation\n\n```python def\n{MONEY}```\n{check}')
-    result = pool.bb('scratchpad', 'money@eng', str(pad), '-m', 'try')
+    result = pool.bb('scratchpad', 'money@eng', str(pad), '--comment=try')
     assert result.returncode == 1
     assert "check 'check_money' has no assert" in result.stderr
     assert not latest(pool, 'money')
@@ -77,7 +77,7 @@ def test_a_failing_check_stops_and_names_the_section(tmp_path):
              '    """Two decimals."""\n    assert money(150) == "$1.5"\n```\n')
     pad.write_text(f'# money\n\n## Implementation\n\n```python def\n{MONEY}```\n{check}\n'
                    f'# badge\n\n## Implementation\n\n```python def\n{BADGE}```\n')
-    result = pool.bb('scratchpad', 'money@eng', 'badge@eng', str(pad), '-m', 'try')
+    result = pool.bb('scratchpad', 'money@eng', 'badge@eng', str(pad), '--comment=try')
     assert result.returncode == 1 and 'Stopped at money' in result.stderr
     assert "FAIL check_money: assertion failed: money(150) == '$1.5' ('$1.50' == '$1.5')" in result.stdout
     assert not latest(pool, 'badge')  # not tried
@@ -94,7 +94,7 @@ def test_a_removed_section_is_not_saved_and_languages_cannot_mix(tmp_path):
     pool.bb('scratchpad', 'money@eng', 'badge@eng', str(pad))
     text = pad.read_text()
     pad.write_text(text[:text.index('# badge')].replace(':.2f', ':.3f'))
-    saved = pool.bb('scratchpad', 'money@eng', str(pad), '-m', 'one')
+    saved = pool.bb('scratchpad', 'money@eng', str(pad), '--comment=one')
     assert 'saved money' in saved.stdout and latest(pool, 'badge')
     mixed = pool.bb('scratchpad', 'money@eng', 'badge@fra', str(tmp_path / 'x.md'))
     assert mixed.returncode == 1 and 'one language per scratchpad' in mixed.stderr
@@ -105,7 +105,7 @@ def test_tree_opens_a_function_and_all_it_uses_and_one_section_is_an_edit_file(t
     pool.edit('money', MONEY)
     pool.edit('label', LABEL)
     pad = tmp_path / 'tree.md'
-    pool.bb('scratchpad', '--tree', 'label@eng', str(pad))
+    pool.bb('scratchpad', '--tree=label@eng', str(pad))
     assert [l for l in pad.read_text().split('\n') if l.startswith('# ')] == ['# label', '# money']
     one = tmp_path / 'one.md'
     edit = tmp_path / 'edit.md'
@@ -121,7 +121,7 @@ def test_saving_an_existing_scratchpad_needs_no_names(tmp_path):
     pad = tmp_path / 'pad.md'
     pool.bb('scratchpad', 'money@eng', str(pad))
     pad.write_text(pad.read_text().replace(':.2f', ':.3f'))
-    saved = pool.bb('scratchpad', str(pad), '-m', 'no names')
+    saved = pool.bb('scratchpad', str(pad), '--comment=no names')
     assert saved.returncode == 0 and 'saved money' in saved.stdout, saved.stderr
 
 
@@ -129,7 +129,7 @@ def test_a_section_that_is_only_a_code_block_is_its_implementation(tmp_path):
     pool = Pool(tmp_path)
     pad = tmp_path / 'pad.md'
     pad.write_text(f'# money\n\n```python def\n{MONEY}```\n\n# badge\n\n```python def\n{BADGE}```\n')
-    saved = pool.bb('scratchpad', 'money@eng', str(pad), '-m', 'bare')
+    saved = pool.bb('scratchpad', 'money@eng', str(pad), '--comment=bare')
     assert saved.returncode == 0, saved.stderr
     assert latest(pool, 'money') and latest(pool, 'badge')
     assert '## Implementation' in pad.read_text()  # rewritten in the full form
@@ -143,7 +143,7 @@ def test_refactor_brings_the_root_up_to_date_after_the_save(tmp_path):
     pad = tmp_path / 'pad.md'
     pool.bb('scratchpad', 'money@eng', str(pad))
     pad.write_text(pad.read_text().replace(':.2f', ':.1f'))
-    saved = pool.bb('scratchpad', 'money@eng', str(pad), '-m', 'one decimal', '--refactor', 'app@eng')
+    saved = pool.bb('scratchpad', 'money@eng', str(pad), '--comment=one decimal', '--refactor=app@eng')
     assert saved.returncode == 0, saved.stderr
     assert 'Updated 2 function(s)' in saved.stdout
     assert 'nothing outdated' in pool.bb('search', '--outdated').stdout
@@ -157,7 +157,7 @@ def test_a_check_is_written_under_its_function_only(tmp_path):
     pool = Pool(tmp_path)
     first = tmp_path / 'first.md'
     first.write_text(CHECKED)
-    assert pool.bb('scratchpad', 'money@eng', str(first), '-m', 'checked').returncode == 0
+    assert pool.bb('scratchpad', 'money@eng', str(first), '--comment=checked').returncode == 0
     pad = tmp_path / 'pad.md'
     written = pool.bb('scratchpad', 'money@eng', 'check_money@eng', str(pad))
     assert 'check_money are checks of functions in the file' in written.stdout
@@ -168,21 +168,21 @@ def test_a_check_also_written_as_its_own_section_is_saved_once(tmp_path):
     pool = Pool(tmp_path)
     first = tmp_path / 'first.md'
     first.write_text(CHECKED)
-    assert pool.bb('scratchpad', 'money@eng', str(first), '-m', 'checked').returncode == 0
+    assert pool.bb('scratchpad', 'money@eng', str(first), '--comment=checked').returncode == 0
     # A writer adds the check as a section of its own too, the same text: saved once, the copy dropped
     pad = tmp_path / 'pad.md'
     pool.bb('scratchpad', 'money@eng', str(pad))
     copy = pad.read_text().split('### check_money')[1].split('```python def')[1].split('```')[0]
     pad.write_text(pad.read_text().replace('Cents as dollars', 'Cents shown as dollars')
                    + f'\n# check_money\n\n## Implementation\n\n```python def{copy}```\n')
-    saved = pool.bb('scratchpad', 'money@eng', str(pad), '-m', 'doc')
+    saved = pool.bb('scratchpad', 'money@eng', str(pad), '--comment=doc')
     assert saved.returncode == 0, saved.stderr
     assert 'their own sections are dropped' in saved.stdout and '\n# check_money\n' not in pad.read_text()
     # Two copies that differ are refused before anything is saved
     pad.write_text(pad.read_text().replace('Cents shown as dollars', 'Cents in dollars')
                    + '\n# check_money\n\n## Implementation\n\n```python def\ndef check_money(money):\n'
                    '    """Other."""\n    assert money(1) == "$0.01"\n```\n')
-    refused = pool.bb('scratchpad', 'money@eng', str(pad), '-m', 'two copies')
+    refused = pool.bb('scratchpad', 'money@eng', str(pad), '--comment=two copies')
     assert refused.returncode == 1 and 'the two differ' in refused.stderr
     assert 'Cents shown as dollars' in pool.bb('show', 'money@eng').stdout  # nothing saved
 
@@ -223,7 +223,7 @@ def test_a_scratchpad_whose_sections_give_a_name_two_meanings_is_refused(tmp_pat
     here = 'from os import path\n\n\ndef here():\n    """H."""\n    return path.sep\n'
     there = 'from sys import path\n\n\ndef there():\n    """T."""\n    return path[0]\n'
     pad.write_text(section('here', here) + '\n' + section('there', there))
-    refused = pool.bb('scratchpad', 'here@eng', str(pad), '-m', 'new')
+    refused = pool.bb('scratchpad', 'here@eng', str(pad), '--comment=new')
     assert refused.returncode == 1, refused.stdout
     assert 'path means 2 things: `from os import path` (section here), `from sys import path` (section there)' \
         in refused.stderr
@@ -235,7 +235,7 @@ def test_a_scratchpad_whose_sections_give_a_name_two_meanings_is_refused(tmp_pat
     # An import under the name of a function of the file, or of a pool name another section uses
     pad.write_text(section('money', MONEY) + '\n' + section('label', LABEL) + '\n'
                    + section('rich', 'import money\n\n\ndef rich():\n    """R."""\n    return money\n'))
-    refused = pool.bb('scratchpad', 'money@eng', str(pad), '-m', 'new')
+    refused = pool.bb('scratchpad', 'money@eng', str(pad), '--comment=new')
     assert refused.returncode == 1 and 'money means' in refused.stderr and '`import money` (section rich)' in refused.stderr
     assert not latest(pool, 'money')
 
@@ -243,13 +243,13 @@ def test_a_scratchpad_whose_sections_give_a_name_two_meanings_is_refused(tmp_pat
     check = ('\n## Checks\n\n### here_is_a_separator\n\n```python def\nfrom sys import path\n\n\n'
              'def here_is_a_separator(here):\n    """It is one character."""\n    assert len(here()) == 1 and path\n```\n')
     pad.write_text(section('here', here, check))
-    refused = pool.bb('scratchpad', 'here@eng', str(pad), '-m', 'new')
+    refused = pool.bb('scratchpad', 'here@eng', str(pad), '--comment=new')
     assert refused.returncode == 1 and '(section here, check here_is_a_separator)' in refused.stderr
 
     # The same import everywhere, and a function used from the pool by its neighbours, are one meaning each
     both = 'import os\n\n\ndef {0}():\n    """D."""\n    return os.sep\n'
     pad.write_text(section('money', MONEY) + '\n' + section('label', LABEL) + '\n'
                    + section('one', both.format('one')) + '\n' + section('two', both.format('two')))
-    saved = pool.bb('scratchpad', 'money@eng', str(pad), '-m', 'new')
+    saved = pool.bb('scratchpad', 'money@eng', str(pad), '--comment=new')
     assert saved.returncode == 0, saved.stderr
     assert 'saved money, label, one, two' in saved.stdout

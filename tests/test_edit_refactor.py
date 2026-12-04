@@ -1,4 +1,4 @@
-"""bb edit --refactor ROOT: save, then update ROOT to the new version."""
+"""bb edit --refactor=ROOT: save, then update ROOT to the new version."""
 from tests.test_import_by_name import Pool, hash_of
 
 
@@ -15,7 +15,7 @@ def test_refactor_updates_everything_between_the_root_and_the_edited_function(tm
     old_app = chain(pool)
     assert pool.run(old_app, 1) == '5'
     changed = pool.edit('double', 'def double(n):\n    """Twice n, plus ten."""\n    return 2 * n + 10\n',
-                        '--refactor', 'app@eng')
+                        '--refactor=app@eng')
     assert changed.returncode == 0, changed.stderr
     assert 'Updating app@eng to it:' in changed.stdout
     latest = pool.bb('latest', 'app@eng')
@@ -29,9 +29,9 @@ def test_refactor_updates_everything_between_the_root_and_the_edited_function(tm
 def test_refactor_mistakes_are_refused_before_the_editor_opens(tmp_path):
     pool = Pool(tmp_path)
     chain(pool)
-    new = pool.bb('edit', 'fresh@eng', '--refactor', 'app@eng', editor='false')
+    new = pool.bb('edit', 'fresh@eng', '--refactor=app@eng', editor='false')
     assert new.returncode == 1 and 'needs an existing function' in new.stderr
-    unrelated = pool.bb('edit', 'app@eng', '--refactor', 'double@eng', editor='false')
+    unrelated = pool.bb('edit', 'app@eng', '--refactor=double@eng', editor='false')
     assert unrelated.returncode == 1 and 'does not use app@eng' in unrelated.stderr
-    alone = pool.bb('edit', 'double@eng', '--at', 'quadruple@eng', editor='false')
+    alone = pool.bb('edit', 'double@eng', '--at=quadruple@eng', editor='false')
     assert alone.returncode == 1 and '--at goes with --refactor' in alone.stderr

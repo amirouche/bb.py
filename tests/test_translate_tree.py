@@ -36,7 +36,7 @@ def test_a_tree_is_translated_in_one_file_with_one_name_per_function(tmp_path):
     assert not latest(pool, 'appli@fra')
 
     fill(draft, {'money': 'argent', 'cents': 'centimes'}, docstring='En français.')
-    saved = pool.bb('translate', '--tree', 'app@eng', 'fra', str(draft), '-m', 'en français')
+    saved = pool.bb('translate', '--tree', 'app@eng', 'fra', str(draft), '--comment=en français')
     assert saved.returncode == 0, saved.stderr
     assert 'Saved 3 translation(s) into fra:' in saved.stdout
     assert all(pair in saved.stdout for pair in ('app -> appli', 'label -> etiquette', 'money -> argent'))

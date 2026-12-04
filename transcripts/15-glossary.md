@@ -2,7 +2,7 @@
 
 ## Metadata
 - ID: 15
-- Feature: bb glossary (senses, --term, --synonyms, --homonyms)
+- Feature: bb glossary new/show/synonyms/homonyms, --term
 - Date: 2026-12-04
 - Status: draft
 - Complexity: intermediate
@@ -45,11 +45,11 @@ $ bb add charge_eng.py@eng > /dev/null
 
 ### Step 2: Another name for the same thing
 ```bash
-$ bb add refund_eng.py@eng --term price=$MONEY > /dev/null
+$ bb add refund_eng.py@eng --term=price=$MONEY > /dev/null
 ```
 
 ### Step 3: See where the naming has not converged
 ```bash
-$ bb glossary --synonyms eng
-$ bb glossary amount@eng
+$ bb glossary synonyms eng
+$ bb glossary show amount@eng
 ```

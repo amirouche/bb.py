@@ -2,13 +2,13 @@
 
 ## Metadata
 - ID: 10
-- Feature: bb whoami signing-key, bb review (signed), bb reviews, bb trust publish/import, Signed: in bb log
+- Feature: bb whoami signing-key, bb review do (signed), bb review list, bb trust publish/import, Signed: in bb log
 - Date: 2026-11-05
 - Status: draft
 - Complexity: intermediate
 
 ## Overview
-bb only runs code you approved. Reading everything yourself does not scale, so a review can be shared: with a signing key, every verdict you give in `bb review` is also written to `$BB_DIRECTORY/review/` and signed with `ssh-keygen`. Anyone able to commit can write files there, so a shared review only counts for you when its signature checks out against a peer in your private list of trusted peers. This transcript has Alice review a function and Bob come to trust her review, then shows a tampered review being rejected.
+bb only runs code you approved. Reading everything yourself does not scale, so a review can be shared: with a signing key, every verdict you give in `bb review do` is also written to `$BB_DIRECTORY/review/` and signed with `ssh-keygen`. Anyone able to commit can write files there, so a shared review only counts for you when its signature checks out against a peer in your private list of trusted peers. This transcript has Alice review a function and Bob come to trust her review, then shows a tampered review being rejected.
 
 Alice and Bob share one `$BB_DIRECTORY` here, as they would through git. Each has their own private state (config, approvals, trusted peers), selected here with `BB_STATE_DIRECTORY`.
 
@@ -49,7 +49,7 @@ Her approval is saved privately, and published as a signed review.
 $ env BB_STATE_DIRECTORY=alice bb add show_double_eng.py@eng
 Hash: 0x622a6c87530d8dac589db37c98dc6608cff82ae935ef0805d5d354ac4b731ee8
 Mapping hash: 0x53a63e33c5dfc91d5f7a1d4bc3bb10f0a9dec54b021510ee8ccb453e9481f92f
-$ yes | env BB_STATE_DIRECTORY=alice bb review show_double@eng -m "Read it" | grep "✓"
+$ yes | env BB_STATE_DIRECTORY=alice bb review do show_double@eng --comment="Read it" | grep "✓"
 Security: is it safe to run (no unexpected files, network, subprocess, eval)? [y/n/q]: Correctness: does it do what its name and documentation say? [y/n/q]: Readability: can the next reader understand and maintain it? [y/n/q]: ✓ Function approved and signed review published.
 ```
 
@@ -74,7 +74,7 @@ verdict is on the logic, whatever the language, but what she saw was one
 mapping of it.
 
 ```bash
-$ env BB_STATE_DIRECTORY=bob bb reviews show_double@eng | tail -4 | grep -v ' id: 0x' | awk 'NR==1 {print $2, $3, $4} NR>1 {print $1, $2, $3}'
+$ env BB_STATE_DIRECTORY=bob bb review list show_double@eng | tail -4 | grep -v ' id: 0x' | awk 'NR==1 {print $2, $3, $4} NR>1 {print $1, $2, $3}'
 untrusted approve Alice
 acknowledged: correctness, readability,
 read as show_double@eng
@@ -105,7 +105,7 @@ Trusted peers: 1
 
 ### Step 6: Alice's review now counts for Bob
 ```bash
-$ env BB_STATE_DIRECTORY=bob bb reviews show_double@eng | tail -4 | head -1 | awk '{print $2, $3, $4}'
+$ env BB_STATE_DIRECTORY=bob bb review list show_double@eng | tail -4 | head -1 | awk '{print $2, $3, $4}'
 trusted approve Alice
 $ env BB_STATE_DIRECTORY=bob bb run show_double@eng 3
 6
@@ -128,7 +128,7 @@ matches, so the review stops counting.
 ### Step 7: Change one word of the signed review
 ```bash
 $ sed -i 's/Read it/Never read it/' $BB_DIRECTORY/review/*/*/*/*.json
-$ env BB_STATE_DIRECTORY=bob bb reviews show_double@eng | tail -4 | head -1 | awk '{print $2, $3, $4}'
+$ env BB_STATE_DIRECTORY=bob bb review list show_double@eng | tail -4 | head -1 | awk '{print $2, $3, $4}'
 invalid approve Alice
 $ (env BB_STATE_DIRECTORY=bob bb run show_double@eng 3 2>&1 || true) | head -1
 Error: Refusing to run code you have not reviewed (1 function(s) to approve).
@@ -141,8 +141,8 @@ Error: Refusing to run code you have not reviewed (1 function(s) to approve).
 | Command | Purpose |
 |---------|---------|
 | `bb whoami signing-key PATH` | Sign your reviews with this SSH key (PATH.pub next to it) |
-| `bb review X -m COMMENT` | Answer for security, correctness and readability: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
-| `bb reviews X` | Every review of X, newest first, each with its id (`bb log 0x...` shows one): `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
+| `bb review do X -m COMMENT` | Answer for security, correctness and readability: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
+| `bb review list X` | Every review of X, newest first, each with its id (`bb log 0x...` shows one): `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
 | `bb trust publish` | Add yourself to the shared list of peers |
 | `bb trust import` | Copy peers from the shared list into yours, one by one |
 | `bb trust add/remove/list` | Manage your trusted peers directly |

@@ -1,5 +1,5 @@
 """
-Tests for bb anchor: OpenTimestamps proofs next to the records.
+Tests for bb anchor stamp: OpenTimestamps proofs next to the records.
 
 The proofs are read by bb itself (anchor_parse, anchor_state); the client
 that makes them is replaced here by a stand-in writing the same format.

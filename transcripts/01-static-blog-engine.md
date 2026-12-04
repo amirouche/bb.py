@@ -201,8 +201,8 @@ def render_post(file_content, site_title):
 ### Step 6: Compile the blog builder to a standalone script
 ```bash
 # bb only runs code you have reviewed
-$ yes | bb review $BUILD_HASH@eng > /dev/null
-$ bb compile --output blog_engine.py $BUILD_HASH@eng
+$ yes | bb review do $BUILD_HASH@eng > /dev/null
+$ bb compile --output=blog_engine.py $BUILD_HASH@eng
 ```
 
 The compiled script inlines all dependencies (`parse_frontmatter`,
@@ -381,8 +381,8 @@ $ BUILD_V2_HASH=$(bb add build_blog_with_tags_eng.py@eng | grep '^Hash:' | awk '
 ```bash
 # SKIP-TEST: compile and heredoc demonstration
 # bb only runs code you have reviewed
-$ yes | bb review $BUILD_V2_HASH@eng > /dev/null
-$ bb compile --output blog_engine_v2.py $BUILD_V2_HASH@eng
+$ yes | bb review do $BUILD_V2_HASH@eng > /dev/null
+$ bb compile --output=blog_engine_v2.py $BUILD_V2_HASH@eng
 $ mkdir -p posts_v2
 $ cat > posts_v2/first-post.md << 'ENDOFPOST'
 ---
@@ -719,8 +719,8 @@ def regrouper_etiquettes(articles):
 ```bash
 # SKIP-TEST: compile demonstration
 # bb only runs code you have reviewed
-$ yes | bb review $BUILD_V2_HASH@fra > /dev/null
-$ bb compile --output moteur_blog.py $BUILD_V2_HASH@fra
+$ yes | bb review do $BUILD_V2_HASH@fra > /dev/null
+$ bb compile --output=moteur_blog.py $BUILD_V2_HASH@fra
 $ head -5 moteur_blog.py
 ```
 

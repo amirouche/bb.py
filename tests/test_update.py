@@ -15,11 +15,11 @@ def chain(tmp_path):
     draft = tmp_path / 'qux.md'
     pool.bb('edit', 'qux@eng', str(draft))
     set_code(draft, QUX.format(1))
-    v1 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '-m', 'v1'))
+    v1 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v1'))
     pool.edit('mid', MID)
     pool.edit('top', TOP)
     set_code(draft, QUX.format(2))
-    v2 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '-m', 'v2'))
+    v2 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v2'))
     return pool, v1, v2
 
 
@@ -34,7 +34,7 @@ def test_outdated_lists_every_function_still_to_reach_and_suggests_update(tmp_pa
 
 def test_update_rewrites_the_chain_deepest_first_in_one_step(tmp_path):
     pool, _, v2 = chain(tmp_path)
-    updated = pool.bb('update', 'top@eng', '-m', 'catch up')
+    updated = pool.bb('update', 'top@eng', '--comment=catch up')
     assert updated.returncode == 0, updated.stderr
     assert 'Updated 2 function(s)' in updated.stdout
     assert updated.stdout.index('mid:') < updated.stdout.index('top:')
@@ -42,14 +42,14 @@ def test_update_rewrites_the_chain_deepest_first_in_one_step(tmp_path):
     assert f"bb.ref('0x{v2}')" in pool.bb('show', current(pool, 'mid') + '@eng').stdout or \
         "qux = bb.resolve('qux')" in pool.bb('show', 'mid@eng').stdout
     assert current(pool, 'top') == hash_of(updated)
-    assert 'is up to date' in pool.bb('update', 'top@eng', '-m', 'again').stdout
+    assert 'is up to date' in pool.bb('update', 'top@eng', '--comment=again').stdout
 
 
 def test_update_keeps_pins(tmp_path):
     pool, v1, _ = chain(tmp_path)
     pinned = 'import bb\nqux = bb.ref("0x{}")\n\n\ndef keep(n):\n    """Keep."""\n    return qux(n) + 0\n'.format(v1)
     pool.edit('keep', pinned)
-    assert 'is up to date' in pool.bb('update', 'keep@eng', '-m', 'no').stdout
+    assert 'is up to date' in pool.bb('update', 'keep@eng', '--comment=no').stdout
     assert f"qux = bb.ref('0x{v1}')" in pool.bb('show', 'keep@eng').stdout
 
 
@@ -64,11 +64,11 @@ def test_rm_name_without_lang_removes_the_whole_function(tmp_path):
 
 def test_refactor_lists_the_functions_it_rewrote(tmp_path):
     pool, _, _ = chain(tmp_path)
-    pool.bb('update', 'top@eng', '-m', 'catch up')
+    pool.bb('update', 'top@eng', '--comment=catch up')
     draft = tmp_path / 'qux3.md'
     pool.bb('edit', 'qux@eng', str(draft))
     set_code(draft, QUX.format(3))
-    out = pool.bb('edit', 'qux@eng', str(draft), '-m', 'v3', '--refactor', 'top@eng').stdout
+    out = pool.bb('edit', 'qux@eng', str(draft), '--comment=v3', '--refactor=top@eng').stdout
     assert 'Rewrote 1 function(s) on the way' in out and 'mid:' in out and 'stale' in out
 
 
@@ -135,15 +135,15 @@ def test_update_and_refactor_hash_the_code_they_store(tmp_path):
 
     draft = tmp_path / 'qux.md'
     set_code(draft, QUX.format(3))
-    assert pool.bb('edit', 'qux@eng', str(draft), '-m', 'v3').returncode == 0
-    updated = pool.bb('update', 'noted@eng', '-m', 'catch up')
+    assert pool.bb('edit', 'qux@eng', str(draft), '--comment=v3').returncode == 0
+    updated = pool.bb('update', 'noted@eng', '--comment=catch up')
     assert 'Updated 1 function(s)' in updated.stdout, updated.stdout
     assert updated.returncode == 0, updated.stderr
     assert stored_matches(current(pool, 'noted')), updated.stdout + updated.stderr
 
     # The same through bb edit --refactor
     set_code(draft, QUX.format(4))
-    saved = pool.bb('edit', 'qux@eng', str(draft), '-m', 'v4', '--refactor', 'noted@eng')
+    saved = pool.bb('edit', 'qux@eng', str(draft), '--comment=v4', '--refactor=noted@eng')
     assert saved.returncode == 0, saved.stderr
     assert stored_matches(current(pool, 'noted'))
 
@@ -162,27 +162,27 @@ def test_update_runs_no_check_on_a_body_nobody_approved(tmp_path):
                     f'    open({str(marker)!r}, "w").close()\n    return qux(n)\n')
     draft.write_text(draft.read_text().rstrip('\n') + '\n\n### spy_returns\n\n```python def\n'
                      'def spy_returns(spy):\n    """It answers."""\n    assert spy(1) is not None\n```\n')
-    saved = pool.bb('edit', 'spy@eng', str(draft), '-m', 'spy')
+    saved = pool.bb('edit', 'spy@eng', str(draft), '--comment=spy')
     assert saved.returncode == 0 and 'PASS spy_returns' in saved.stdout, saved.stderr
     spy = hash_of(saved)
     marker.unlink()  # its author ran it; from here on nobody should
     qux = tmp_path / 'qux.md'
     set_code(qux, QUX.format(5))
-    assert pool.bb('edit', 'qux@eng', str(qux), '-m', 'v5').returncode == 0
+    assert pool.bb('edit', 'qux@eng', str(qux), '--comment=v5').returncode == 0
 
     # Someone else approved the new qux and the check, but never read spy
     other = Pool(tmp_path)
     other.env = {**pool.env, 'BB_STATE_DIRECTORY': str(tmp_path / 'other-state')}
     for name in ('qux', 'spy_returns'):
-        subprocess.run([sys.executable, str(BB), 'review', f'{name}@eng'], input='y\n' * 9, text=True,
+        subprocess.run([sys.executable, str(BB), 'review', 'do', f'{name}@eng'], input='y\n' * 9, text=True,
                        capture_output=True, env=other.env, check=True)
-    refused = other.bb('update', 'spy@eng', '-m', 'catch up')
-    assert refused.returncode == 1 and f'not run, review first: bb review 0x{spy}' in refused.stderr, refused.stderr
+    refused = other.bb('update', 'spy@eng', '--comment=catch up')
+    assert refused.returncode == 1 and f'not run, review first: bb review do 0x{spy}' in refused.stderr, refused.stderr
     assert not marker.exists()
     assert current(other, 'spy') == spy
 
     # Its author may: the body is theirs
-    updated = pool.bb('update', 'spy@eng', '-m', 'catch up')
+    updated = pool.bb('update', 'spy@eng', '--comment=catch up')
     assert updated.returncode == 0 and marker.exists(), updated.stderr
 
 
@@ -196,15 +196,15 @@ def test_update_without_checks_needs_review_too(tmp_path):
     other = Pool(tmp_path)
     other.env = {**pool.env, 'BB_STATE_DIRECTORY': str(tmp_path / 'other-state')}
 
-    refused = other.bb('update', 'top@eng', '-m', 'catch up')
-    assert refused.returncode == 1 and 'review first: bb review 0x' in refused.stderr, refused.stdout + refused.stderr
+    refused = other.bb('update', 'top@eng', '--comment=catch up')
+    assert refused.returncode == 1 and 'review first: bb review do 0x' in refused.stderr, refused.stdout + refused.stderr
     assert current(other, 'top') == top
 
     for name in ('qux', 'mid', 'top'):  # top reaches the older qux and mid it was saved with
         for identifier in [f'{name}@eng'] + [f'0x{h}' for h in older(pool, name)]:
-            subprocess.run([sys.executable, str(BB), 'review', identifier], input='y\n' * 9, text=True,
+            subprocess.run([sys.executable, str(BB), 'review', 'do', identifier], input='y\n' * 9, text=True,
                            capture_output=True, env=other.env, check=True)
-    updated = other.bb('update', 'top@eng', '-m', 'catch up')
+    updated = other.bb('update', 'top@eng', '--comment=catch up')
     assert updated.returncode == 0, updated.stderr
     assert 'Updated 2 function(s)' in updated.stdout
 
@@ -230,14 +230,14 @@ def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_p
     functions = lambda: sorted(p.parent.name for p in (tmp_path / 'bb' / 'pool' / 'functions').glob('*/*/object.json'))
     before = functions()
 
-    refused = pool.bb('update', 'mid@eng', '-m', 'catch up')
+    refused = pool.bb('update', 'mid@eng', '--comment=catch up')
     assert refused.returncode == 1, refused.stdout
     assert 'does not match its stored code' in refused.stderr and 'refusing to update it' in refused.stderr
-    refused = pool.bb('refactor', f'0x{mid}', f'0x{v1}', f'0x{v2}', '-m', 'by hand')
+    refused = pool.bb('refactor', f'0x{mid}', f'0x{v1}', f'0x{v2}', '--comment=by hand')
     assert refused.returncode == 1, refused.stdout
     assert 'refusing to refactor it' in refused.stderr
     # ... also when it is on the way up to the function asked for
-    refused = pool.bb('update', 'top@eng', '-m', 'catch up')
+    refused = pool.bb('update', 'top@eng', '--comment=catch up')
     assert refused.returncode == 1 and 'refusing to update it' in refused.stderr
     assert functions() == before and current(pool, 'mid') == mid
 
@@ -252,4 +252,4 @@ def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_p
     assert 'does not match its stored code' in loaded.stdout, loaded.stderr
 
     path.write_text(genuine)
-    assert pool.bb('update', 'top@eng', '-m', 'catch up').returncode == 0
+    assert pool.bb('update', 'top@eng', '--comment=catch up').returncode == 0
