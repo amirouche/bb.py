@@ -1469,6 +1469,7 @@ def lineage_save_new(func_hash: str, lang: str, mapping_hash: str, comment: str 
     """
     Record a mapping saved without a step to continue: a new name, or a translation.
 
+    It renames nothing: it comes after a step of its own name only.
     When func_hash is current in other languages, the mapping translates
     it (bb add of the same code in another language is a translation,
     see translate_save_step), from your first language that has it;
@@ -1486,7 +1487,7 @@ def lineage_save_new(func_hash: str, lang: str, mapping_hash: str, comment: str 
     rank = {l: i for i, l in enumerate(preferred)}
     source = min(others, key=lambda s: (rank.get(steps[s]['lang'], len(rank)), steps[s]['lang'], s))
     return translate_save_step(func_hash, steps[source]['lang'], steps[source]['mapping'], lang, mapping_hash,
-                               comment)
+                               comment, renames=False)
 
 
 def _ast_unparser_class():
@@ -5765,14 +5766,17 @@ def translate_parse_file(text: str, hash_value: str, source_lang: str, target_la
 
 
 def translate_save_step(hash_value: str, source_lang: str, source_mapping: str, target_lang: str,
-                        target_mapping: str, comment: str = "") -> str:
+                        target_mapping: str, comment: str = "", *, renames: bool = True) -> str:
     """
     Record a translation in the lineage; returns the step's id.
 
     The step translates the source mapping's step. It comes after the
-    target language's current step in the same history (the translation
-    of a previous version), when there is one: so the target name follows
-    on to this version. Otherwise it starts the target's lineage.
+    target language's current step of the same name in the same history
+    (the translation of a previous version), when there is one: so the
+    target name follows on to this version. With renames (bb translate),
+    a step under another name that translated the same source name comes
+    first otherwise: translating it again renames it. Else it starts the
+    target's lineage, so a second name never supersedes another.
     """
     steps = lineage_index()['steps']
     source_step = lineage_step_for(hash_value, source_lang, mapping=source_mapping)
@@ -5781,6 +5785,13 @@ def translate_save_step(hash_value: str, source_lang: str, source_mapping: str, 
         family = lineage_root_step(source_step, translations=True)
         candidates = [s for s in lineage_current_steps(target_lang)
                       if lineage_root_step(s, translations=True) == family]
+        name = mapping_name(hash_value, target_lang, target_mapping)
+        named = [s for s in candidates if steps[s]['name'] == name]
+        if not named and renames:
+            origin = lineage_root_step(source_step)
+            named = [s for s in candidates if steps[s].get('translates') in steps
+                     and lineage_root_step(steps[s]['translates']) == origin]
+        candidates = named
         if candidates:
             previous = max(candidates, key=lambda s: (lineage_created(s), s))
     if previous and (steps[previous]['function'], steps[previous]['mapping']) == (hash_value, target_mapping):
