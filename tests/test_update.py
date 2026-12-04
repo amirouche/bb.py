@@ -56,7 +56,7 @@ def test_update_keeps_pins(tmp_path):
 def test_rm_name_without_lang_removes_the_whole_function(tmp_path):
     pool = Pool(tmp_path)
     pool.edit('lonely', 'def lonely():\n    """L."""\n    return 7\n')
-    removed = pool.bb('rm', 'lonely')
+    removed = pool.bb('remove', 'lonely')
     assert removed.returncode == 0 and 'Removed function' in removed.stdout, removed.stdout + removed.stderr
     assert 'No language mappings remain' not in removed.stdout
     assert 'Functions (0 current versions)' in pool.bb('search', 'query').stdout
@@ -97,11 +97,11 @@ def test_rm_name_says_when_its_previous_version_is_current_again(tmp_path):
     pool = Pool(tmp_path)
     first = hash_of(pool.edit('card', 'def card():\n    """First."""\n    return 1\n'))
     pool.edit('card', 'def card():\n    """Second."""\n    return 2\n')
-    removed = pool.bb('rm', 'card@eng')
+    removed = pool.bb('remove', 'card@eng')
     assert removed.returncode == 0, removed.stderr
     assert f'card@eng is current again at its previous version 0x{first}' in removed.stdout
     assert 'Warning' not in removed.stdout and 'has no name left' in removed.stdout
-    again = pool.bb('rm', 'card@eng')
+    again = pool.bb('remove', 'card@eng')
     assert again.returncode == 0 and 'current again' not in again.stdout
     assert 'Functions (0 current versions)' in pool.bb('search', 'query').stdout
 

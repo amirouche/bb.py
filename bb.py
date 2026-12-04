@@ -149,7 +149,7 @@ MAINTAIN
     --checks                  run the checks of functions you approved
     --dangerously-unreviewed  with --checks: run unapproved checks too
 
-  bb rm FUNCTION
+  bb remove FUNCTION
   bb skills                               print the reference for AI agents
 
 TERMS
@@ -6663,17 +6663,17 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
                               term_picks=term_picks, ask=ask, glossary=glossary)
 
 
-def command_rm(identifier: str):
+def command_remove(identifier: str):
     """
     Remove a function, or one name of it.
 
     Accepts a hash or function name (with optional @lang suffix).
 
-    - bb rm NAME@lang - Remove that name: the function's mappings in lang
+    - bb remove NAME@lang - Remove that name: the function's mappings in lang
       that call it NAME (with 0xHASH@lang: all its mappings in lang), and
       their lineage steps. The name's previous version, if it had one,
       is current again; the function and its other names stay.
-    - bb rm NAME or bb rm 0xHASH - Remove the entire function: its object,
+    - bb remove NAME or bb remove 0xHASH - Remove the entire function: its object,
       all its mappings and its lineage steps.
 
     Steps that later steps come after are kept, so the history of what
@@ -6707,14 +6707,14 @@ def command_rm(identifier: str):
             print(f"Remaining languages: {', '.join(remaining_langs)}")
         else:
             print(f"Note: 0x{hash_value[:12]} has no name left; it stays in the pool "
-                  f"(bb rm 0x{hash_value} removes it)")
+                  f"(bb remove 0x{hash_value} removes it)")
         storage_cache_clear()
         if name:
             # The name's previous version is current again: say so, an author removing a duplicate expects it gone
             back = helper_find_heads_by_name(name, lang)[0]
             for head in back:
                 print(f"{name}@{lang} is current again at its previous version 0x{head} "
-                      f"(bb rm {name}@{lang} again removes that one too)")
+                      f"(bb remove {name}@{lang} again removes that one too)")
     else:
         if code_detect_schema(hash_value) is None:
             print(f"Error: Function not found: 0x{hash_value}", file=sys.stderr)
@@ -12160,7 +12160,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('anchor', 'snapshots'): (command_anchor, 0, 0, {}),
     ('validate',): (schema_validate_directory, 0, 1, {'--all': None, '--checks': None,
                                                       '--dangerously-unreviewed': None}),
-    ('rm',): (command_rm, 1, 1, {}),
+    ('remove',): (command_remove, 1, 1, {}),
     ('skills',): (command_skills, 0, 0, {}),
 }
 
@@ -12220,6 +12220,8 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
     command = tuple(words[:1])
     if command not in CLI_COMMANDS:
         group = [c[1] for c in CLI_COMMANDS if c[0] == words[0] and len(c) == 2]
+        if words[0] == 'rm':
+            cli_refuse("there is no 'bb rm': use bb remove FUNCTION")
         if words[0] == 'reviews':
             cli_refuse("there is no 'bb reviews': use bb review list FUNCTION")
         if not group:
@@ -12434,8 +12436,8 @@ def main_dispatch():
         case ('validate',):
             main_validate(first, whole=option('--all', False), checks=option('--checks', False),
                           unreviewed=unreviewed)
-        case ('rm',):
-            command_rm(first)
+        case ('remove',):
+            command_remove(first)
         case ('skills',):
             command_skills()
 
