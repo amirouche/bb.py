@@ -199,7 +199,8 @@ graph TD
 
 ### Step 12: Run surgical refactor (only the greet path)
 ```bash
-$ CEREMONY_SURGICAL=$(bb refactor $CEREMONY $FORMAT $FORMAT_V2 $GREET -m "Use the new formatter for greetings only" | grep '^new hash:' | awk '{print $3}')
+# greet is pinned and the global refactor moved it on: asking for a second version of it
+$ CEREMONY_SURGICAL=$(bb refactor $CEREMONY $FORMAT $FORMAT_V2 $GREET --rewrite-pins -m "Use the new formatter for greetings only" | grep '^new hash:' | awk '{print $3}')
 ```
 
 ### Step 13: Surgical result differs from global result

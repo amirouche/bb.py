@@ -108,10 +108,13 @@ Writing functions for the pool:
   `bb edit name@lang --refactor app@lang` saves the change and updates
   everything between app and it, and lists what it rewrote (or run
   `bb update app@lang` later: it brings app and everything it uses to
-  their current versions in one step, keeping pins). An update is saved
-  only when the checks of what it rewrites pass, as in bb edit: one that
-  fails stays on its version, the rest is updated, the failure is printed
-  and the exit status is 1.
+  their current versions in one step, keeping pins). bb update, and the
+  refactor of --refactor and bb refactor, are all or nothing: they save
+  only when nothing newer is waiting for a translation, what they would
+  use is reviewed (bb review) or yours, and, for bb update, every check
+  of what it rewrites passes. Otherwise nothing is saved, what is missing
+  is listed and the exit status is 1 (0 when bb update had nothing to
+  save but a translation to wait for). The edit of --refactor stays saved.
 - Finding functions: `bb search` alone lists every current function;
   `bb search WORDS` searches names, docs and code; `bb latest
   name@lang --hash` prints only the current hash (for scripts); `bb log`
@@ -9372,6 +9375,20 @@ def helper_ask_yes(question: str) -> bool:
     return answer in ('', 'y', 'yes')
 
 
+def refactor_after_edit(refactor: str, root: str, old_hash: str, new_hash: str, at_hash: Optional[str],
+                        comment: str, unreviewed: bool):
+    """The refactor of bb edit --refactor: when it is refused, say that the edit is saved and how to retry."""
+    try:
+        command_refactor(f'0x{root}', f'0x{old_hash}', f'0x{new_hash}', at_hash and f'0x{at_hash}',
+                         comment=comment, unreviewed=unreviewed)
+    except SystemExit as stop:
+        if stop.code:
+            print(f"The edit is saved as 0x{new_hash}, but {refactor} was not updated. To retry:\n"
+                  f"  bb refactor 0x{root} 0x{old_hash} 0x{new_hash}" + (f" 0x{at_hash}" if at_hash else ""),
+                  file=sys.stderr)
+        raise
+
+
 def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
                  refactor: str = None, at: str = None, file: str = None, fork: bool = False,
                  picks: Dict[str, str] = None, ask: bool = True, picks_shared: bool = False,
@@ -9409,7 +9426,8 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     `bb refactor ROOT OLD NEW` does (with --at AT, only along the path from
     AT to ROOT). ROOT and AT are names (resolved by lineage) or hashes, and
     ROOT must use the edited function. Without --refactor, functions using
-    it keep the version they were saved with.
+    it keep the version they were saved with. The refactor is all or
+    nothing (see bb refactor): refused, the edit stays saved, exit status 1.
 
     With FILE, no editor opens: when FILE is missing, the edit file is
     written there and nothing is saved; when it exists, it is saved (and
@@ -9752,8 +9770,8 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
         print(f"Supersedes: 0x{previous_step['function']}")
         if refactor_root:
             print(f"Updating {refactor} to it:")
-            command_refactor(f'0x{refactor_root}', f'0x{hash_value}', f"0x{prepared['hash']}",
-                             refactor_at and f'0x{refactor_at}', comment=comment)
+            refactor_after_edit(refactor, refactor_root, hash_value, prepared['hash'], refactor_at, comment,
+                                unreviewed)
         return
 
     for name, check_hash in new_checks:
@@ -9786,15 +9804,7 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
 
     if refactor_root and prepared['hash'] != hash_value:
         print(f"Updating {refactor} to it:")
-        try:
-            command_refactor(f'0x{refactor_root}', f'0x{hash_value}', f"0x{prepared['hash']}",
-                             refactor_at and f'0x{refactor_at}', comment=comment)
-        except SystemExit as stop:
-            if stop.code:
-                print(f"The edit is saved as 0x{prepared['hash']}, but {refactor} was not updated. To retry:\n"
-                      f"  bb refactor 0x{refactor_root} 0x{hash_value} 0x{prepared['hash']}"
-                      + (f" 0x{refactor_at}" if refactor_at else ""), file=sys.stderr)
-            raise
+        refactor_after_edit(refactor, refactor_root, hash_value, prepared['hash'], refactor_at, comment, unreviewed)
 
     if prepared['hash'] != hash_value:
         helper_report_similar(prepared['hash'], helper_lineage(prepared['hash']) | set(check_hashes))
@@ -9920,7 +9930,8 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
 
     With refactor (--refactor ROOT, e.g. app@eng), a save that went through
     then brings ROOT and everything between it and the saved functions up
-    to date, as bb update ROOT does, with the same comment.
+    to date, as bb update ROOT does, with the same comment (all or nothing:
+    what was saved stays saved when the update is refused).
 
     The file is bb edit files one after another, each starting at its own
     `# name` heading: Implementation (with its bb:parent line and
@@ -10428,29 +10439,29 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
     print(f"Hash: 0x{new_root}")
 
 
-def refactor_base(dep_hash: str, info: Optional[Dict[str, Any]]) -> str:
+def refactor_base(dep_hash: str, info: Optional[Dict[str, Any]]) -> Tuple[str, Optional[str]]:
     """
     The version of dep_hash a refactor rewrites: the newest its users arrive at.
 
     Never an older one than some name is on: that would fork it beside
     the newer version. info is dep_hash's entry of lineage_tree_versions
     (None: only pinned, kept as it is). The newest is the one whose
-    history holds the others; when there is none (several current
-    versions, unrelated lineages) dep_hash is kept, with a warning.
+    history holds the others.
+
+    Returns:
+        (the version, None), or (dep_hash, why there is no newest one)
     """
     if not info or not info['heads'] - {dep_hash}:
-        return dep_hash
+        return dep_hash, None
     steps = lineage_index()['steps']
     if info['split'] == 1:
         for head in sorted(info['heads'] - {dep_hash}):
             history = {steps[s]['function'] for end in info['ends'] if steps[end]['function'] == head
                        for s in lineage_ancestors(end)}
             if info['heads'] <= history | {head}:
-                return head
+                return head, None
     why = f"has {info['split']} current versions" if info['split'] > 1 else "its users follow different versions"
-    print(f"Warning: {helper_function_label(dep_hash)} {why}; keeping the one in use (0x{dep_hash[:12]}...)",
-          file=sys.stderr)
-    return dep_hash
+    return dep_hash, f"{helper_function_label(dep_hash)} {why}"
 
 
 def refactor_waiting(step_id: str, moved: Dict[str, str], memo: Dict[str, Set[str]]) -> Set[str]:
@@ -10481,7 +10492,73 @@ def refactor_waiting(step_id: str, moved: Dict[str, str], memo: Dict[str, Set[st
     return reasons
 
 
-def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str = None, comment: str = None):
+def refactor_blockers(what_hash: str, from_hash: str, to_hash: str, all_deps: List[str],
+                      unreviewed: bool = False, rewrite_pins: bool = False) -> Dict[str, Any]:
+    """
+    What stands against refactoring what_hash, found before anything is saved.
+
+    Returns:
+        {'bases': {function on the way: the version rewritten},
+        'problems': one line each, [] when the refactor may be saved}
+    """
+    on_the_way = [d for d in all_deps[:all_deps.index(what_hash) if what_hash in all_deps else None]
+                  if d != from_hash]
+    versions = lineage_tree_versions(what_hash)
+    problems: Set[str] = set()
+    bases: Dict[str, str] = {}
+    for dep in on_the_way:
+        bases[dep], why = refactor_base(dep, versions.get(dep))
+        if why:
+            problems.add(why)
+    moved = {d: base for d, base in bases.items() if base != d}
+
+    # Which functions get rewritten, and what the rewrites would use
+    changed, used = {from_hash}, {to_hash}
+    for dep in on_the_way + [what_hash]:
+        base = bases.get(dep, dep)
+        refs = code_extract_dependencies(object_load(base)['normalized_code'])
+        if not changed.intersection(refs):
+            if base != dep:
+                used.add(base)
+            continue
+        changed.add(dep)
+        used.add(base)
+        used.update(bases.get(r, r) for r in refs if r not in changed)
+        if (not rewrite_pins and dep != what_hash and base == dep and dep not in versions and lineage_steps_on(dep)
+                and not lineage_current_steps(function=dep)):
+            problems.add(f"{helper_function_label(dep)} 0x{dep[:12]}... is pinned and has moved on: "
+                         f"bb edit what pins it, or --rewrite-pins for a second current version")
+
+    # Translations, in every language of what_hash
+    steps = lineage_index()['steps']
+    memo: Dict[str, Set[str]] = {}
+    arriving = set(bases.values()) | {to_hash}
+    names = lineage_current_steps(function=what_hash) or lineage_steps_on(what_hash)
+    for step_id in names:
+        lang = steps[step_id]['lang']
+        problems |= {f"waits: {reason}" for reason in refactor_waiting(step_id, moved, memo)}
+        problems |= {f"waits: {helper_describe_wait(name, newer, here)}"
+                     for func_hash, name, newer, here in lineage_waits(step_id)
+                     if func_hash != from_hash and not arriving & {f for s in lineage_current_steps(here, name)
+                                                                  for f in [steps[s]['function']]} - {func_hash}}
+        problems |= {f"waits: {helper_describe_wait(steps[step_id]['name'], newer, lang)}"
+                     for newer in lineage_waiting(step_id)}
+        if lineage_steps_on(from_hash, lang) and not lineage_steps_on(to_hash, lang):
+            problems.add(f"waits: {helper_function_label(to_hash)} 0x{to_hash[:12]}..., "
+                         f"not yet translated to {lang}")
+
+    needed: Set[str] = set()
+    for func_hash in used - changed:
+        needed.update(code_resolve_dependencies(func_hash))
+    needed |= used
+    missing = sorted(needed - review_approvals(list(needed)) - review_load_authored())
+    if missing and not unreviewed:
+        problems.add("review first: " + ', '.join(f"bb review 0x{h}" for h in missing))
+    return {'bases': bases, 'problems': sorted(problems)}
+
+
+def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str = None, comment: str = None,
+                     unreviewed: bool = False, rewrite_pins: bool = False):
     """
     Replace a dependency hash with another in a function.
 
@@ -10500,11 +10577,18 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     mapping.
 
     A function on the way that was edited since WHAT saw it is rewritten
-    from its newest version, never an older one (that would fork it). Only
-    the names whose language arrives there move, each as bb show follows
-    its references; the others, waiting for a translation for instance,
-    stay on their version and are listed in a warning. When no name of
-    WHAT can move, nothing is saved and the exit status is 1.
+    from its newest version, never an older one (that would fork it).
+
+    All or nothing, for every language WHAT has names in. Nothing is
+    saved, exit status 1, and everything in the way is listed when:
+    - a translation is missing: something used, at any depth, is newer in
+      another language only, or TO has no name where FROM has one;
+    - a function on the way has no newest version (edited apart);
+    - a version to rewrite is pinned and has moved on (rewriting it leaves
+      its function with two current versions: --rewrite-pins says so on
+      purpose);
+    - what would be used is not reviewed (bb review) or yours, unless
+      unreviewed (--dangerously-unreviewed).
 
     Args:
         what_hash: Function hash to modify (64-character hex)
@@ -10601,31 +10685,14 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
         # Filter all_deps to only include affected functions
         all_deps = [d for d in all_deps if d in affected_set or d == what_hash]
 
-    # Where the tree's references would go and which names can move there: asked of every
-    # name before anything is saved, as saving moves what the answers are read from
-    on_the_way = [d for d in all_deps[:all_deps.index(what_hash) if what_hash in all_deps else None]
-                  if d != from_hash]
-    versions = lineage_tree_versions(what_hash)
-    bases = {d: refactor_base(d, versions.get(d)) for d in on_the_way}
-    moved = {d: base for d, base in bases.items() if base != d}
-    memo: Dict[str, Set[str]] = {}
-    waiting: Dict[str, Set[str]] = {}
-    for func_hash in [bases[d] for d in on_the_way] + [what_hash]:
-        for step_id in lineage_current_steps(function=func_hash) or lineage_steps_on(func_hash):
-            waiting[step_id] = set(refactor_waiting(step_id, moved, memo))
-    names = lineage_current_steps(function=what_hash) or lineage_steps_on(what_hash)
-
-    def stays(step_id: str) -> str:
-        record = lineage_index()['steps'][step_id]
-        return f"{record['name']}@{record['lang']} ({'; '.join(sorted(waiting[step_id]))})"
-
-    if names and all(waiting[step_id] for step_id in names):
-        print(f"Error: no name of 0x{what_hash[:12]}... can move yet; nothing saved: "
-              f"{', '.join(stays(step_id) for step_id in names)}", file=sys.stderr)
+    # Everything is asked before anything is saved
+    blockers = refactor_blockers(what_hash, from_hash, to_hash, all_deps, unreviewed, rewrite_pins)
+    bases = blockers['bases']
+    if blockers['problems']:
+        print(f"Nothing saved: bb refactor of 0x{what_hash[:12]}... needs all of this first.", file=sys.stderr)
+        for problem in blockers['problems']:
+            print(f"  {problem}", file=sys.stderr)
         sys.exit(1)
-
-    def keep(record: Dict[str, Any]) -> bool:
-        return not waiting.get(lineage_step_id(record))
 
     # One comment describes the whole refactor, like a bb edit comment
     if comment is None:
@@ -10674,7 +10741,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
             dep_checks = object_load_checks(dep_hash)
             new_dep_hash = code_hash_rewritten(new_dep_code, dep_checks)
 
-            refactor_save(dep_hash, new_dep_hash, new_dep_code, dep_checks, comment, hash_map, keep=keep)
+            refactor_save(dep_hash, new_dep_hash, new_dep_code, dep_checks, comment, hash_map)
             rewritten.append((dep_hash, new_dep_hash))
 
             # Track this replacement for subsequent functions
@@ -10690,11 +10757,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     what_checks = object_load_checks(what_hash)
     new_hash = code_hash_rewritten(new_normalized_code, what_checks)
 
-    saved = refactor_save(what_hash, new_hash, new_normalized_code, what_checks, comment, hash_map, keep=keep)
-    for step_id in sorted(waiting):
-        if waiting[step_id] and lineage_index()['steps'][step_id]['function'] in \
-                {what_hash, *(old for old, _ in rewritten)}:
-            print(f"Warning: left on its version: {stays(step_id)}", file=sys.stderr)
+    saved = refactor_save(what_hash, new_hash, new_normalized_code, what_checks, comment, hash_map)
     if rewritten:
         print(f"Rewrote {len(rewritten)} function(s) on the way, deepest first:")
         for old, new in rewritten:
@@ -11640,6 +11703,10 @@ def _build_parser():
     refactor_parser.add_argument('to_hash', metavar='to', help='New dependency hash (0x...)')
     refactor_parser.add_argument('at_hash', metavar='at', nargs='?', help='Optional: Limit refactor to path from AT to WHAT (0x...)')
     refactor_parser.add_argument('--comment', '-m', default=None, help='Comment for the new versions (asked when omitted)')
+    refactor_parser.add_argument('--dangerously-unreviewed', dest='unreviewed', action='store_true',
+                                 help='Refactor onto unreviewed functions')
+    refactor_parser.add_argument('--rewrite-pins', action='store_true',
+                                 help='Rewrite pinned versions that have moved on (a second current version)')
 
     # Compile command
     compile_parser = subparsers.add_parser('compile', help='Compile function to standalone Python file')
@@ -11798,7 +11865,8 @@ def main_dispatch():
         command_update(args.identifier, comment=args.comment, unreviewed=args.dangerously_unreviewed)
     elif args.command == 'refactor':
         command_refactor(args.what, args.from_hash, args.to_hash, args.at_hash if hasattr(args, 'at_hash') else None,
-                         comment=args.comment)
+                         comment=args.comment, unreviewed=args.unreviewed,
+                         rewrite_pins=args.rewrite_pins)
     elif args.command == 'compile':
         command_compile(args.identifier, debug_mode=args.debug, output_path=args.output)
     elif args.command == 'skills':

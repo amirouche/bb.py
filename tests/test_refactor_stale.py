@@ -14,6 +14,11 @@ def translate(pool, tmp_path, identifier, filename, names):
     assert saved.returncode == 0, saved.stdout + saved.stderr
 
 
+def latest(pool, identifier):
+    out = pool.bb('latest', identifier).stdout
+    return out.split('Hash:')[1].split()[0].removeprefix('0x')
+
+
 def french_tree(pool, tmp_path):
     """main -> mid -> leaf, mid and main named in French too, then mid edited in English only."""
     leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
@@ -33,47 +38,72 @@ def latest(pool, identifier):
     return out.split('Hash:')[1].split()[0].removeprefix('0x')
 
 
-def check_french_follows_once_translated(pool, tmp_path, new_main):
-    """English moved, French was left whole; the translation and bb update bring it along."""
-    assert '@fra' not in pool.bb('show', 'main@eng').stdout
-    assert 'not yet translated to fra' in pool.bb('search', '--outdated').stdout
-    translate(pool, tmp_path, 'other@eng', 'other.fra.md', {'other': 'autre', 'n': 'nombre'})
-    translate(pool, tmp_path, 'mid@eng', 'mid3.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'autre'})
-    updated = pool.bb('update', 'principal@fra', '-m', 'follow')
-    assert updated.returncode == 0, updated.stderr
-    assert latest(pool, 'principal@fra') == new_main
-    assert pool.run(new_main, 1) == '33'  # (1 + 10) * 3
+def pool_files(tmp_path):
+    return sorted((tmp_path / 'bb' / 'pool').rglob('*.json'))
 
 
-def test_bb_refactor_moves_only_the_names_that_are_ready(tmp_path):
+def refused_without_saving(pool, tmp_path, *args):
+    before = pool_files(tmp_path)
+    refused = pool.bb('refactor', *args, '-m', 'x')
+    assert refused.returncode == 1 and 'Nothing saved' in refused.stderr, refused.stdout + refused.stderr
+    assert pool_files(tmp_path) == before
+    return refused.stderr
+
+
+def test_bb_refactor_saves_nothing_while_a_translation_is_missing(tmp_path):
     pool = Pool(tmp_path)
     leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
+    said = refused_without_saving(pool, tmp_path, f'0x{main}', f'0x{leaf}', f'0x{other}')
+    assert 'not yet translated to fra' in said, said
+    # Translated: every name moves
+    translate(pool, tmp_path, 'other@eng', 'other.fra.md', {'other': 'autre', 'n': 'nombre'})
+    translate(pool, tmp_path, f'0x{mid2}@eng', 'mid2.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'feuille'})
     done = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '-m', 'other leaf')
     assert done.returncode == 0, done.stderr
-    assert f'using its current version 0x{mid2[:12]}' in done.stdout
-    assert 'left on its version: principal@fra' in done.stderr, done.stderr
-    assert 'not yet translated to fra' in done.stderr
     new_main = done.stdout.split('new hash:')[1].split()[0].removeprefix('0x')
-    assert latest(pool, 'main@eng') == new_main
-    assert latest(pool, 'principal@fra') == main
-    check_french_follows_once_translated(pool, tmp_path, new_main)
+    assert latest(pool, 'main@eng') == latest(pool, 'principal@fra') == new_main
 
 
-def test_edit_refactor_moves_only_the_names_that_are_ready(tmp_path):
+def test_edit_refactor_keeps_the_edit_when_the_refactor_is_refused(tmp_path):
     pool = Pool(tmp_path)
     leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
     draft = tmp_path / 'leaf.md'
     pool.bb('edit', 'leaf@eng', str(draft))
     set_code(draft, 'def leaf(n):\n    """Leaf."""\n    return n + 10\n')
     saved = pool.bb('edit', 'leaf@eng', str(draft), '-m', 'plus ten', '--refactor', 'main@eng')
-    assert saved.returncode == 0, saved.stderr
-    assert 'left on its version: principal@fra' in saved.stderr, saved.stderr
-    assert latest(pool, 'principal@fra') == main
-    assert pool.run(latest(pool, 'main@eng'), 1) == '33'
-    assert '@fra' not in pool.bb('show', 'main@eng').stdout
+    assert saved.returncode == 1, saved.stdout
+    assert 'The edit is saved' in saved.stderr and 'To retry' in saved.stderr, saved.stderr
+    assert latest(pool, 'main@eng') == latest(pool, 'principal@fra') == main
 
 
-def test_bb_refactor_saves_nothing_when_no_name_is_ready(tmp_path):
+def test_bb_refactor_refuses_to_rewrite_a_pin_that_moved_on(tmp_path):
+    pool = Pool(tmp_path)
+    leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
+    other = hash_of(pool.edit('other', 'def other(n):\n    """Other."""\n    return n + 10\n'))
+    mid1 = hash_of(pool.edit('mid', MID.format(k=2)))
+    main = hash_of(pool.edit('main', f'import bb\nmid = bb.ref("0x{mid1}")\n\n\ndef main(n):\n    """Main."""\n'
+                             '    return mid(n)\n'))
+    pool.edit('mid', MID.format(k=3))
+    said = refused_without_saving(pool, tmp_path, f'0x{main}', f'0x{leaf}', f'0x{other}')
+    assert 'pinned and has moved on' in said, said
+    asked = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '-m', 'x', '--rewrite-pins')
+    assert asked.returncode == 0, asked.stderr
+
+
+def test_bb_refactor_needs_review(tmp_path):
+    pool = Pool(tmp_path)
+    leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
+    other = hash_of(pool.edit('other', 'def other(n):\n    """Other."""\n    return n + 10\n'))
+    main = hash_of(pool.edit('main', 'import bb\nleaf = bb.resolve("leaf")\n\n\ndef main(n):\n    """Main."""\n'
+                             '    return leaf(n)\n'))
+    pool.env = {**pool.env, 'BB_STATE_DIRECTORY': str(tmp_path / 'someone-else')}
+    said = refused_without_saving(pool, tmp_path, f'0x{main}', f'0x{leaf}', f'0x{other}')
+    assert 'review first' in said, said
+    forced = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '-m', 'x', '--dangerously-unreviewed')
+    assert forced.returncode == 0, forced.stderr
+
+
+def test_bb_refactor_saves_nothing_when_each_language_waits(tmp_path):
     pool = Pool(tmp_path)
     leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
     other = hash_of(pool.edit('other', 'def other(n):\n    """Other."""\n    return n + 10\n'))
@@ -93,18 +123,8 @@ def test_bb_refactor_saves_nothing_when_no_name_is_ready(tmp_path):
     assert pool.bb('edit', 'autrement@fra', str(draft), '-m', 'plus un').returncode == 0
     refused = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '-m', 'other leaf')
     assert refused.returncode == 1, refused.stdout
-    assert 'nothing saved' in refused.stderr, refused.stderr
+    assert 'Nothing saved' in refused.stderr, refused.stderr
     assert latest(pool, 'main@eng') == main and latest(pool, 'principal@fra') == main
-
-
-def test_bb_refactor_builds_on_a_translated_version(tmp_path):
-    pool = Pool(tmp_path)
-    leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
-    translate(pool, tmp_path, f'0x{mid2}@eng', 'mid2.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'feuille'})
-    done = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '-m', 'other leaf')
-    assert done.returncode == 0, done.stderr
-    assert f'using its current version 0x{mid2[:12]}' in done.stdout
-    assert pool.run(hash_of(done), 1) == '33'
 
 
 def current(pool, name):
