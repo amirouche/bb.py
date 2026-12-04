@@ -1664,15 +1664,15 @@ def glossary_settle(lang: str, names: List[str], parent: Optional[Tuple[Set[str]
     """
     The terms of a new mapping: which sense each of its names is used in.
 
-    In order, for each name: a --pick (None unlinks); what the parent
+    In order, for each name: a --term (None unlinks); what the parent
     mapping had for a name it has, a link or none; for a new name with
     one sense, that one (printed); with several, the answer to a question,
-    else nothing and a warning with the --pick for each. With enabled
+    else nothing and a warning with the --term for each. With enabled
     False (--no-glossary) only the first two apply. A save is never
     blocked by a sense; picks keeps the answers, so a name is asked once.
 
     Raises:
-        ValueError: for a pick naming a sense of another language
+        ValueError: for a --term naming a sense of another language
     """
     terms, unlinked = {}, []
     for name in names:
@@ -1681,7 +1681,7 @@ def glossary_settle(lang: str, names: List[str], parent: Optional[Tuple[Set[str]
             if sense_hash is None:
                 continue
             if glossary_scan()[sense_hash]['lang'] != lang:
-                raise ValueError(f"--pick {name}=0x{sense_hash[:12]}: that sense is of "
+                raise ValueError(f"--term {name}=0x{sense_hash[:12]}: that sense is of "
                                  f"{glossary_scan()[sense_hash]['lang']}, not {lang}. Nothing saved.")
             terms[name] = sense_hash
         elif parent and name in parent[0]:
@@ -1698,7 +1698,7 @@ def glossary_settle(lang: str, names: List[str], parent: Optional[Tuple[Set[str]
                     answer = helper_ask_choice(f"'{name}' has {len(senses)} senses in {lang}:",
                                                [glossary_describe(h) for h in senses])
                 if answer is None:
-                    unlinked += [f"  --pick {name}=0x{h[:12]}  {glossary_describe(h)}" for h in senses]
+                    unlinked += [f"  --term {name}=0x{h[:12]}  {glossary_describe(h)}" for h in senses]
                     if ask and helper_at_terminal():
                         picks[name] = None
                 else:
@@ -1709,42 +1709,39 @@ def glossary_settle(lang: str, names: List[str], parent: Optional[Tuple[Set[str]
     return terms
 
 
-def glossary_split_picks(picks: List[str] = None) -> Tuple[List[str], Dict[str, Optional[str]]]:
+def glossary_parse_terms(arguments: List[str] = None) -> Dict[str, Optional[str]]:
     """
-    Tell the two kinds of --pick apart: (function picks, {name: sense hash or None}).
+    {name: sense hash, or None to unlink} from --term NAME=0xHASH|none arguments.
 
-    NAME=none unlinks a name. NAME=0xHASH is a sense pick when the hash
-    names a sense; otherwise it is left for the function picks
-    (helper_parse_picks). Exits when it names both, or several senses.
+    Exits when one is malformed, names no sense or several, or gives a name
+    a second sense.
     """
-    functions, terms = [], {}
-    for pick in picks or []:
-        name, _, value = pick.partition('=')
+    terms = {}
+    for argument in arguments or []:
+        name, _, value = argument.partition('=')
         value = value.lower()
         prefix = value.removeprefix('0x')
-        senses = []
-        if value.startswith('0x') and _HASH_PREFIX_RE.fullmatch(prefix):
-            senses = sorted(h for h in glossary_scan() if h.startswith(prefix))
-        if value != 'none' and not senses:
-            functions.append(pick)
-            continue
-        problem = None
+        sense_hash, problem = None, None
         try:
             name = glossary_normalize(name)
         except ValueError as e:
             problem = str(e)
-        if senses and any(h.startswith(prefix) for h in helper_find_heads_by_name(name)[0]):
-            problem = "names both a function and a sense: give more characters"
-        elif len(senses) > 1:
-            problem = "names several senses: give more characters"
-        sense_hash = senses[0] if senses else None
-        if terms.get(name, sense_hash) != sense_hash:
+        if value != 'none':
+            if not value.startswith('0x') or not _HASH_PREFIX_RE.fullmatch(prefix):
+                problem = "expected NAME=0xHASH (a sense's hash, or its first characters) or NAME=none"
+            else:
+                senses = sorted(h for h in glossary_scan() if h.startswith(prefix))
+                if len(senses) == 1:
+                    sense_hash = senses[0]
+                else:
+                    problem = "names several senses: give more characters" if senses else "no sense has that hash"
+        if not problem and terms.get(name, sense_hash) != sense_hash:
             problem = "one name takes one sense per save"
         if problem:
-            print(f"Error: --pick {pick}: {problem}", file=sys.stderr)
+            print(f"Error: --term {argument}: {problem}", file=sys.stderr)
             sys.exit(1)
         terms[name] = sense_hash
-    return functions, terms
+    return terms
 
 
 def glossary_source_names(source_code: str) -> Set[str]:
@@ -1758,10 +1755,10 @@ def glossary_source_names(source_code: str) -> Set[str]:
 
 
 def glossary_refuse_unused_picks(picks: Dict[str, Optional[str]], names: Set[str], where: str):
-    """Refuse (exit status 1) a sense pick for a name nothing in where has."""
+    """Refuse (exit status 1) a --term for a name nothing in where has."""
     unused = sorted(set(picks) - names)
     if unused:
-        print(f"Error: --pick {', '.join(unused)}: nothing in {where} has that name. Nothing saved.",
+        print(f"Error: --term {', '.join(unused)}: nothing in {where} has that name. Nothing saved.",
               file=sys.stderr)
         sys.exit(1)
 
@@ -1772,7 +1769,7 @@ def glossary_notes(lang: str, names: List[str], terms: Dict[str, str]) -> List[s
 
     A linked name says its sense; the other senses of that identifier,
     and every sense of an unlinked name that has some, come with the
-    --pick that links it. A name with no sense and no link says nothing.
+    --term that links it. A name with no sense and no link says nothing.
     """
     notes = []
     for name in names:
@@ -1782,7 +1779,7 @@ def glossary_notes(lang: str, names: List[str], terms: Dict[str, str]) -> List[s
             notes.append(f"# bb: term {name}: 0x{sense_hash[:12]}...  {glossary_describe(sense_hash)}")
         elif others:
             notes.append(f"# bb: term {name}: not linked")
-        notes += [f"# bb: term   --pick {name}=0x{h[:12]}  {glossary_describe(h)}" for h in others]
+        notes += [f"# bb: term   --term {name}=0x{h[:12]}  {glossary_describe(h)}" for h in others]
     return notes
 
 
@@ -1949,7 +1946,7 @@ def command_glossary(args: List[str], comment: str = "", synonyms: bool = False,
             print(f"Error: {name}@{lang} looks like senses already there. Nothing saved.", file=sys.stderr)
             for close in e.senses:
                 print(f"  0x{close}  {glossary_describe(close)}", file=sys.stderr)
-                print(f"    to use it for a name when saving: --pick NAME=0x{close}", file=sys.stderr)
+                print(f"    to use it for a name when saving: --term NAME=0x{close}", file=sys.stderr)
             print("If yours is another sense, run again with --force.", file=sys.stderr)
             sys.exit(1)
         except ValueError as e:
@@ -12185,10 +12182,12 @@ def _build_parser():
     add_parser.add_argument('--comment', default='', help='Optional comment explaining this mapping variant')
     add_parser.add_argument('--no-ask', dest='no_ask', action='store_true',
                             help='Never ask which function a name means, even at a terminal: refuse and list the --pick for each')
+    add_parser.add_argument('--term', metavar='NAME=0xHASH', action='append', default=[],
+                            help='The sense NAME is used in (NAME=none: no sense); repeatable')
     add_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
                             help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
     add_parser.add_argument('--no-glossary', dest='glossary', action='store_false',
-                            help='Link no new name to a sense (links it already had are kept; --pick still applies)')
+                            help='Link no new name to a sense (links it already had are kept; --term still applies)')
 
     # Show command
     show_parser = subparsers.add_parser('show', help='Show a function from the pool')
@@ -12204,7 +12203,7 @@ def _build_parser():
     translate_parser.add_argument('--tree', action='store_true',
                                   help='Translate IDENTIFIER and everything it uses in one FILE (one name per function)')
     translate_parser.add_argument('--comment', '-m', default=None, help='Comment for the translation (with FILE)')
-    translate_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
+    translate_parser.add_argument('--term', metavar='NAME=0xHASH', action='append', default=[],
                                   help='The sense a target name is used in (NAME=none: no sense); repeatable')
     translate_parser.add_argument('--no-ask', dest='no_ask', action='store_true',
                                   help='Never ask which sense a name is used in')
@@ -12229,6 +12228,8 @@ def _build_parser():
     scratchpad_parser.add_argument('--comment', '-m', default=None, help='Comment for every version saved')
     scratchpad_parser.add_argument('--refactor', metavar='ROOT', default=None,
                                    help='After saving, bring ROOT (e.g. app@eng) and everything it uses up to date')
+    scratchpad_parser.add_argument('--term', metavar='NAME=0xHASH', action='append', default=[],
+                                   help='The sense NAME is used in (NAME=none: no sense); repeatable')
     scratchpad_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
                                    help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
     scratchpad_parser.add_argument('--no-glossary', dest='glossary', action='store_false',
@@ -12251,6 +12252,8 @@ def _build_parser():
                              help='Save another function on purpose: the edited one stays current')
     edit_parser.add_argument('--no-ask', dest='no_ask', action='store_true',
                              help='Never ask which function a name means, even at a terminal: refuse and list the --pick for each')
+    edit_parser.add_argument('--term', metavar='NAME=0xHASH', action='append', default=[],
+                             help='The sense NAME is used in (NAME=none: no sense); repeatable')
     edit_parser.add_argument('--pick', metavar='NAME=0xHASH', action='append', default=[],
                              help='When several functions answer to NAME, the one meant (hash or its first characters); repeatable')
     edit_parser.add_argument('--show', action='store_true',
@@ -12444,20 +12447,16 @@ def main_dispatch():
     elif args.command == 'whoami':
         command_whoami(args.subcommand, args.value)
     elif args.command == 'add':
-        picks, term_picks = glossary_split_picks(args.pick)
-        code_add(args.file, args.comment, picks=helper_parse_picks(picks), ask=not args.no_ask,
+        term_picks = glossary_parse_terms(args.term)
+        code_add(args.file, args.comment, picks=helper_parse_picks(args.pick), ask=not args.no_ask,
                  term_picks=term_picks, glossary=args.glossary)
     elif args.command == 'show':
         code_show(args.identifier)
     elif args.command == 'translate':
-        functions, term_picks = glossary_split_picks(args.pick)
-        if functions:
-            print(f"Error: --pick {functions[0]}: no sense has that hash (a translation picks senses only)",
-                  file=sys.stderr)
-            sys.exit(1)
+        term_picks = glossary_parse_terms(args.term)
         other = [n for n, h in term_picks.items() if h and glossary_scan()[h]['lang'] != args.target_lang]
         if other:  # before anything is saved: --tree saves one function after another
-            print(f"Error: --pick {other[0]}: that sense is not of {args.target_lang}. Nothing saved.",
+            print(f"Error: --term {other[0]}: that sense is not of {args.target_lang}. Nothing saved.",
                   file=sys.stderr)
             sys.exit(1)
         linking = {'term_picks': term_picks, 'ask': not args.no_ask, 'glossary': args.glossary}
@@ -12477,14 +12476,14 @@ def main_dispatch():
     elif args.command == 'run':
         command_run(args.identifier, func_args=args.func_args)
     elif args.command == 'scratchpad':
-        picks, term_picks = glossary_split_picks(args.pick)
+        term_picks = glossary_parse_terms(args.term)
         command_scratchpad(args.names, args.file, comment=args.comment, tree=args.tree, unreviewed=args.unreviewed,
-                           refactor=args.refactor, picks=helper_parse_picks(picks), show=args.show,
+                           refactor=args.refactor, picks=helper_parse_picks(args.pick), show=args.show,
                            term_picks=term_picks, glossary=args.glossary)
     elif args.command == 'edit':
-        picks, term_picks = glossary_split_picks(args.pick)
+        term_picks = glossary_parse_terms(args.term)
         command_edit(args.identifier, comment=args.comment, unreviewed=args.unreviewed, fork=args.fork,
-                     refactor=args.refactor, at=args.at, file=args.file, picks=helper_parse_picks(picks),
+                     refactor=args.refactor, at=args.at, file=args.file, picks=helper_parse_picks(args.pick),
                      ask=not args.no_ask, show=args.show, term_picks=term_picks, glossary=args.glossary)
     elif args.command == 'review':
         command_review(args.identifier, comment=args.comment)
