@@ -284,7 +284,7 @@ def test_log_names_a_step_a_message_and_a_snapshot(tmp_path):
         assert refused.returncode == 1 and f'with 0x: 0x{full}' in refused.stderr
 
     unknown = pool.bb('log', '0x' + '0' * 64)
-    assert unknown.returncode == 1 and 'No function, step, message or snapshot' in unknown.stderr
+    assert unknown.returncode == 1 and 'No function, step, message, snapshot, mapping or review' in unknown.stderr
 
 
 def test_a_stored_bare_bb_ref_is_refused_when_loaded():
@@ -304,3 +304,46 @@ def test_log_refuses_a_prefix_that_names_several_things(monkeypatch, capsys):
         bb.log_resolve_hash('0xabcdef')
     told = capsys.readouterr().err
     assert f'function 0x{function}' in told and f'step 0x{step}' in told
+
+
+def test_log_names_a_mapping(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, mapping = saved(pool.add('echo', ECHO_CODE))
+
+    for written in (f'0x{mapping}', f'0x{mapping[:12]}'):
+        shown = pool.bb('log', written)
+        assert shown.returncode == 0, shown.stderr
+        for expected in (f'Mapping: 0x{mapping}', f'Function: 0x{full_hash}', 'Name: echo@eng', 'Echo.'):
+            assert expected in shown.stdout
+
+    path = next((tmp_path / 'bb' / 'pool' / 'mappings').glob(f'*/*/eng/{mapping}.json'))
+    path.write_text(path.read_text(encoding='utf-8').replace('Echo.', 'Other.'), encoding='utf-8')
+    assert 'Signed: INVALID' in pool.bb('log', f'0x{mapping}').stdout
+
+
+@needs_ssh_keygen
+def test_log_names_a_review(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, _ = saved(pool.add('echo', ECHO_CODE))
+    key = tmp_path / 'key'
+    subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
+    for field, value in (('email', 'a@example.org'), ('signing-key', str(key))):
+        assert pool.bb('whoami', field, value).returncode == 0
+    subprocess.run([sys.executable, str(BB), 'review', 'echo@eng'], input='y\ny\ny\n', text=True,
+                   capture_output=True, env=pool.env, check=True)
+    review = re.search(r'id: 0x(\w{64})', pool.bb('reviews', 'echo@eng').stdout)[1]
+
+    for written in (f'0x{review}', f'0x{review[:12]}'):
+        shown = pool.bb('log', written)
+        assert shown.returncode == 0, shown.stderr
+        for expected in (f'Review: 0x{review}', f'Function: 0x{full_hash}', 'current   trusted  approve'):
+            assert expected in shown.stdout, shown.stdout
+
+    # Altered, even into the wrong types, it is still shown, as invalid
+    path = next((tmp_path / 'bb' / 'review').glob(f'*/*/*/{review}.json'))
+    record = json.loads(path.read_text(encoding='utf-8'))
+    for altered in (dict(record, reviewer='nobody', public_key=1), [record]):
+        path.write_text(json.dumps(altered), encoding='utf-8')
+        shown = pool.bb('log', f'0x{review}')
+        assert shown.returncode == 0, shown.stderr
+        assert 'invalid' in shown.stdout.lower(), shown.stdout

@@ -74,7 +74,7 @@ verdict is on the logic, whatever the language, but what she saw was one
 mapping of it.
 
 ```bash
-$ env BB_STATE_DIRECTORY=bob bb reviews show_double@eng | tail -3 | awk 'NR==1 {print $2, $3, $4} NR>1 {print $1, $2, $3}'
+$ env BB_STATE_DIRECTORY=bob bb reviews show_double@eng | tail -4 | grep -v ' id: 0x' | awk 'NR==1 {print $2, $3, $4} NR>1 {print $1, $2, $3}'
 untrusted approve Alice
 acknowledged: correctness, readability,
 read as show_double@eng
@@ -105,7 +105,7 @@ Trusted peers: 1
 
 ### Step 6: Alice's review now counts for Bob
 ```bash
-$ env BB_STATE_DIRECTORY=bob bb reviews show_double@eng | tail -3 | head -1 | awk '{print $2, $3, $4}'
+$ env BB_STATE_DIRECTORY=bob bb reviews show_double@eng | tail -4 | head -1 | awk '{print $2, $3, $4}'
 trusted approve Alice
 $ env BB_STATE_DIRECTORY=bob bb run show_double@eng 3
 6
@@ -128,7 +128,7 @@ matches, so the review stops counting.
 ### Step 7: Change one word of the signed review
 ```bash
 $ sed -i 's/Read it/Never read it/' $BB_DIRECTORY/review/*/*/*/*.json
-$ env BB_STATE_DIRECTORY=bob bb reviews show_double@eng | tail -3 | head -1 | awk '{print $2, $3, $4}'
+$ env BB_STATE_DIRECTORY=bob bb reviews show_double@eng | tail -4 | head -1 | awk '{print $2, $3, $4}'
 invalid approve Alice
 $ (env BB_STATE_DIRECTORY=bob bb run show_double@eng 3 2>&1 || true) | head -1
 Error: Refusing to run code you have not reviewed (1 function(s) to approve).
@@ -142,7 +142,7 @@ Error: Refusing to run code you have not reviewed (1 function(s) to approve).
 |---------|---------|
 | `bb whoami signing-key PATH` | Sign your reviews with this SSH key (PATH.pub next to it) |
 | `bb review X -m COMMENT` | Answer for security, correctness and readability: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
-| `bb reviews X` | Every review of X, newest first: `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
+| `bb reviews X` | Every review of X, newest first, each with its id (`bb log 0x...` shows one): `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
 | `bb trust publish` | Add yourself to the shared list of peers |
 | `bb trust import` | Copy peers from the shared list into yours, one by one |
 | `bb trust add/remove/list` | Manage your trusted peers directly |
