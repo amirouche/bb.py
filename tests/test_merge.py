@@ -105,3 +105,16 @@ def test_every_function_saved_has_a_step_saying_who_and_when(tmp_path):
     assert updated.returncode == 0, updated.stderr
     assert len(list((pool.tmp / 'bb' / 'pool').glob('functions/*/*/object.json'))) == 4
     assert functions_without_a_step(pool) == set()
+
+
+def test_one_mapping_written_from_two_orders_merges(tmp_path):
+    """A mapping is named by its content: its bytes must not depend on the order of the source"""
+    pools = [person(tmp_path, name) for name in ('alice', 'bob')]
+    bindings = ['one = bb.resolve("one")', 'two = bb.resolve("two")']
+    for pool, ordered in zip(pools, (bindings, bindings[::-1])):
+        assert pool.add('one', 'def one():\n    return 1\n').returncode == 0
+        assert pool.add('two', 'def two():\n    return 2\n').returncode == 0
+        result = pool.add('both', 'import bb\n' + '\n'.join(ordered) + '\n\n\ndef both():\n'
+                          '    return one() + two()\n')
+        assert result.returncode == 0, result.stderr
+    validate(merge(tmp_path, *pools))
