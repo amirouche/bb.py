@@ -872,7 +872,7 @@ def code_compute_mapping_hash(docstring: str, name_mapping: Dict[str, str],
     return hash_compute(json.dumps(mapping_dict, sort_keys=True, ensure_ascii=False))
 
 
-def code_detect_schema(func_hash: str) -> int:
+def code_detect_schema(func_hash: str) -> Optional[int]:
     """
     Detect the schema version of a stored function.
 
@@ -2943,11 +2943,11 @@ def review_approve_own(hashes: List[str]):
     state, never to the shared pool, so a function someone else commits
     under your name is not on it.
     """
-    hashes = {h for h in hashes if h}
-    if hashes:
+    new = {h for h in hashes if h}
+    if new:
         path = review_authored_path()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({'authored': sorted(review_load_authored() | hashes)}, indent=2),
+        path.write_text(json.dumps({'authored': sorted(review_load_authored() | new)}, indent=2),
                         encoding='utf-8')
 
 
@@ -7634,7 +7634,7 @@ def resolve_choose(search: str, alias: Optional[str], lang: str,
 
 
 def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tuple[str, Optional[str]]] | None = None,
-                             picks: Dict[str, str] | None = None, pending: Set[str] = ()) -> Tuple[str, Dict[str, str]]:
+                             picks: Dict[str, str] | None = None, pending: Iterable[str] = ()) -> Tuple[str, Dict[str, str]]:
     """
     Say, above each `NAME = bb.resolve("NAME")` of a draft, what saving it would do (--preview).
 
@@ -7967,7 +7967,7 @@ def code_pretty(source_code: str, width: int = CODE_DISPLAY_WIDTH) -> str:
     return source_code
 
 
-def code_show_pool_names(source_code: str, lang: str, pinned: List[str] = (),
+def code_show_pool_names(source_code: str, lang: str, pinned: Iterable[str] = (),
                          follows: Dict[str, str] | None = None) -> str:
     """
     Write the pool functions a displayed function uses by name.
@@ -10110,7 +10110,7 @@ def helper_ask_yes(question: str) -> bool:
 def command_edit(identifier: str, comment: str | None = None, unreviewed: bool = False,
                  file: str | None = None, fork: bool = False,
                  picks: Dict[str, str] | None = None, ask: bool = True, picks_shared: bool = False,
-                 show: bool = False, pending: Set[str] = (), term_picks: Dict[str, Optional[str]] | None = None,
+                 show: bool = False, pending: Iterable[str] = (), term_picks: Dict[str, Optional[str]] | None = None,
                  glossary: bool = True):
     """
     Edit a function and its checks as one markdown file, then save a new version.
@@ -12548,7 +12548,8 @@ def main_dispatch():
     unreviewed = option('--dangerously-unreviewed', False)
     ask = not option('--no-ask', False)
     glossary = not option('--no-glossary', False)
-    first, second = (arguments + [None, None])[:2]
+    padded: List[Any] = [*arguments, None, None]
+    first, second = padded[:2]
 
     match command:
         case ('init',):
