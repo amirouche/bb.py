@@ -68,7 +68,9 @@ def test_refactor_lists_the_functions_it_rewrote(tmp_path):
     draft = tmp_path / 'qux3.md'
     pool.bb('edit', 'qux@eng', str(draft))
     set_code(draft, QUX.format(3))
-    out = pool.bb('edit', 'qux@eng', str(draft), '--comment=v3', '--refactor=top@eng').stdout
+    old = current(pool, 'qux')
+    new = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v3'))
+    out = pool.bb('refactor', f"0x{current(pool, 'top')}", f'0x{old}', f'0x{new}', '--comment=v3').stdout
     assert 'Rewrote 1 function(s) on the way' in out and 'mid:' in out and 'stale' in out
 
 
@@ -141,9 +143,11 @@ def test_update_and_refactor_hash_the_code_they_store(tmp_path):
     assert updated.returncode == 0, updated.stderr
     assert stored_matches(current(pool, 'noted')), updated.stdout + updated.stderr
 
-    # The same through bb edit --refactor
+    # The same through bb refactor
+    old = current(pool, 'qux')
     set_code(draft, QUX.format(4))
-    saved = pool.bb('edit', 'qux@eng', str(draft), '--comment=v4', '--refactor=noted@eng')
+    new = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v4'))
+    saved = pool.bb('refactor', f"0x{current(pool, 'noted')}", f'0x{old}', f'0x{new}', '--comment=v4')
     assert saved.returncode == 0, saved.stderr
     assert stored_matches(current(pool, 'noted'))
 

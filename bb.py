@@ -30,8 +30,6 @@ WRITE
     --comment=TEXT            comment on the new version
     --show                    save nothing: show the --pick and --term choices
     --fork                    save another function; this one stays current
-    --refactor=ROOT           then move ROOT to this change only
-    --at=AT                   with --refactor: only the path from AT to ROOT
     --pick=NAME=0xHASH        the function NAME means; repeatable
     --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
     --no-ask                  never ask: refuse and list the choices
@@ -42,7 +40,6 @@ WRITE
     --tree=NAME@LANG          add NAME and everything it uses
     --comment=TEXT            comment on every version saved
     --show                    save nothing: show the --pick and --term choices
-    --update=ROOT             then bring all that ROOT uses up to date
     --pick=NAME=0xHASH        the function NAME means; repeatable
     --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
     --no-glossary             link no new name to a sense
@@ -161,14 +158,11 @@ TERMS
   pick     which function a name means, when several answer to it
   pin      an exact version, bb.ref("0x..."), that updates leave alone
   draft    the file bb edit or bb scratchpad writes for you to save
-  ROOT     a function, such as your app, that uses the one you changed
 
 WHICH ONE?
 
   bb update app@eng                   bring all that app uses up to date
-  bb edit f@eng --refactor=app@eng    edit f, move app to that change only
-  bb refactor 0xAPP 0xOLD 0xNEW       swap one version for another
-  bb scratchpad p.md --update=app@eng save p.md, then bb update app@eng
+  bb refactor 0xAPP 0xOLD 0xNEW       swap one version for another, only that
 
 Only review decides what may run. Signing and anchoring do not.
 """
@@ -818,8 +812,8 @@ def helper_require_hash(func_hash: str, action: str):
     """
     Exit with an error unless a stored object's code hashes to its name.
 
-    For the commands that rewrite stored code (bb update, bb refactor, bb
-    edit --refactor): a rewrite of swapped code would be saved under a
+    For the commands that rewrite stored code (bb update and bb
+    refactor): a rewrite of swapped code would be saved under a
     new hash it matches, laundering the swap.
     """
     try:
@@ -9897,22 +9891,8 @@ def helper_ask_yes(question: str) -> bool:
     return answer in ('', 'y', 'yes')
 
 
-def refactor_after_edit(refactor: str, root: str, old_hash: str, new_hash: str, at_hash: Optional[str],
-                        comment: str, unreviewed: bool):
-    """The refactor of bb edit --refactor: when it is refused, say that the edit is saved and how to retry."""
-    try:
-        command_refactor(f'0x{root}', f'0x{old_hash}', f'0x{new_hash}', at_hash and f'0x{at_hash}',
-                         comment=comment, unreviewed=unreviewed)
-    except SystemExit as stop:
-        if stop.code:
-            print(f"The edit is saved as 0x{new_hash}, but {refactor} was not updated. To retry:\n"
-                  f"  bb refactor 0x{root} 0x{old_hash} 0x{new_hash}" + (f" 0x{at_hash}" if at_hash else ""),
-                  file=sys.stderr)
-        raise
-
-
 def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
-                 refactor: str = None, at: str = None, file: str = None, fork: bool = False,
+                 file: str = None, fork: bool = False,
                  picks: Dict[str, str] = None, ask: bool = True, picks_shared: bool = False,
                  show: bool = False, pending: Set[str] = (), term_picks: Dict[str, Optional[str]] = None,
                  glossary: bool = True):
@@ -9943,14 +9923,6 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     restores that version (a restore step makes it current again). Code
     that another name has is fine: two names may share one code, each
     following its own lineage.
-
-    --refactor=ROOT then updates ROOT to the new version: every function
-    between ROOT and the edited one gets a new version using it, as
-    `bb refactor ROOT OLD NEW` does (with --at=AT, only along the path from
-    AT to ROOT). ROOT and AT are names (resolved by lineage) or hashes, and
-    ROOT must use the edited function. Without --refactor, functions using
-    it keep the version they were saved with. The refactor is all or
-    nothing (see bb refactor): refused, the edit stays saved, exit status 1.
 
     With FILE, no editor opens: when FILE is missing, the edit file is
     written there and nothing is saved; when it exists, it is saved (and
@@ -10014,7 +9986,6 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     bb edit compute_pi@eng --comment="Faster convergence"
     bb edit slugify@eng          # a new function
     bb edit slugify@eng slugify.md                # write slugify.md; run again to save it
-    bb edit parse_amount@eng --refactor=app@eng   # and update app to it
     bb edit is_weekend@kab --fork --comment="Friday and Saturday, as in Algeria"
     bb edit opening@eng opening.md --show         # what saving opening.md would do
     ```
@@ -10048,21 +10019,6 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
         original_checks = []
     if fork and hash_value is None:
         print(f"Error: --fork needs an existing function to leave from: '{name}' is a new one", file=sys.stderr)
-        sys.exit(1)
-    refactor_root = refactor_at = None
-    if refactor:
-        # Checked before the editor opens, so a mistake costs no work
-        if hash_value is None:
-            print("Error: --refactor needs an existing function: nothing uses a new one yet", file=sys.stderr)
-            sys.exit(1)
-        refactor_root = helper_parse_identifier(refactor)[0]
-        refactor_at = helper_parse_identifier(at)[0] if at else None
-        if refactor_root == hash_value or hash_value not in code_resolve_dependencies(refactor_root):
-            print(f"Error: {refactor} does not use {identifier}: give a function that imports it, "
-                  f"directly or not (e.g. the app)", file=sys.stderr)
-            sys.exit(1)
-    elif at:
-        print("Error: --at goes with --refactor", file=sys.stderr)
         sys.exit(1)
     for check_hash in (object_load_checks(hash_value) if hash_value else []):
         if code_detect_schema(check_hash) is None:
@@ -10310,10 +10266,6 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
         # Same code as an older version: that version is current again
         print(f"Restored: 0x{prepared['hash']}")
         print(f"Supersedes: 0x{previous_step['function']}")
-        if refactor_root:
-            print(f"Updating {refactor} to it:")
-            refactor_after_edit(refactor, refactor_root, hash_value, prepared['hash'], refactor_at, comment,
-                                unreviewed)
         return
 
     for name, check_hash in new_checks:
@@ -10343,10 +10295,6 @@ def command_edit(identifier: str, comment: str = None, unreviewed: bool = False,
     elif hash_value:
         print("Documentation saved: the code did not change, so the hash stays the same.")
     print(f"Hash: 0x{prepared['hash']}")
-
-    if refactor_root and prepared['hash'] != hash_value:
-        print(f"Updating {refactor} to it:")
-        refactor_after_edit(refactor, refactor_root, hash_value, prepared['hash'], refactor_at, comment, unreviewed)
 
     if prepared['hash'] != hash_value:
         helper_report_similar(prepared['hash'], helper_lineage(prepared['hash']) | set(check_hashes))
@@ -10465,15 +10413,10 @@ def scratchpad_compact_report(report: str) -> str:
 
 
 def command_scratchpad(identifiers: List[str], file: str, comment: str = None, tree: str = None,
-                       unreviewed: bool = False, update: str = None, picks: Dict[str, str] = None,
+                       unreviewed: bool = False, picks: Dict[str, str] = None,
                        show: bool = False, term_picks: Dict[str, Optional[str]] = None, glossary: bool = True):
     """
     Edit several functions in one markdown file, then save every one that changed.
-
-    With update (--update=ROOT, e.g. app@eng), a save that went through
-    then brings ROOT and everything between it and the saved functions up
-    to date, as bb update ROOT does, with the same comment (all or nothing:
-    what was saved stays saved when the update is refused).
 
     The file is bb edit files one after another, each starting at its own
     `# name` heading: Implementation (with its bb:parent line and
@@ -10524,8 +10467,8 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
         print("Error: name every function with one language, e.g. bb scratchpad a@eng b@eng FILE "
               "(one language per scratchpad)", file=sys.stderr)
         sys.exit(1)
-    if show and (comment is not None or update):
-        print("Error: --show saves nothing: it goes without --comment and --update", file=sys.stderr)
+    if show and comment is not None:
+        print("Error: --show saves nothing: it goes without --comment", file=sys.stderr)
         sys.exit(1)
     if not names and not os.path.exists(file):
         print("Error: name the functions to write into the scratchpad", file=sys.stderr)
@@ -10723,8 +10666,6 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str = None, t
         print(f"Scratchpad {file}: {summary}")
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    if update:
-        command_update(update, comment, unreviewed)
 
 
 def refactor_save(old_hash: str, new_hash: str, new_code: str, checks: List[str], comment: str,
@@ -11924,16 +11865,15 @@ Writing functions for the pool:
   functions answer to a name, commands ask for the hash). Changing it with
   `bb add` or `bb edit` stores a new function with a new hash; functions
   importing the old one keep using it until they are updated:
-  `bb edit name@lang --refactor=app@lang` saves the change and updates
-  everything between app and it, and lists what it rewrote (or run
-  `bb update app@lang` later: it brings app and everything it uses to
-  their current versions in one step, keeping pins). bb update, and the
-  refactor of --refactor and bb refactor, are all or nothing: they save
-  only when nothing newer is waiting for a translation, what they would
-  use is reviewed (bb review do) or yours, and, for bb update, every check
-  of what it rewrites passes. Otherwise nothing is saved, what is missing
-  is listed and the exit status is 1 (0 when bb update had nothing to
-  save but a translation to wait for). The edit of --refactor stays saved.
+  `bb update app@lang` brings app and everything it uses to their
+  current versions in one step, keeping pins, and lists what it
+  rewrote; `bb refactor 0xAPP 0xOLD 0xNEW` moves app to one new version
+  only. Both are all or nothing: they save only when nothing newer is
+  waiting for a translation, what they would use is reviewed (bb review
+  do) or yours, and, for bb update, every check of what it rewrites
+  passes. Otherwise nothing is saved, what is missing is listed and the
+  exit status is 1 (0 when bb update had nothing to save but a
+  translation to wait for).
 - Finding functions: `bb search query` alone lists every current function;
   `bb search query WORDS` searches names, docs and code; `bb latest
   name@lang --hash` prints only the current hash (for scripts); `bb log`
@@ -12054,8 +11994,8 @@ Writing functions for the pool:
   (`--tree=name@lang` adds a function and everything it uses); when it
   exists, bb saves every section that changed, functions before the
   sections that use them, and stops at the first that cannot be saved.
-  `--comment=why --update=app@lang` then brings app and everything between it and
-  the saved functions up to date (bb update app@lang).
+  Then `bb update app@lang` brings app and everything between it and
+  the saved functions up to date.
   Add a function by adding a `# new_name` section (a section that is only
   a ```python def block needs no `## Implementation` heading). Edit related functions
   together this way rather than one draft each. Saving an existing file
@@ -12174,11 +12114,11 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('whoami', 'signing-key'): (command_whoami, 0, 1, {}),
     ('whoami', 'language'): (command_whoami, 0, None, {}),
     ('add',): (code_add, 1, 1, {'--comment': 'TEXT', '--no-ask': None, **_CLI_SAVE}),
-    ('edit',): (command_edit, 1, 2, {'--comment': 'TEXT', '--show': None, '--fork': None, '--refactor': 'ROOT',
-                                     '--at': 'AT', '--no-ask': None, '--dangerously-unreviewed': None,
+    ('edit',): (command_edit, 1, 2, {'--comment': 'TEXT', '--show': None, '--fork': None,
+                                     '--no-ask': None, '--dangerously-unreviewed': None,
                                      **_CLI_SAVE}),
     ('scratchpad',): (command_scratchpad, 1, None, {'--tree': 'NAME@LANG', '--comment': 'TEXT', '--show': None,
-                                                    '--update': 'ROOT', '--dangerously-unreviewed': None,
+                                                    '--dangerously-unreviewed': None,
                                                     **_CLI_SAVE}),
     ('worklog', 'new'): (command_worklog_new, 0, None, {'--message': 'TEXT'}),
     ('worklog', 'translate'): (command_worklog_translate, 2, 2, {'--message': 'TEXT'}),
@@ -12263,8 +12203,11 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
         for report in ('synonyms', 'homonyms'):
             if any(key == f'--{report}' for key, _ in keywords):
                 cli_refuse(f"there is no --{report}: use bb glossary {report}")
-    if words[:1] == ['scratchpad'] and any(key == '--refactor' for key, _ in keywords):
-        cli_refuse("bb scratchpad has no --refactor: use --update=ROOT, which runs bb update")
+    if words[:1] in (['edit'], ['scratchpad']):
+        gone = next((key for key, _ in keywords if key in ('--refactor', '--update', '--at')), None)
+        if gone:
+            cli_refuse(f"there is no {gone}: save first, then bb update app@LANG (all that app uses) "
+                       f"or bb refactor 0xAPP 0xOLD 0xNEW (that change only)")
     if words[:1] == ['search'] and words[1:2] not in (['query'], ['near']):
         if any(key == '--near' for key, _ in keywords):
             cli_refuse("there is no --near: use bb search near X")
@@ -12391,13 +12334,13 @@ def main_dispatch():
         case ('edit',):
             term_picks = glossary_parse_terms(option('--term'))
             command_edit(first, comment=comment, unreviewed=unreviewed, fork=option('--fork', False),
-                         refactor=option('--refactor'), at=option('--at'), file=second,
+                         file=second,
                          picks=helper_parse_picks(option('--pick')), ask=ask, show=option('--show', False),
                          term_picks=term_picks, glossary=glossary)
         case ('scratchpad',):
             term_picks = glossary_parse_terms(option('--term'))
             command_scratchpad(arguments[:-1], arguments[-1], comment=comment, tree=option('--tree'),
-                               unreviewed=unreviewed, update=option('--update'),
+                               unreviewed=unreviewed,
                                picks=helper_parse_picks(option('--pick')), show=option('--show', False),
                                term_picks=term_picks, glossary=glossary)
         case ('worklog', 'new'):

@@ -1,4 +1,4 @@
-"""bb edit --refactor over a function edited since the root last saw it."""
+"""bb refactor over a function edited since the root last saw it."""
 from tests.test_edit_file import fork, set_code
 from tests.test_import_by_name import Pool, hash_of
 from tests.test_translate_file import fill
@@ -62,18 +62,6 @@ def test_bb_refactor_saves_nothing_while_a_translation_is_missing(tmp_path):
     assert done.returncode == 0, done.stderr
     new_main = done.stdout.split('new hash:')[1].split()[0].removeprefix('0x')
     assert latest(pool, 'main@eng') == latest(pool, 'principal@fra') == new_main
-
-
-def test_edit_refactor_keeps_the_edit_when_the_refactor_is_refused(tmp_path):
-    pool = Pool(tmp_path)
-    leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
-    draft = tmp_path / 'leaf.md'
-    pool.bb('edit', 'leaf@eng', str(draft))
-    set_code(draft, 'def leaf(n):\n    """Leaf."""\n    return n + 10\n')
-    saved = pool.bb('edit', 'leaf@eng', str(draft), '--comment=plus ten', '--refactor=main@eng')
-    assert saved.returncode == 1, saved.stdout
-    assert 'The edit is saved' in saved.stderr and 'To retry' in saved.stderr, saved.stderr
-    assert latest(pool, 'main@eng') == latest(pool, 'principal@fra') == main
 
 
 def test_bb_refactor_refuses_to_rewrite_a_pin_that_moved_on(tmp_path):
@@ -143,12 +131,14 @@ def test_a_refactor_composes_with_an_edit_the_root_does_not_use_yet(tmp_path):
     set_code(mid, 'import bb\nleaf = bb.latest("leaf")\n\n\ndef mid(n):\n    """Mid."""\n    return leaf(n) * 2\n')
     pool.bb('edit', 'mid@eng', str(mid), '--comment=mid')
     pool.edit('main', 'import bb\nmid = bb.latest("mid")\n\n\ndef main(n):\n    """Main."""\n    return mid(n)\n')
-    # mid changes, saved without --refactor: main still uses the first mid
+    # mid changes, saved alone: main still uses the first mid
     set_code(mid, 'import bb\nleaf = bb.latest("leaf")\n\n\ndef mid(n):\n    """Mid."""\n    return leaf(n) * 3\n')
     mid2 = hash_of(pool.bb('edit', 'mid@eng', str(mid), '--comment=times three'))
-    # then leaf changes, with --refactor main: mid must not fork
+    # then leaf changes and main is refactored to it: mid must not fork
     set_code(leaf, 'def leaf(n):\n    """Leaf."""\n    return n + 10\n')
-    saved = pool.bb('edit', 'leaf@eng', str(leaf), '--comment=plus ten', '--refactor=main@eng')
+    old = current(pool, 'leaf')
+    new = hash_of(pool.bb('edit', 'leaf@eng', str(leaf), '--comment=plus ten'))
+    saved = pool.bb('refactor', f"0x{current(pool, 'main')}", f'0x{old}', f'0x{new}', '--comment=plus ten')
     assert saved.returncode == 0, saved.stderr
     mid3 = current(pool, 'mid')  # one current mid...
     assert mid3 != mid2
