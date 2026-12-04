@@ -119,6 +119,11 @@ Writing functions for the pool:
   functions whose code looks like the one you saved ("NAME looks like
   these other functions"): use one instead, or ignore the note if yours
   is meant to be different. Small functions are never compared.
+  Before writing a function, `bb search --near FILE.py@lang` ranks what
+  is already there by closeness to your draft (nothing is saved or run;
+  --near also takes name@lang), each with why: structure, words found,
+  shared dependencies. `bb audit` lists the near duplicates of the
+  functions in your languages, in any language.
   Functions sharing a name are listed together, each with one
   `Also NAME:` line per other function saying how it relates to it.
 - Versions are followed per name and per language: each name has its
