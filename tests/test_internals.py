@@ -1337,7 +1337,7 @@ def test_signed_review_status(mock_bb_dir, monkeypatch, tmp_path):
     func = _pool_add("def one():\n    return 1\n")
     alice_key = _become(monkeypatch, tmp_path, 'alice')
     path = bb.review_publish(func, 'approve', 'fine', ack=bb.REVIEW_ACKS)
-    assert path is not None and path.with_suffix('.json.sig').exists()
+    assert path is not None and len(bb.signature_paths(path)) == 1
 
     _become(monkeypatch, tmp_path, 'bob')
     assert [r['status'] for r in bb.review_list_shared(func)] == ['untrusted']
@@ -1458,7 +1458,7 @@ def test_signed_review_cannot_be_moved_to_another_function(mock_bb_dir, monkeypa
     target = bb.storage_get_review_directory() / evil[:2] / evil[2:] / path.parent.name
     target.mkdir(parents=True)
     shutil.copy(path, target / path.name)
-    shutil.copy(str(path) + '.sig', target / (path.name + '.sig'))
+    shutil.copy(_signature(path), target / _signature(path).name)
 
     _become(monkeypatch, tmp_path, 'bob')
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
@@ -1475,7 +1475,7 @@ def test_review_changed_mind_is_another_review(mock_bb_dir, monkeypatch, tmp_pat
     assert bb.review_publish(func, 'approve', 'fine', ack=bb.REVIEW_ACKS) == first
     second = bb.review_publish(func, 'reject', 'on second thought')
     assert second != first and second.parent == first.parent
-    assert first.read_bytes() == before and Path(str(first) + '.sig').exists()
+    assert first.read_bytes() == before and len(bb.signature_paths(first)) == 1
     assert 'supersedes' not in json.loads(second.read_text(encoding='utf-8'))
     assert second.stem == bb.review_compute_id(json.loads(second.read_text(encoding='utf-8')))
 
@@ -1589,8 +1589,7 @@ def test_a_supersedes_field_of_an_older_review_retires_nothing(mock_bb_dir, monk
                   supersedes=[rejection.stem])
     old = rejection.parent / f"{bb.review_compute_id(record)}.json"
     old.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    subprocess.run(['ssh-keygen', '-Y', 'sign', '-q', '-f', str(alice_key), '-n', bb.REVIEW_SIGNATURE_NAMESPACE,
-                    str(old)], check=True, capture_output=True)
+    _sign_by_hand(alice_key, bb.REVIEW_SIGNATURE_NAMESPACE, old)
     _become(monkeypatch, tmp_path, 'bob')
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
     assert sorted((r['verdict'], r['status'], r['current']) for r in bb.review_list_shared(func)) == [
@@ -1618,8 +1617,7 @@ def test_a_forged_or_foreign_review_never_replaces_anyones_verdict(mock_bb_dir, 
     hers = rejection.parent.parent / bb.helper_key_id(public_key) / f"{bb.review_compute_id(record)}.json"
     hers.parent.mkdir()
     hers.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    subprocess.run(['ssh-keygen', '-Y', 'sign', '-q', '-f', str(eve_key), '-n', bb.REVIEW_SIGNATURE_NAMESPACE,
-                    str(hers)], check=True, capture_output=True)
+    _sign_by_hand(eve_key, bb.REVIEW_SIGNATURE_NAMESPACE, hers)
 
     _become(monkeypatch, tmp_path, 'bob')
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
@@ -1679,8 +1677,7 @@ def test_forged_review_cannot_inject_a_second_signer_through_public_key(mock_bb_
     directory.mkdir(parents=True)
     path = directory / f"{bb.review_compute_id(record)}.json"
     path.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    subprocess.run(['ssh-keygen', '-Y', 'sign', '-q', '-f', str(attacker_key),
-                    '-n', bb.REVIEW_SIGNATURE_NAMESPACE, str(path)], check=True, capture_output=True)
+    _sign_by_hand(attacker_key, bb.REVIEW_SIGNATURE_NAMESPACE, path)
 
     # The victim themselves must not see this as their own trusted approval
     _become(monkeypatch, tmp_path, 'victim')
@@ -1688,6 +1685,25 @@ def test_forged_review_cannot_inject_a_second_signer_through_public_key(mock_bb_
                                       'signing_key': str(victim_key), 'languages': ['eng']}})
     assert [r['status'] for r in bb.review_list_shared(func)] == ['invalid']
     assert bb.review_approvals([func]) == set()
+
+
+def _sign_by_hand(key, namespace, path):
+    """Sign a file with ssh-keygen, without bb, and name the signature as bb does."""
+    import subprocess
+    subprocess.run(['ssh-keygen', '-Y', 'sign', '-q', '-f', str(key), '-n', namespace, str(path)],
+                   check=True, capture_output=True)
+    written = Path(str(path) + '.sig')
+    written.replace(bb.signature_new_path(path, written.read_bytes()))
+
+
+def _signature(path):
+    """The one signature of a file."""
+    [signature] = bb.signature_paths(path)
+    return signature
+
+
+def _step_signature(step):
+    return _signature(bb.storage_step_path(step))
 
 
 def _only_step(func):
@@ -1704,9 +1720,8 @@ def test_lineage_step_is_signed_when_you_have_a_key(mock_bb_dir, monkeypatch, tm
     record = bb.lineage_index()['steps'][step]
     assert record['public_key'] == bb.helper_signing_identity()[1]
     assert bb.lineage_step_id(record) == step
-    assert bb.lineage_signature_path(step).exists()
-    assert bb.lineage_signature_path(step) in bb.anchor_list_files()
-    assert bb.lineage_signature_path(step) in bb.anchor_list_files(func)
+    assert _step_signature(step) in bb.anchor_list_files()
+    assert _step_signature(step) in bb.anchor_list_files(func)
 
     _become(monkeypatch, tmp_path, 'bob')
     assert bb.lineage_signature_status(step) == 'untrusted'
@@ -1723,7 +1738,7 @@ def test_lineage_step_without_a_key_is_unsigned(mock_bb_dir):
     func = _pool_add("def one():\n    return 1\n")
     step = _only_step(func)
     assert 'public_key' not in bb.lineage_index()['steps'][step]
-    assert not bb.lineage_signature_path(step).exists()
+    assert not bb.signature_paths(bb.storage_step_path(step))
     assert bb.lineage_signature_status(step) == 'unsigned'
 
 
@@ -1745,7 +1760,7 @@ def test_lineage_signature_tampering_is_invalid(mock_bb_dir, monkeypatch, tmp_pa
     func = _pool_add("def one():\n    return 1\n")
     step = _only_step(func)
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
-    path, signature = bb.storage_step_path(step), bb.lineage_signature_path(step)
+    path, signature = bb.storage_step_path(step), _step_signature(step)
     original, original_signature = path.read_text(encoding='utf-8'), signature.read_bytes()
 
     def status():
@@ -1768,8 +1783,7 @@ def test_lineage_signature_tampering_is_invalid(mock_bb_dir, monkeypatch, tmp_pa
     path.write_text(original, encoding='utf-8')
 
     # A review signature by the same key is not a step signature
-    subprocess.run(['ssh-keygen', '-Y', 'sign', '-q', '-f', str(alice_key), '-n', bb.REVIEW_SIGNATURE_NAMESPACE,
-                    str(path)], check=True, capture_output=True)
+    _sign_by_hand(alice_key, bb.REVIEW_SIGNATURE_NAMESPACE, path)
     assert status() == 'invalid'
     signature.write_bytes(original_signature)
     assert status() == 'trusted'
@@ -1820,10 +1834,10 @@ def test_what_you_add_is_signed(mock_bb_dir, monkeypatch, tmp_path):
     func = _pool_add("def one():\n    return 1\n")
     mapping = bb.lineage_index()['steps'][_only_step(func)]['mapping']
     assert set(bb.object_load(func)) == {'schema_version', 'hash', 'normalized_code'}
-    assert not bb.signature_path(bb.storage_object_path(func)).exists()
+    assert not bb.signature_paths(bb.storage_object_path(func))
     assert 'public_key' not in bb.mapping_load_json(func, 'eng', mapping)  # content-addressed: the same for all
     assert bb.mapping_signature_status(func, 'eng', mapping) == ('trusted', 'alice@example.org')
-    assert bb.signature_read_key(bb.signature_path(bb.storage_mapping_path(func, 'eng', mapping))) == \
+    assert bb.signature_read_key(_signature(bb.storage_mapping_path(func, 'eng', mapping))) == \
         bb.helper_signing_identity()[1]
 
     _become(monkeypatch, tmp_path, 'bob')
@@ -1846,7 +1860,7 @@ def test_mapping_tampering_is_invalid(mock_bb_dir, monkeypatch, tmp_path):
 
     mapping_path.write_text(mapping_path.read_text(encoding='utf-8').replace('one', 'won'), encoding='utf-8')
     assert bb.mapping_signature_status(func, 'eng', mapping)[0] == 'invalid'
-    bb.signature_path(mapping_path).unlink()
+    _signature(mapping_path).unlink()
     assert bb.mapping_signature_status(func, 'eng', mapping)[0] == 'invalid'  # not what its hash names
 
 
@@ -2233,8 +2247,7 @@ def test_a_trusted_peer_cannot_speak_for_another_peers_key(mock_bb_dir, monkeypa
                   reviewer={'name': 'eve', 'email': 'eve@example.org'})
     forged = rejection.parent / f"{bb.review_compute_id(record)}.json"
     forged.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    subprocess.run(['ssh-keygen', '-Y', 'sign', '-q', '-f', str(eve_key), '-n', bb.REVIEW_SIGNATURE_NAMESPACE,
-                    str(forged)], check=True, capture_output=True)
+    _sign_by_hand(eve_key, bb.REVIEW_SIGNATURE_NAMESPACE, forged)
 
     _become(monkeypatch, tmp_path, 'bob')
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
@@ -2249,8 +2262,7 @@ def test_a_trusted_peer_cannot_speak_for_another_peers_key(mock_bb_dir, monkeypa
     hers = rejection.parent.parent / bb.helper_key_id(record['public_key']) / f"{bb.review_compute_id(record)}.json"
     hers.parent.mkdir()
     hers.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    subprocess.run(['ssh-keygen', '-Y', 'sign', '-q', '-f', str(eve_key), '-n', bb.REVIEW_SIGNATURE_NAMESPACE,
-                    str(hers)], check=True, capture_output=True)
+    _sign_by_hand(eve_key, bb.REVIEW_SIGNATURE_NAMESPACE, hers)
     assert ('approve', 'untrusted') in {(r['verdict'], r['status']) for r in bb.review_list_shared(func)}
     assert bb.review_approvals([func]) == set()
 
@@ -2317,8 +2329,7 @@ def test_a_review_whose_email_ends_with_a_newline_is_invalid(mock_bb_dir, monkey
     directory.mkdir(parents=True)
     path = directory / f"{bb.review_compute_id(record)}.json"
     path.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    subprocess.run(['ssh-keygen', '-Y', 'sign', '-q', '-f', str(key),
-                    '-n', bb.REVIEW_SIGNATURE_NAMESPACE, str(path)], check=True, capture_output=True)
+    _sign_by_hand(key, bb.REVIEW_SIGNATURE_NAMESPACE, path)
     assert [r['status'] for r in bb.review_list_shared(func)] == ['invalid']
 
 

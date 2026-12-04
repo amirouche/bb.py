@@ -141,3 +141,28 @@ def test_two_people_anchoring_the_same_files_merge(tmp_path):
     status = merged.bb('anchor', 'status')
     assert status.returncode == 0, status.stdout + status.stderr
     assert 'Pending: 0' in status.stdout
+
+
+def test_two_people_signing_the_same_records_merge(tmp_path):
+    pools = same_function(tmp_path, key=True)
+    for pool in pools:
+        assert pool.bb('glossary', 'new', 'double@eng', 'twice a number').returncode == 0
+    merged = merge(tmp_path, *pools)
+    validate(merged)
+    # Both signatures are there, the one trusted (alice reads: her own) first
+    shown = merged.bb('show', 'double@eng').stdout
+    [mapping] = [line for line in shown.splitlines() if line.startswith('# bb: mapping')]
+    assert 'signed: trusted (alice@example.org), untrusted' in mapping
+    [sense] = [line for line in merged.bb('history', 'double@eng').stdout.split('\n\n') if line.startswith('Mapping:')]
+    assert sense.index('Signed: trusted') < sense.index('Signed: untrusted')
+
+
+def test_a_junk_signature_is_reported_and_hides_none(tmp_path):
+    pool = person(tmp_path, 'alice', key=True)
+    assert pool.add('double', DOUBLE).returncode == 0
+    for record in ('mappings/*/*/eng/*.json', 'lineage/*/*.json'):
+        [path] = (pool.tmp / 'bb' / 'pool').glob(record)
+        (path.parent / f"{path.name}.{'0' * 16}.sig").write_text('junk\n', encoding='utf-8')
+    for line in pool.bb('show', 'double@eng').stdout.splitlines():
+        if line.startswith('# bb:'):
+            assert 'signed: trusted (alice@example.org), INVALID' in line
