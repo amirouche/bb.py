@@ -92,3 +92,24 @@ def test_translating_back_does_not_take_over_an_original_name(tmp_path):
     add(pool, tmp_path, 'year', 'eng')
     translate(pool, tmp_path, 'year@eng', 'epingle')
     assert shows(pool, 'annee@fra', 'epingle@fra') == {'annee@fra': True, 'epingle@fra': True}
+
+
+def test_translating_over_two_candidate_names_supersedes_neither(tmp_path):
+    pool = Pool(tmp_path)
+    add(pool, tmp_path, 'year', 'eng')
+    add(pool, tmp_path, 'annee', 'fra')
+    add(pool, tmp_path, 'epingle', 'fra')
+    translate(pool, tmp_path, 'year@eng', 'troisieme')
+    assert all(shows(pool, 'annee@fra', 'epingle@fra', 'troisieme@fra').values())
+
+
+def test_translating_again_renames_after_a_documentation_edit(tmp_path):
+    pool = Pool(tmp_path)
+    add(pool, tmp_path, 'year', 'eng')
+    translate(pool, tmp_path, 'year@eng', 'an')
+    draft = tmp_path / 'an.md'
+    pool.bb('edit', 'an@fra', str(draft))
+    draft.write_text(draft.read_text().replace('an.', 'Autre texte.'))
+    assert pool.bb('edit', 'an@fra', str(draft), '-m', 'doc').returncode == 0
+    translate(pool, tmp_path, 'year@eng', 'annee')
+    assert shows(pool, 'an@fra', 'annee@fra') == {'an@fra': False, 'annee@fra': True}

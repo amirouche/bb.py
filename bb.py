@@ -5774,9 +5774,10 @@ def translate_save_step(hash_value: str, source_lang: str, source_mapping: str, 
     target language's current step of the same name in the same history
     (the translation of a previous version), when there is one: so the
     target name follows on to this version. With renames (bb translate),
-    a step under another name that translated the same source name comes
-    first otherwise: translating it again renames it. Else it starts the
-    target's lineage, so a second name never supersedes another.
+    otherwise the one other name that began as a translation of the same
+    source name: translating it again renames it. With no such name, or
+    several, it starts the target's lineage, so a name is never
+    superseded by guessing.
     """
     steps = lineage_index()['steps']
     source_step = lineage_step_for(hash_value, source_lang, mapping=source_mapping)
@@ -5789,8 +5790,11 @@ def translate_save_step(hash_value: str, source_lang: str, source_mapping: str, 
         named = [s for s in candidates if steps[s]['name'] == name]
         if not named and renames:
             origin = lineage_root_step(source_step)
-            named = [s for s in candidates if steps[s].get('translates') in steps
-                     and lineage_root_step(steps[s]['translates']) == origin]
+            # Where each name began: a later edit of its documentation translates nothing
+            began = {s: steps[lineage_root_step(s)].get('translates') for s in candidates}
+            named = [s for s in candidates if began[s] in steps and lineage_root_step(began[s]) == origin]
+            if len(named) > 1:
+                named = []  # several names could be meant: none is superseded
         candidates = named
         if candidates:
             previous = max(candidates, key=lambda s: (lineage_created(s), s))
@@ -5995,6 +5999,8 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
     target name was on an older version of this function's history (an
     edit in the source language left it waiting), it moves on to this
     version. Until then it stays where it was ("not yet translated").
+    Translating under another name renames the one name that came from
+    the same source name; otherwise it adds a name.
 
     Examples:
         bb translate abc123...@eng fra
