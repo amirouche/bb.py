@@ -194,3 +194,17 @@ def test_show_triple_at_ambiguous_and_unknown_mapping_prefix(tmp_path):
     show_res = pool.bb('show', f'0x{full_hash}@eng@0xfedcba987654')
     assert show_res.returncode != 0
     assert 'Error: Mapping not found' in show_res.stderr
+
+
+def test_tree_and_update_of_a_function_with_no_name_left_are_errors(tmp_path):
+    """bb remove NAME@lang can leave a function with no mapping: no traceback, no advice that cannot help"""
+    pool = Pool(tmp_path)
+    assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
+    func_hash = '0x' + pool.bb('search', 'resolve', 'double', '--hash').stdout.strip().removeprefix('0x')
+    assert pool.bb('remove', 'double@eng').returncode == 0
+
+    tree = pool.bb('tree', func_hash)
+    update = pool.bb('update', func_hash)
+
+    assert tree.returncode == 1 and 'Traceback' not in tree.stderr, tree.stderr
+    assert update.returncode == 1 and 'has no name in any language' in update.stderr, update.stderr

@@ -11013,8 +11013,10 @@ def command_update(identifier: str, comment: str | None = None, unreviewed: bool
     ```
     """
     root, lang = helper_parse_identifier(identifier)
-    lang = helper_require_language(lang or lineage_preferred_language(root) or helper_pick_language(root),
-                                   identifier)
+    lang = lang or lineage_preferred_language(root) or helper_pick_language(root)
+    if not lang:
+        print(f"Error: 0x{root[:12]}... has no name in any language: nothing to update", file=sys.stderr)
+        sys.exit(1)
     if comment is None:
         try:
             comment = input("Comment (press Enter to skip): ").strip()
