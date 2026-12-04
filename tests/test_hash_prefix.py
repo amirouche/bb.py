@@ -162,3 +162,20 @@ def test_a_hash_without_0x_is_refused_and_nothing_is_written(tmp_path):
     assert pool.bb('show', full + '@eng').returncode == 0
     assert 'double' in pool.bb('latest', 'double@eng').stdout
     assert 'Worklog' not in pool.bb('worklog', 'list').stdout
+
+
+def test_markers_carry_0x_and_bare_ones_are_refused(tmp_path):
+    pool = Pool(tmp_path)
+    full_hash, mapping = saved(pool.add('echo', ECHO_CODE))
+    draft, translation = tmp_path / 'draft.md', tmp_path / 'fra.md'
+    assert pool.bb('edit', 'echo@eng', str(draft)).returncode == 0
+    assert pool.bb('translate', 'echo@eng', 'fra', str(translation)).returncode == 0
+    assert '<!-- bb:parent 0x' in draft.read_text()
+    assert f'<!-- bb:translate 0x{full_hash}@eng@0x{mapping} fra -->' in translation.read_text()
+
+    draft.write_text(draft.read_text().replace('bb:parent 0x', 'bb:parent ').replace('return a', 'return [a]'))
+    refused = pool.bb('edit', 'echo@eng', str(draft), '-m', 'bare')
+    assert refused.returncode == 1 and 'bb:parent 0x' in refused.stderr, refused.stderr
+    translation.write_text(translation.read_text().replace('0x', ''))
+    refused = pool.bb('translate', 'echo@eng', 'fra', str(translation))
+    assert refused.returncode == 1 and 'bb:translate' in refused.stderr, refused.stderr
