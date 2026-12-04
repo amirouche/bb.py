@@ -6619,7 +6619,7 @@ def search_near_draft(path: str, lang: str) -> Dict[str, Any]:
                 others |= set(heads)
             spans.append((node, f"bb.ref('0x{heads[0] if heads else unknown}')"))
         tree = ast.parse(code_replace_spans(source, spans))
-        _, code, docstring, name_mapping, alias_mapping = code_normalize(tree, lang)
+        code, docstring, name_mapping, alias_mapping = code_normalize(tree, lang)
     except (OSError, SyntaxError, ValueError) as e:
         print(f"Error: cannot read {path} as a function: {e}", file=sys.stderr)
         sys.exit(1)
