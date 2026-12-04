@@ -137,7 +137,7 @@ def test_log_with_0x_hash_prefix(tmp_path):
     full_hash = hash_of(res)
 
     prefix = full_hash[:12]
-    log_res = pool.bb('log', f'0x{prefix}')
+    log_res = pool.bb('history', f'0x{prefix}')
     assert log_res.returncode == 0, log_res.stderr
     assert f'Hash: 0x{full_hash}' in log_res.stdout
 

@@ -69,7 +69,7 @@ def test_a_rename_supersedes_the_old_name(tmp_path):
     assert heads(pool, 'sign_in@eng') == [hash_of(renamed)]
     gone = pool.bb('search', 'resolve', 'login_page@eng')
     assert gone.returncode == 1 and 'No function found with name: login_page@eng' in gone.stderr
-    assert 'Rename: sign_in@eng' in pool.bb('log').stdout
+    assert 'Rename: sign_in@eng' in pool.bb('history').stdout
 
 
 def test_update_moves_every_name_of_a_shared_version(tmp_path):

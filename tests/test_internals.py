@@ -1804,13 +1804,13 @@ def test_log_says_who_signed(mock_bb_dir, monkeypatch, tmp_path, capsys):
     _pool_add("def one():\n    return 1\n")
     _become(monkeypatch, tmp_path, 'bob')
     _pool_add("def two():\n    return 2\n")
-    bb.command_log('one')
+    bb.command_history('one')
     assert "Signed: untrusted" in capsys.readouterr().out
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
     capsys.readouterr()
-    bb.command_log('one')
+    bb.command_history('one')
     assert "Signed: trusted" in capsys.readouterr().out
-    bb.command_log('two')
+    bb.command_history('two')
     assert "Signed: trusted" in capsys.readouterr().out  # his own key
 
 
@@ -1892,7 +1892,7 @@ def test_worklog_and_its_messages_are_signed(mock_bb_dir, monkeypatch, tmp_path,
     bb.command_worklog_show(f"{worklog_id}@fra")
     out = capsys.readouterr().out
     assert "Signed: untrusted" in out and "Message signed: trusted (bob@example.org)" in out
-    bb.command_log()
+    bb.command_history()
     assert "Signed: untrusted" in capsys.readouterr().out
 
     path = bb.worklog_message_path(worklog_id, 'eng', original)
@@ -2446,11 +2446,11 @@ def test_a_signature_is_verified_by_ssh_keygen_once(mock_bb_dir, monkeypatch, tm
 
     def log():
         verifications.clear(), reads.clear(), capsys.readouterr()
-        bb.command_log()
+        bb.command_history()
         return capsys.readouterr().out
 
     first = log()
-    assert first.count('Signed: trusted') == 6 and len(verifications) == 6  # three objects, three steps
+    assert first.count('Signed: trusted') == 9 and len(verifications) == 9  # three objects, mappings and steps
     assert len(reads) == 1  # who you trust is read once, not once per record
     assert log() == first and verifications == []
 
@@ -2475,6 +2475,6 @@ def test_a_signature_is_verified_by_ssh_keygen_once(mock_bb_dir, monkeypatch, tm
     # Someone else verifies for themselves, and trusts whom they trust
     _become(monkeypatch, tmp_path, 'bob')
     theirs = log()
-    assert theirs.count('Signed: untrusted') == 5 and len(verifications) == 6
+    assert theirs.count('Signed: untrusted') == 8 and len(verifications) == 9
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
-    assert log().count('Signed: trusted') == 5 and len(verifications) == 1
+    assert log().count('Signed: trusted') == 8 and len(verifications) == 1

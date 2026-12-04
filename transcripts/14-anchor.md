@@ -2,7 +2,7 @@
 
 ## Metadata
 - ID: 14
-- Feature: bb anchor stamp/upgrade/status/verify/snapshots, Anchored: in bb log, anchored: in bb show
+- Feature: bb anchor stamp/upgrade/status/verify/snapshots, Anchored: in bb history, anchored: in bb show
 - Date: 2026-11-23
 - Status: draft
 - Complexity: intermediate
@@ -81,20 +81,21 @@ Mapping hash: 0x0df0d09f8c9769983af92b4762bb81879d3c17e7ef3b08181073f6b43fc21fe2
 $ bb anchor status
 Complete: 0
 Pending: 0
-Not anchored: 3
+Not anchored: 4
 Snapshot: none (bb anchor stamp takes one)
 ```
 
 ### Step 2: Anchor them
 One request to the calendars covers every file. Each gets its proof next
 to it (hashes left out here). The last line is the snapshot: the list of
-these three files and their hashes, anchored with them.
+these four files and their hashes, anchored with them.
 
 ```bash
 $ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
-Anchored: 3 files, pending until a Bitcoin block holds them (in a few hours: bb anchor upgrade)
-Snapshot: <id> of 3 files (+3 -0), pending (bb anchor upgrade)
+Anchored: 4 files, pending until a Bitcoin block holds them (in a few hours: bb anchor upgrade)
+Snapshot: <id> of 4 files (+4 -0), pending (bb anchor upgrade)
 $ (cd $BB_DIRECTORY/pool && find . -name '*.ots' | sed -E 's/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/[0-9a-f]{64}/<hash>/' | sort)
+./created/<hash>/<hash>.json.pending.ots
 ./functions/<hash>/object.json.pending.ots
 ./lineage/<hash>.json.pending.ots
 ./mappings/<hash>/eng/<hash>.json.pending.ots
@@ -102,7 +103,7 @@ $ (cd $BB_DIRECTORY/pool && find . -name '*.ots' | sed -E 's/[0-9a-f]{2}\/[0-9a-
 
 ### Step 3: Only what is new is stamped
 A proof is made once. Later records are anchored when you next run
-`bb anchor stamp`: here a worklog and its message.
+`bb anchor stamp`: here a worklog, its message and the message's date.
 
 ```bash
 $ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | head -1
@@ -110,12 +111,12 @@ Nothing to anchor.
 $ bb worklog new greet@eng --message="Wrote a first greeting" | grep -c '^Worklog:'
 1
 $ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
-Anchored: 2 files, pending until a Bitcoin block holds them (in a few hours: bb anchor upgrade)
-Snapshot: <id> of 5 files (+2 -0), pending (bb anchor upgrade)
+Anchored: 3 files, pending until a Bitcoin block holds them (in a few hours: bb anchor upgrade)
+Snapshot: <id> of 7 files (+3 -0), pending (bb anchor upgrade)
 ```
 
 A snapshot holds what changed since the one before it: this second one
-lists two files and names the first.
+lists three files and names the first.
 
 ---
 
@@ -127,32 +128,32 @@ Bitcoin block holds it, a few hours later.
 ## Workflow
 
 ### Step 4: The log says where each record stands
-The function, its lineage step and the worklog each carry an `Anchored:`
-line under their date.
+The function, its mapping, its lineage step, the worklog and its message
+each carry an `Anchored:` line under their date.
 
 ```bash
 $ bb anchor status | head -3
 Complete: 0
-Pending: 5
+Pending: 7
 Not anchored: 0
-$ bb log greet | grep -c '^Anchored: pending'
-3
+$ bb history greet | grep -c '^Anchored: pending'
+5
 ```
 
 ### Step 5: Complete the proofs
 ```bash
 $ env BB_OTS="python3 ots_stand_in.py" bb anchor upgrade | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
-Completed: 5
+Completed: 7
 Still pending: 0
-Snapshot: <id> of 5 files (+2 -0), Bitcoin block 870000
+Snapshot: <id> of 7 files (+3 -0), Bitcoin block 870000
 $ bb anchor status | head -3
-Complete: 5 (Bitcoin block 870000)
+Complete: 7 (Bitcoin block 870000)
 Pending: 0
 Not anchored: 0
 $ (cd $BB_DIRECTORY/pool/functions && find . -name '*.ots' | sed -E 's/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/' | sort)
 ./<hash>/object.json.anchored.ots
 ./<hash>/object.json.pending.ots
-$ bb log greet | grep '^Anchored' | sort -u
+$ bb history greet | grep '^Anchored' | sort -u
 Anchored: Bitcoin block 870000
 ```
 
@@ -227,11 +228,11 @@ what later snapshots are anchored with.
 
 ```bash
 $ (env BB_OTS="python3 ots_stand_in.py" bb anchor stamp 2>/dev/null || true) | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
-Snapshot: <id> of 3 files (+1 -2), pending (bb anchor upgrade)
+Snapshot: <id> of 5 files (+1 -2), pending (bb anchor upgrade)
 $ (bb anchor snapshots 2>/dev/null || true) | grep -v 'Date:' | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/; s/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/worklog\/[0-9a-f-]{36}/worklog\/<uuid>/'
-Snapshot: <id> of 3 files (+3 -0), Bitcoin block 870000
-Snapshot: <id> of 5 files (+2 -0), Bitcoin block 870000
-Snapshot: <id> of 3 files (+1 -2), pending (bb anchor upgrade)
+Snapshot: <id> of 4 files (+4 -0), Bitcoin block 870000
+Snapshot: <id> of 7 files (+3 -0), Bitcoin block 870000
+Snapshot: <id> of 5 files (+1 -2), pending (bb anchor upgrade)
   removed: worklog/<uuid>/eng/<hash>/message.json
   removed: worklog/<uuid>/worklog.json
 ```
@@ -247,7 +248,7 @@ Snapshot: <id> of 3 files (+1 -2), pending (bb anchor upgrade)
 | `bb anchor upgrade` | Complete the pending proofs once a block holds them |
 | `bb anchor verify [X]` | Have the client check each complete proof against Bitcoin |
 | `bb anchor snapshots` | Every snapshot of the pool, and what each removed |
-| `bb log` | `Anchored:` under the date of each anchored record |
+| `bb history` | `Anchored:` under the date of each anchored record |
 | `bb show X@lang` | `# bb:` lines above the code: what is anchored (and signed) |
 
 ## Key Insights

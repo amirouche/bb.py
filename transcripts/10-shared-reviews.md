@@ -2,7 +2,7 @@
 
 ## Metadata
 - ID: 10
-- Feature: bb whoami signing-key, bb review do (signed), bb review list, bb trust publish/import, Signed: in bb log
+- Feature: bb whoami signing-key, bb review do (signed), bb review list, bb trust publish/import, Signed: in bb history
 - Date: 2026-11-05
 - Status: draft
 - Complexity: intermediate
@@ -88,7 +88,8 @@ To Bob they are, for now, signed by a stranger. `bb show` says the same
 above the code, of the function, the mapping shown and the step.
 
 ```bash
-$ env BB_STATE_DIRECTORY=bob bb log show_double | grep '^Signed'
+$ env BB_STATE_DIRECTORY=bob bb history show_double | grep '^Signed'
+Signed: untrusted (not a peer you trust: bb trust)
 Signed: untrusted (not a peer you trust: bb trust)
 Signed: untrusted (not a peer you trust: bb trust)
 $ env BB_STATE_DIRECTORY=bob bb show show_double@eng | grep -c '^# bb: .* signed: untrusted'
@@ -109,7 +110,8 @@ $ env BB_STATE_DIRECTORY=bob bb review list show_double@eng | tail -4 | head -1 
 trusted approve Alice
 $ env BB_STATE_DIRECTORY=bob bb run show_double@eng 3
 6
-$ env BB_STATE_DIRECTORY=bob bb log show_double | grep '^Signed'
+$ env BB_STATE_DIRECTORY=bob bb history show_double | grep '^Signed'
+Signed: trusted
 Signed: trusted
 Signed: trusted
 $ env BB_STATE_DIRECTORY=bob bb show show_double@eng | grep '^# bb: mapping' | cut -d' ' -f5-
@@ -142,7 +144,7 @@ Error: Refusing to run code you have not reviewed (1 function(s) to approve).
 |---------|---------|
 | `bb whoami signing-key PATH` | Sign your reviews with this SSH key (PATH.pub next to it) |
 | `bb review do X --comment=COMMENT` | Answer for security, correctness and readability: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
-| `bb review list X` | Every review of X, newest first, each with its id (`bb log 0x...` shows one): `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
+| `bb review list X` | Every review of X, newest first, each with its id (`bb history 0x...` shows one): `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
 | `bb trust publish` | Add yourself to the shared list of peers |
 | `bb trust import` | Copy peers from the shared list into yours, one by one |
 | `bb trust add/remove/list` | Manage your trusted peers directly |
