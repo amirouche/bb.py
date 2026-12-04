@@ -151,6 +151,28 @@ def test_a_definition_cannot_write_code_into_a_draft(tmp_path):
     assert not any(line.startswith('import') for line in shown.splitlines())
 
 
+def test_a_translation_settles_its_own_language_and_saving_it_again_is_a_no_op(tmp_path):
+    pool = Pool(tmp_path)
+    money = sense(pool, 'amount@eng', 'A sum of money.')
+    func = hash_of(add(pool, tmp_path, CHARGE))
+    somme = sense(pool, 'montant@fra', 'Une somme.')
+    leaf = tmp_path / 'charge.fra.md'
+    pool.bb('translate', 'charge@eng', 'fra', str(leaf))
+    text = leaf.read_text()
+    assert '# bb: term amount: amount@eng: A sum of money.' in text
+    leaf.write_text(text.replace('- charge -> \n', '- charge -> facturer\n')
+                    .replace('- amount -> \n', '- amount -> montant\n'))
+    saved = pool.bb('translate', 'charge@eng', 'fra', str(leaf))
+    assert saved.returncode == 0 and f'Term: montant -> 0x{somme}' in saved.stdout, saved.stderr
+    assert list(mapping_files(tmp_path, func, 'fra').values())[0]['terms'] == {'montant': somme}
+    steps = len(steps_of(tmp_path))
+    sense(pool, 'facturer@fra', 'Demander un paiement.')
+    again = pool.bb('translate', 'charge@eng', 'fra', str(leaf))
+    assert again.returncode == 0 and len(steps_of(tmp_path)) == steps, again.stderr
+    refused = pool.bb('translate', 'charge@eng', 'fra', str(leaf), '--pick', f'montant=0x{money}')
+    assert refused.returncode == 1 and 'not of fra' in refused.stderr
+
+
 def test_senses_are_content_addressed_and_listed(tmp_path):
     pool = Pool(tmp_path)
     money = sense(pool, 'amount@eng', 'A sum of money.')
