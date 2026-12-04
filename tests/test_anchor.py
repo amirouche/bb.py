@@ -5,6 +5,7 @@ The proofs are read by bb itself (anchor_parse, anchor_state); the client
 that makes them is replaced here by a stand-in writing the same format.
 """
 import hashlib
+import re
 import json
 import sys
 
@@ -86,6 +87,23 @@ def _add(tmp_path, source="def one():\n    return 1\n", name='one.py'):
     bb.code_add(f"{path}@eng")
 
 
+def _put(path, kind, proof):
+    """Write a proof next to a file, under the name bb gives it."""
+    target = bb.anchor_new_proof_path(path, kind, proof)
+    target.write_bytes(proof)
+    return target
+
+
+def _drop(path, kind):
+    for proof in bb.anchor_proofs(path, kind):
+        proof.unlink()
+
+
+def _kinds(paths):
+    """The names of proof files without their ids."""
+    return sorted(re.sub(r'\.[0-9a-f]{16}\.(?=(anchored|pending)\.ots$)', '.', path.name) for path in paths)
+
+
 def _states():
     return sorted(bb.anchor_state(path)[0] for path in bb.anchor_list_files())
 
@@ -121,26 +139,31 @@ def test_anchor_state_tells_pending_complete_and_stale(tmp_path):
     record = tmp_path / 'record.json'
     record.write_bytes(b"a\n")
     assert bb.anchor_state(record) == ('none', None)
-    bb.anchor_pending_path(record).write_bytes(REAL_PENDING_PROOF)
+    _put(record, 'pending', REAL_PENDING_PROOF)
     assert bb.anchor_state(record) == ('pending', None)
-    assert bb.anchor_proof_path(record).name == 'record.json.pending.ots'
+    assert _kinds([bb.anchor_proof_path(record)]) == ['record.json.pending.ots']
     # The anchored proof speaks once there is one, the pending one stays
     complete = HEADER + hashlib.sha256(b"a\n").digest() + bitcoin(b'\xf0\x8c\x35')
-    bb.anchor_anchored_path(record).write_bytes(complete)
+    _put(record, 'anchored', complete)
     assert bb.anchor_state(record) == ('complete', 870000)
     assert bb.anchor_describe(record) == "Bitcoin block 870000"
-    assert bb.anchor_proof_path(record).name == 'record.json.anchored.ots'
+    assert _kinds([bb.anchor_proof_path(record)]) == ['record.json.anchored.ots']
     record.write_bytes(b"b\n")
     assert bb.anchor_state(record) == ('stale', None)
-    bb.anchor_anchored_path(record).write_bytes(b'garbage')
+    _drop(record, 'anchored')
+    _put(record, 'anchored', b'garbage')
     assert bb.anchor_state(record) == ('unreadable', None)
     # An anchored proof no block attests is not one
     record.write_bytes(b"a\n")
-    bb.anchor_anchored_path(record).write_bytes(REAL_PENDING_PROOF)
+    _drop(record, 'anchored')
+    _put(record, 'anchored', REAL_PENDING_PROOF)
     assert bb.anchor_state(record) == ('unreadable', None)
     # A pending proof alone is read for what it holds
-    bb.anchor_anchored_path(record).unlink()
-    bb.anchor_pending_path(record).write_bytes(complete)
+    _drop(record, 'anchored')
+    _drop(record, 'pending')
+    _put(record, 'pending', complete)
+    # Of two proofs, the one saying the most speaks
+    _put(record, 'pending', REAL_PENDING_PROOF)
     assert bb.anchor_state(record) == ('complete', 870000)
 
 
@@ -151,8 +174,8 @@ def test_anchor_stamps_only_what_has_no_proof(mock_bb_dir, tmp_path, stand_in, c
     assert "Anchored: 4 files" in capsys.readouterr().out
     assert _states() == ['pending'] * 4
     proofs = {path: bb.anchor_proof_path(path).read_bytes() for path in bb.anchor_list_files()}
-    # The client's FILE.ots became FILE.pending.ots: nothing else is left
-    assert {path.name.split('.json')[-1] for path in bb.storage_get_bb_directory().rglob('*.ots')} == {'.pending.ots'}
+    # The client's FILE.ots became FILE.<id>.pending.ots: nothing else is left
+    assert {name.split('.json')[-1] for name in _kinds(bb.storage_get_bb_directory().rglob('*.ots'))} == {'.pending.ots'}
 
     bb.command_anchor()
     assert "Nothing to anchor." in capsys.readouterr().out
@@ -190,8 +213,8 @@ def test_anchor_upgrade_adds_the_anchored_proof_and_leaves_the_pending_one(mock_
     upgraded = _proofs()
     assert all(upgraded[path] == proof for path, proof in stamped.items())
     covered = [*bb.anchor_list_files(), *bb.storage_get_bb_directory().glob('anchor/*.json')]
-    assert sorted(set(upgraded) - set(stamped)) == sorted(bb.anchor_anchored_path(path) for path in covered)
-    assert all(bb.anchor_pending_path(path).exists() for path in bb.anchor_list_files())
+    assert sorted(set(upgraded) - set(stamped)) == sorted(p for path in covered for p in bb.anchor_proofs(path, 'anchored'))
+    assert all(len(bb.anchor_proofs(path, 'pending')) == 1 for path in bb.anchor_list_files())
     assert not list(bb.storage_get_bb_directory().rglob('*.bak'))
     assert not list(bb.storage_get_bb_directory().rglob('*.json.ots'))
 
@@ -269,13 +292,13 @@ def test_rm_takes_the_proofs_along(mock_bb_dir, tmp_path, stand_in):
     _add(tmp_path)
     bb.command_anchor()
     bb.command_remove('one@eng')
-    assert [path.name for path in bb.storage_get_pool_directory().rglob('*.ots')] == ['object.json.pending.ots']
+    assert _kinds(bb.storage_get_pool_directory().rglob('*.ots')) == ['object.json.pending.ots']
     # The anchored proof goes too
     _add(tmp_path, "def two():\n    return 2\n", 'two.py')
     bb.command_anchor()
     bb.command_anchor(upgrade=True)
     bb.command_remove('two@eng')
-    assert sorted(path.name for path in bb.storage_get_pool_directory().rglob('*.ots')) == [
+    assert _kinds(bb.storage_get_pool_directory().rglob('*.ots')) == [
         'object.json.anchored.ots', 'object.json.anchored.ots',
         'object.json.pending.ots', 'object.json.pending.ots']
 

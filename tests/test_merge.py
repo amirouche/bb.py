@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 
+from tests.test_anchor import STAND_IN
 from tests.test_import_by_name import BB, Pool
 
 DOUBLE = 'def double(n):\n    """Twice n."""\n    return 2 * n\n'
@@ -118,3 +119,25 @@ def test_one_mapping_written_from_two_orders_merges(tmp_path):
                           '    return one() + two()\n')
         assert result.returncode == 0, result.stderr
     validate(merge(tmp_path, *pools))
+
+
+# The real client puts a nonce of its own in each proof: so does this stand-in, so that two stamps differ
+NONCE_STAND_IN = (STAND_IN
+                  .replace("proof(path, PENDING)", "proof(path, b'\\xf0\\x10' + os.urandom(16) + PENDING)")
+                  .replace("digest = f.read()[len(HEADER):len(HEADER) + 32]", "old = f.read()")
+                  .replace("f.write(HEADER + digest + ", "f.write(old[:-len(PENDING)] + "))
+
+
+def test_two_people_anchoring_the_same_files_merge(tmp_path):
+    stand_in = tmp_path / 'ots.py'
+    stand_in.write_text(NONCE_STAND_IN)
+    pools = same_function(tmp_path, BB_OTS=f'{sys.executable} {stand_in}')
+    for pool in pools:
+        for step in ('stamp', 'upgrade'):
+            result = pool.bb('anchor', step)
+            assert result.returncode == 0, result.stderr
+    merged = merge(tmp_path, *pools)
+    validate(merged)
+    status = merged.bb('anchor', 'status')
+    assert status.returncode == 0, status.stdout + status.stderr
+    assert 'Pending: 0' in status.stdout
