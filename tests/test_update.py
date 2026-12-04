@@ -186,6 +186,36 @@ def test_update_runs_no_check_on_a_body_nobody_approved(tmp_path):
     assert updated.returncode == 0 and marker.exists(), updated.stderr
 
 
+def test_update_without_checks_needs_review_too(tmp_path):
+    """No check runs, still nobody moves to code they have not read; its own rewrites count within the update"""
+    import subprocess
+    import sys
+    from tests.test_import_by_name import BB
+    pool, _, _ = chain(tmp_path)  # top -> mid -> qux, none with checks, qux edited
+    top = current(pool, 'top')
+    other = Pool(tmp_path)
+    other.env = {**pool.env, 'BB_STATE_DIRECTORY': str(tmp_path / 'other-state')}
+
+    refused = other.bb('update', 'top@eng', '-m', 'catch up')
+    assert refused.returncode == 1 and 'review first: bb review 0x' in refused.stderr, refused.stdout + refused.stderr
+    assert current(other, 'top') == top
+
+    for name in ('qux', 'mid', 'top'):  # top reaches the older qux and mid it was saved with
+        for identifier in [f'{name}@eng'] + [f'0x{h}' for h in older(pool, name)]:
+            subprocess.run([sys.executable, str(BB), 'review', identifier], input='y\n' * 9, text=True,
+                           capture_output=True, env=other.env, check=True)
+    updated = other.bb('update', 'top@eng', '-m', 'catch up')
+    assert updated.returncode == 0, updated.stderr
+    assert 'Updated 2 function(s)' in updated.stdout
+
+
+def older(pool, name):
+    """The superseded versions of name."""
+    import json
+    found = json.loads(pool.bb('search', name, '--all', '--json').stdout)
+    return [r['hash'].removeprefix('0x') for r in found if r['name'] == name and not r['current']]
+
+
 def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_path):
     """A rewrite of swapped code would be saved under a new hash it matches: the swap could no longer be told"""
     import json

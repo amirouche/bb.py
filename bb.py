@@ -10181,23 +10181,25 @@ def code_hash_rewritten(new_code: str, checks: List[str]) -> str:
 
 
 def update_check_rewritten(base: str, new_hash: str, new_code: str, checks: List[str],
-                           unreviewed: bool = False) -> List[str]:
+                           unreviewed: bool = False, rewrites: Set[str] = frozenset()) -> List[str]:
     """
-    Run the checks of a rewrite before it is saved; the failures, one line each.
+    What stands against saving a rewrite, one line each: what is not reviewed, else the failed checks.
 
     Like bb edit, nothing runs that you have not approved: the rewrite
     imports pool functions and so do its checks. Those not approved are
     reported as failures (bb review them), unless unreviewed. The rewrite
     is the body of base with other references, and the checks call it:
     base must be approved or yours as well. The versions it leaves do not
-    run and need no approval.
+    run and need no approval, and neither do rewrites: the versions this
+    update made from approved code, changing only references. A rewrite
+    without checks asks the same: nobody moves to code they have not read.
     """
     needed = {base}
     for dep in code_extract_dependencies(new_code):
         needed.update(code_resolve_dependencies(dep))
     for check_hash in checks:
         needed.update(code_resolve_dependencies(check_hash))
-    missing = sorted(needed - review_approvals(list(needed)) - review_load_authored())
+    missing = sorted(needed - review_approvals(list(needed)) - review_load_authored() - set(rewrites))
     if missing and not unreviewed:
         return ["not run, review first: " + ', '.join(f"bb review 0x{h}" for h in missing)]
     results = check_run_all(new_hash, checks, source=new_code, like=base)
@@ -10227,7 +10229,9 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
     a declared fork (bb edit --fork) is another function, never moved to. One comment goes on every new version.
 
     Like bb edit, a rewrite is saved only when the checks of the function
-    pass with the new versions it uses. One that fails is not saved: it
+    pass with the new versions it uses. With or without checks, the
+    function and what it would use must be reviewed (bb review) or yours,
+    unless --dangerously-unreviewed. One that fails either is not saved: it
     stays on the version it has, its callers stay as they were, and the
     rest is updated anyway. What failed is printed, and bb update exits
     with status 1; bb edit the function to adapt it, then update again.
@@ -10304,7 +10308,8 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
             new_code = ast.unparse(code_swap_refs(ast.parse(code), swaps))
             checks = object_load_checks(base)
             result = code_hash_rewritten(new_code, checks)
-            problems = update_check_rewritten(base, result, new_code, checks, unreviewed) if checks else []
+            problems = update_check_rewritten(base, result, new_code, checks, unreviewed,
+                                              rewrites={new for _, new in rewritten})
             if problems and result != base:
                 failed.append((base, result, problems))
                 done[step_id] = step_id
@@ -10359,7 +10364,9 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
         print(f"  waits: {wait}")
     if failed:
         sys.stdout.flush()  # what was updated comes before what was not
-        print(f"Not updated, a check failed ({len(failed)}):", file=sys.stderr)
+        unread = any(p.startswith("not run, review first") for _, _, problems in failed for p in problems)
+        why = "to review first, or a check failed" if unread else "a check failed"
+        print(f"Not updated, {why} ({len(failed)}):", file=sys.stderr)
         for old, new, problems in failed:
             print(f"  {helper_function_label(old)}: 0x{old[:12]}... stays; its update would be 0x{new[:12]}...",
                   file=sys.stderr)
@@ -11573,7 +11580,7 @@ def _build_parser():
     update_parser.add_argument('identifier', help='Function to update (name@lang, or a hash or prefix 0x...)')
     update_parser.add_argument('--comment', '-m', default=None, help='Comment for the new versions (asked when omitted)')
     update_parser.add_argument('--dangerously-unreviewed', action='store_true',
-                               help='Run checks even on unreviewed functions they import')
+                               help='Update to unreviewed functions, and run checks on them')
 
     refactor_parser = subparsers.add_parser('refactor', help='Replace a dependency in a function')
     refactor_parser.add_argument('what', help='Function hash (0x...) to modify')
