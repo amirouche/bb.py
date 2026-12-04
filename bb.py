@@ -4475,6 +4475,11 @@ def lineage_waiting(step_id: str) -> List[str]:
     Returns:
         Sorted language codes (the M above), [] when S is up to date
     """
+    return sorted({lang for lang, _ in lineage_newer_elsewhere(step_id)})
+
+
+def lineage_newer_elsewhere(step_id: str) -> Set[Tuple[str, str]]:
+    """(language, function) of each newer version step_id waits for (see lineage_waiting)."""
     index = lineage_index()
     steps = index['steps']
     record = steps[step_id]
@@ -4496,14 +4501,14 @@ def lineage_waiting(step_id: str) -> List[str]:
             stands_for(here['translates'])
         node = None if here['relation'] == 'fork' else here.get('from')
     functions = {steps[s]['function'] for s in same}
-    langs = set()
+    newer = set()
     for other in index['current']:
         other_record = steps[other]
         if other_record['lang'] == record['lang'] or other in same or other_record['function'] in functions:
             continue
         if same & lineage_ancestors(other, forks=False):
-            langs.add(other_record['lang'])
-    return sorted(langs)
+            newer.add((other_record['lang'], other_record['function']))
+    return newer
 
 
 def lineage_name_for(func_hash: str, lang: str, alias: str = None) -> Optional[str]:
@@ -5609,6 +5614,11 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
         listed = {r['hash'] for r in results if r['outdated'] or r['behind']}
         tops = [r for r in results if r['hash'] in listed
                 and not any(user in listed for user in index['importers'].get(r['hash'], []))]
+        blocked = [r for r in tops if r['waits']]
+        tops = [r for r in tops if not r['waits']]
+        if blocked:
+            print("Translate what these wait for before updating them: "
+                  + ', '.join(f"{r['name']}@{r['lang']}" for r in blocked))
         if tops:
             print("To bring them all up to date in one step:")
             for r in tops:
@@ -8977,14 +8987,15 @@ def helper_display_names(func_hash: str) -> Dict[str, str]:
 
 
 def check_run_all(func_hash: str, checks: List[str], source: str = None,
-                  like: str = None) -> List[Tuple[str, str, str]]:
+                  like: str = None, cache: Dict[str, Callable] = None) -> List[Tuple[str, str, str]]:
     """
     Run checks against a function, already approved: results for check_report.
 
     With source and like, the function is code not saved yet (see
     code_load_normalized). Callers make sure everything that runs was approved.
+    A cache shared between calls lets one unsaved function use another.
     """
-    cache: Dict[str, Callable] = {}
+    cache = {} if cache is None else cache
     try:
         implementation = code_load_normalized(func_hash, cache, source=source, like=like)
     except ValueError as e:
@@ -10197,7 +10208,8 @@ def code_hash_rewritten(new_code: str, checks: List[str]) -> str:
 
 
 def update_check_rewritten(base: str, new_hash: str, new_code: str, checks: List[str],
-                           unreviewed: bool = False, rewrites: Set[str] = frozenset()) -> List[str]:
+                           unreviewed: bool = False, planned: Dict[str, str] = None,
+                           cache: Dict[str, Callable] = None) -> List[str]:
     """
     What stands against saving a rewrite, one line each: what is not reviewed, else the failed checks.
 
@@ -10206,19 +10218,26 @@ def update_check_rewritten(base: str, new_hash: str, new_code: str, checks: List
     reported as failures (bb review them), unless unreviewed. The rewrite
     is the body of base with other references, and the checks call it:
     base must be approved or yours as well. The versions it leaves do not
-    run and need no approval, and neither do rewrites: the versions this
-    update made from approved code, changing only references. A rewrite
+    run and need no approval, and neither do those planned ({hash: code}):
+    the versions this update makes from approved code, changing only
+    references, not saved yet (cache holds them loaded). A rewrite
     without checks asks the same: nobody moves to code they have not read.
     """
+    planned = planned or {}
     needed = {base}
-    for dep in code_extract_dependencies(new_code):
-        needed.update(code_resolve_dependencies(dep))
+    queue = code_extract_dependencies(new_code)
+    while queue:
+        dep = queue.pop()
+        if dep in planned:
+            queue += code_extract_dependencies(planned[dep])
+        else:
+            needed.update(code_resolve_dependencies(dep))
     for check_hash in checks:
         needed.update(code_resolve_dependencies(check_hash))
-    missing = sorted(needed - review_approvals(list(needed)) - review_load_authored() - set(rewrites))
+    missing = sorted(needed - review_approvals(list(needed)) - review_load_authored())
     if missing and not unreviewed:
         return ["not run, review first: " + ', '.join(f"bb review 0x{h}" for h in missing)]
-    results = check_run_all(new_hash, checks, source=new_code, like=base)
+    results = check_run_all(new_hash, checks, source=new_code, like=base, cache=cache)
     return [f"{status} {name}: {detail}" if detail else f"{status} {name}"
             for status, name, detail in results if status != 'PASS']
 
@@ -10244,16 +10263,15 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
     current versions, no declared fork) is left as it is, with a warning;
     a declared fork (bb edit --fork) is another function, never moved to. One comment goes on every new version.
 
-    Like bb edit, a rewrite is saved only when the checks of the function
-    pass with the new versions it uses. With or without checks, the
-    function and what it would use must be reviewed (bb review) or yours,
-    unless --dangerously-unreviewed. One that fails either is not saved: it
-    stays on the version it has, its callers stay as they were, and the
-    rest is updated anyway. What failed is printed, and bb update exits
-    with status 1; bb edit the function to adapt it, then update again.
-
-    What is newer in another language only cannot be paid here: each
-    translation waited for is printed (`waits:`), exit status 0.
+    All or nothing, for the whole tree. The rewrites are planned and
+    checked first, and saved only when nothing is missing:
+    - translations: nothing used, at any depth, has something newer that
+      is not in NAME's language (NAME itself included);
+    - reviews: what each rewrite would use is reviewed (bb review) or
+      yours, checks or not, unless --dangerously-unreviewed;
+    - checks: those of every rewritten function pass.
+    Otherwise everything missing is listed and nothing is saved, exit
+    status 1; 0 when there was nothing to save but a translation to wait for.
 
     ```
     bb update app@eng -m "use the new layout everywhere"
@@ -10266,7 +10284,11 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
             comment = input("Comment (press Enter to skip): ").strip()
         except EOFError:
             comment = ""
+    dry = True  # first plan and check everything, then save
     done: Dict[str, str] = {}
+    planned: Dict[str, str] = {}  # step: the function its name would move to
+    codes: Dict[str, str] = {}  # planned function: its code
+    cache: Dict[str, Callable] = {}
     rewritten: List[Tuple[str, str]] = []
     failed: List[Tuple[str, str, List[str]]] = []
 
@@ -10278,7 +10300,7 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
         if still:
             return next((s for s in start if s in still), still[0])
         heads = sorted({steps[s]['function'] for s in reached})
-        if len(heads) > 1:
+        if len(heads) > 1 and dry:
             print(f"Warning: {helper_function_label(func_hash)} has {len(heads)} current versions; "
                   f"keeping the one in use (0x{func_hash[:12]}...)", file=sys.stderr)
         return reached[0] if len(heads) == 1 else None
@@ -10315,7 +10337,7 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
             if end is None:
                 continue
             new_step = update(end, stack + (base,))
-            new_dep = lineage_index()['steps'][new_step]['function']
+            new_dep = planned.get(new_step) or lineage_index()['steps'][new_step]['function']
             follows[new_dep] = new_step
             if new_dep != dep:
                 swaps[dep] = new_dep
@@ -10324,12 +10346,13 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
             new_code = ast.unparse(code_swap_refs(ast.parse(code), swaps))
             checks = object_load_checks(base)
             result = code_hash_rewritten(new_code, checks)
-            problems = update_check_rewritten(base, result, new_code, checks, unreviewed,
-                                              rewrites={new for _, new in rewritten})
-            if problems and result != base:
-                failed.append((base, result, problems))
-                done[step_id] = step_id
-                return step_id
+            if dry and result != base:
+                problems = update_check_rewritten(base, result, new_code, checks, unreviewed, codes, cache)
+                if problems:
+                    failed.append((base, result, problems))
+                else:
+                    codes[result] = new_code
+                    planned[step_id] = result
             def keep(other):
                 """This name moves, and the names of base in lang that follow the same steps without a pin."""
                 if lineage_step_id(other) == step_id:
@@ -10340,7 +10363,7 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
                 return all(dep not in theirs and (other.get('follows') or {}).get(dep) == recorded.get(dep)
                            for dep in swaps)
 
-            if result != base:
+            if result != base and not dry:
                 with contextlib.redirect_stdout(io.StringIO()):  # its own Hash: lines would mislead
                     refactor_save(base, result, new_code, checks, comment, swaps, keep=keep, follows=follows)
                 rewritten.append((base, result))
@@ -10357,39 +10380,52 @@ def command_update(identifier: str, comment: str = None, unreviewed: bool = Fals
               f"(bb translate it, or update it in a language it has)", file=sys.stderr)
         sys.exit(1)
     root_step = end_step(root, start) or start[0]
-    new_step = update(root_step)
-    new_root = lineage_index()['steps'][new_step]['function']
-    waits = [helper_describe_wait(*wait[1:]) for wait in lineage_waits(new_step)]
-    if not rewritten and not failed:
-        if not waits:
-            print(f"{helper_function_label(root)} is up to date: nothing to save")
-            return
+    update(root_step)
+    def missing_translations() -> List[str]:
+        """The waits this update cannot settle: a newer version it makes itself needs no translation."""
+        steps = lineage_index()['steps']
+        asked = [(name, here, newer, lineage_current_steps(here, name, func_hash))
+                 for func_hash, name, newer, here in lineage_waits(root_step)]
+        asked += [(name, lang, newer, [root_step]) for newer in lineage_waiting(root_step)]
+        found = set()
+        for waited, here, newer, on in asked:
+            functions = {f for step_id in on if step_id in steps
+                         for other, f in lineage_newer_elsewhere(step_id) if other == newer}
+            if not functions <= set(codes):
+                found.add(helper_describe_wait(waited, newer, here))
+        return sorted(found)
+
+    waits = missing_translations()
+    would = bool(planned or failed)
+    if waits and not would:
         print(f"{helper_function_label(root)}: nothing to save until a translation is made")
         for wait in waits:
             print(f"  waits: {wait}")
         return
-    if rewritten:
-        print(f"Updated {len(rewritten)} function(s), deepest first:")
-        for old, new in rewritten:
-            print(f"  {helper_function_label(new)}: 0x{old[:12]}... -> 0x{new[:12]}...")
-        print("Drafts open on these functions are now stale: write them again.")
-    else:
-        print("Nothing updated.")
-    print(f"Hash: 0x{new_root}")
-    for wait in waits:
-        print(f"  waits: {wait}")
-    if failed:
-        sys.stdout.flush()  # what was updated comes before what was not
-        unread = any(p.startswith("not run, review first") for _, _, problems in failed for p in problems)
-        why = "to review first, or a check failed" if unread else "a check failed"
-        print(f"Not updated, {why} ({len(failed)}):", file=sys.stderr)
+    if waits or failed:
+        print(f"Nothing saved: bb update {name}@{lang} needs all of this first.", file=sys.stderr)
+        for wait in waits:
+            print(f"  waits: {wait}", file=sys.stderr)
         for old, new, problems in failed:
-            print(f"  {helper_function_label(old)}: 0x{old[:12]}... stays; its update would be 0x{new[:12]}...",
-                  file=sys.stderr)
+            print(f"  {helper_function_label(old)}: 0x{old[:12]}... -> 0x{new[:12]}...", file=sys.stderr)
             for problem in problems:
                 print(f"    {problem}", file=sys.stderr)
-        print("Edit them to adapt (bb edit NAME@lang), then update again.", file=sys.stderr)
+        print("Translate (bb translate), review (bb review) or adapt (bb edit) them, then update again.",
+              file=sys.stderr)
         sys.exit(1)
+    if not would:
+        print(f"{helper_function_label(root)} is up to date: nothing to save")
+        return
+    dry = False
+    done.clear()
+    planned.clear()
+    new_step = update(root_step)
+    new_root = lineage_index()['steps'][new_step]['function']
+    print(f"Updated {len(rewritten)} function(s), deepest first:")
+    for old, new in rewritten:
+        print(f"  {helper_function_label(new)}: 0x{old[:12]}... -> 0x{new[:12]}...")
+    print("Drafts open on these functions are now stale: write them again.")
+    print(f"Hash: 0x{new_root}")
 
 
 def refactor_base(dep_hash: str, info: Optional[Dict[str, Any]]) -> str:

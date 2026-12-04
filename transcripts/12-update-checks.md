@@ -8,7 +8,7 @@
 - Complexity: advanced
 
 ## Overview
-`bb update` rewrites outdated functions onto the current versions of what they use, as if each were edited and saved unchanged. Saving through `bb edit` needs the checks to pass, and so does an update. A function whose check fails with the new version is not saved: it stays on the version it has, with the failing check printed and exit status 1. Everything else is still updated. This transcript has a `count_distinct` that counted on `sort_numbers` dropping duplicates, then fixes the sort.
+`bb update` rewrites outdated functions onto the current versions of what they use, as if each were edited and saved unchanged. Saving through `bb edit` needs the checks to pass, and so does an update. An update is all or nothing: when one function's check fails with the new version, nothing is saved, the failing check is printed and the exit status is 1. This transcript has a `count_distinct` that counted on `sort_numbers` dropping duplicates, then fixes the sort.
 
 ## Prerequisites
 - `bb` installed and in PATH
@@ -150,31 +150,27 @@ Name: top (eng)
 
 # Chapter 3: The Update That Is Refused
 
-`bb update dashboard@eng` would move `top` and `count_distinct`. With the new sort, `count_distinct([1, 1, 2])` is 3 and its check fails, so that one stays where it is. `top` has no checks and moves, and `dashboard` follows `top` alone. The failure is printed and the exit status is 1, so the command is wrapped to keep going and to show both outputs.
+`bb update dashboard@eng` would move `top`, `count_distinct` and `dashboard`. With the new sort, `count_distinct([1, 1, 2])` is 3 and its check fails, so none of them is saved, `top` included. The failure is printed and the exit status is 1, so the command is wrapped to keep going and to show both outputs.
 
 ## Workflow
 
 ### Step 5: Update, and see what could not be
 ```bash
 $ (bb update dashboard@eng -m "follow the fix" 2>&1 || true) | sed 's/0x[0-9a-f]\{64\}/HASH/; s/0x[0-9a-f]\{12\}\.\.\./HASH.../g'
-Updated 2 function(s), deepest first:
-  top: HASH... -> HASH...
-  dashboard: HASH... -> HASH...
-Drafts open on these functions are now stale: write them again.
-Hash: HASH
-Not updated, a check failed (1):
-  count_distinct: HASH... stays; its update would be HASH...
+Nothing saved: bb update dashboard@eng needs all of this first.
+  count_distinct: HASH... -> HASH...
     FAIL check_count_distinct: assertion failed: count_distinct([1, 1, 2]) == 2 (3 == 2)
-Edit them to adapt (bb edit NAME@lang), then update again.
+Translate (bb translate), review (bb review) or adapt (bb edit) them, then update again.
 ```
 
 ### Step 6: What is left behind is listed
-`dashboard` runs, with the old `count_distinct` and the new `top`. `count_distinct` is still outdated, and so is the dashboard that uses it.
+`dashboard` runs as before, on the versions it had. All three are still behind.
 
 ```bash
 $ bb search --outdated | grep '^Name:' | sort
 Name: count_distinct (eng)
 Name: dashboard (eng)
+Name: top (eng)
 $ yes | bb review dashboard@eng > /dev/null
 $ bb run dashboard@eng 3,1,1,1,2
 distinct 3 top 3
@@ -229,11 +225,11 @@ PASS check_count_distinct
 ```
 
 ### Step 8: Now the update goes through
-Only `dashboard` is behind, on the old `count_distinct`.
+`top` and `dashboard` move together, onto the fixed sort and the adapted `count_distinct`.
 
 ```bash
 $ bb update dashboard@eng -m "follow count_distinct" | head -1
-Updated 1 function(s), deepest first:
+Updated 2 function(s), deepest first:
 $ bb search --outdated | tail -1
 No matches found: nothing outdated
 $ yes | bb review dashboard@eng > /dev/null

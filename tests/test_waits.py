@@ -57,6 +57,26 @@ def test_an_edit_of_ones_own_does_not_wait_for_what_it_left(tmp_path):
     assert 'not yet translated to fra' not in pool.bb('search', 'doubler').stdout
 
 
+def test_one_waiting_branch_keeps_the_whole_tree_from_updating(tmp_path):
+    pool = double_in_two_languages(tmp_path)
+    pool.add('triple', 'def triple(n):\n    """Thrice."""\n    return n * 3\n')
+    translate(pool, tmp_path, 'triple@eng', 'b.fra.md', {'triple': 'tripler', 'n': 'nombre'})
+    source = tmp_path / 'deux.py'
+    source.write_text('import bb\ndoubler = bb.resolve("doubler")\ntripler = bb.resolve("tripler")\n\n\n'
+                      'def deux(n):\n    """Deux."""\n    return doubler(n) + tripler(n)\n')
+    func = hash_of(pool.bb('add', f'{source}@fra'))
+    change(pool, tmp_path, 'tripler@fra', 'nombre * 3', 'nombre * 30')  # can be paid
+    change(pool, tmp_path, 'double@eng', 'n * 2', 'n * 20')  # waits for French
+    pool_files = tmp_path / 'bb' / 'pool'
+    before = sorted(pool_files.rglob('*.json'))
+
+    refused = pool.bb('update', 'deux@fra', '-m', 'x')
+    assert refused.returncode == 1, refused.stdout
+    assert 'Nothing saved' in refused.stderr and 'doubler, newer in eng' in refused.stderr, refused.stderr
+    assert sorted(pool_files.rglob('*.json')) == before
+    assert func in pool.bb('latest', 'deux@fra').stdout.replace('0x', '')
+
+
 def test_callers_wait_for_a_translation(tmp_path):
     pool = Pool(tmp_path)
     old = hash_of(pool.add('parse_date', 'def parse_date(text):\n    """Break."""\n    return text.split("-")\n'))
