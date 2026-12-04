@@ -424,8 +424,8 @@ def foo(x):
     new_tree = bb.code_replace_bb_calls(tree, alias_mapping, name_mapping)
     result = ast.unparse(new_tree)
 
-    # helper(x) should become bb.ref('abc123')(x)
-    assert "bb.ref('abc123')(x)" in result
+    # helper(x) should become bb.ref('0xabc123')(x)
+    assert "bb.ref('0xabc123')(x)" in result
     assert "helper" not in result
 
 
@@ -574,7 +574,7 @@ def test_normalize_ast_with_bb_import():
     helper_hash = "abc123" + "0" * 58
     code = f"""
 import bb
-helper = bb.ref('{helper_hash}')
+helper = bb.ref('0x{helper_hash}')
 
 def foo(x):
     \"\"\"Process with helper\"\"\"
@@ -587,7 +587,7 @@ def foo(x):
 
     # The import goes: the pool function is referred to where it is used
     assert "bb.pool" not in code_without_doc and "helper" not in code_without_doc
-    assert f"return bb.ref('{helper_hash}')(_bb_v_1)" in code_with_doc
+    assert f"return bb.ref('0x{helper_hash}')(_bb_v_1)" in code_with_doc
 
     # Should track alias
     assert alias_mapping[helper_hash] == "helper"
@@ -597,9 +597,9 @@ def test_normalize_names_a_pool_function_once_in_any_form():
     """An import, a bb.ref binding and a bb.ref call of the same function hash alike"""
     helper_hash = "abc123" + "0" * 58
     forms = [
-        f"import bb\nhelper = bb.ref('{helper_hash}')\n\ndef foo(x):\n    return helper(x)\n",
-        f"helper = bb.ref('{helper_hash}')\n\ndef foo(x):\n    return helper(x)\n",
-        f"import bb\n\ndef foo(x):\n    return bb.ref('{helper_hash}')(x)\n",
+        f"import bb\nhelper = bb.ref('0x{helper_hash}')\n\ndef foo(x):\n    return helper(x)\n",
+        f"helper = bb.ref('0x{helper_hash}')\n\ndef foo(x):\n    return helper(x)\n",
+        f"import bb\n\ndef foo(x):\n    return bb.ref('0x{helper_hash}')(x)\n",
     ]
     hashes = {bb.code_compute_function_hash(bb.code_normalize(ast.parse(f), "eng")[1]) for f in forms}
     assert len(hashes) == 1
@@ -1151,7 +1151,7 @@ def test_a_stored_check_without_assert_is_an_error_when_its_checks_run(mock_bb_d
 def test_review_closure_includes_check_dependencies(mock_bb_dir):
     """A check's own imports must be approved too"""
     helper = _pool_add("def six():\n    return 6\n")
-    check = _pool_add(f"import bb\nsix = bb.ref('{helper}')\n\n"
+    check = _pool_add(f"import bb\nsix = bb.ref('0x{helper}')\n\n"
                       f"def check_double(f):\n    assert f(3) == six()\n")
     func = _pool_add("def double(x):\n    return x * 2\n", checks=[check])
     assert set(bb.review_closure(func)) == {func, helper, check}
@@ -1259,7 +1259,7 @@ def test_show_edit_and_compile_refuse_code_that_does_not_match_its_hash(mock_bb_
 def test_edit_runs_nothing_without_checks_and_checks_need_reviewed_imports(mock_bb_dir):
     """bb edit runs nothing without checks; with checks, not pool functions you have not reviewed"""
     helper = _pool_add("def six():\n    return 6\n")
-    implementation = (f"## Implementation\n\n```python def\nimport bb\nsix = bb.ref('{helper}')\n\n"
+    implementation = (f"## Implementation\n\n```python def\nimport bb\nsix = bb.ref('0x{helper}')\n\n"
                       f"def twelve():\n    return six() * 2\n```\n")
     assert bb.edit_prepare(implementation, 'eng')['results'] == []  # saved without running
 
@@ -1275,10 +1275,10 @@ def test_edit_runs_nothing_without_checks_and_checks_need_reviewed_imports(mock_
 def test_review_order_puts_dependencies_and_checks_first(mock_bb_dir):
     """Levels follow the dependency order; a function's checks come before it"""
     helper = _pool_add("def six():\n    return 6\n")
-    check = _pool_add(f"import bb\nsix = bb.ref('{helper}')\n\n"
+    check = _pool_add(f"import bb\nsix = bb.ref('0x{helper}')\n\n"
                       f"def check_double(f):\n    assert f(3) == six()\n")
     leaf = _pool_add("def two():\n    return 2\n")
-    func = _pool_add(f"import bb\ntwo = bb.ref('{leaf}')\n\n"
+    func = _pool_add(f"import bb\ntwo = bb.ref('0x{leaf}')\n\n"
                      f"def double(x):\n    return x * two()\n", checks=[check])
 
     levels = bb.review_order(func)
@@ -1290,7 +1290,7 @@ def test_review_order_puts_dependencies_and_checks_first(mock_bb_dir):
 def test_review_require_refuses_unreviewed_code(mock_bb_dir, capsys):
     """bb run and bb compile stop unless the function and its dependencies are approved"""
     leaf = _pool_add("def two():\n    return 2\n")
-    func = _pool_add(f"import bb\ntwo = bb.ref('{leaf}')\n\ndef four():\n    return two() * 2\n")
+    func = _pool_add(f"import bb\ntwo = bb.ref('0x{leaf}')\n\ndef four():\n    return two() * 2\n")
 
     bb.review_save_state({func})
     with pytest.raises(SystemExit):
@@ -2060,8 +2060,8 @@ def test_find_similar_survives_an_extra_early_variable(mock_bb_dir):
 def test_objects_record_their_normalization(mock_bb_dir):
     """New objects say which normalization produced them; old ones read as version 1"""
     func = _pool_add("def one():\n    return 1\n")
-    assert bb.object_load(func)['normalization'] == bb.NORMALIZATION_VERSION == 4
-    assert bb.object_normalization(func) == 4
+    assert bb.object_load(func)['normalization'] == bb.NORMALIZATION_VERSION == 5
+    assert bb.object_normalization(func) == 5
 
     legacy = _save_legacy_inner_import('random')
     assert bb.object_normalization(legacy) == 1
@@ -2222,7 +2222,7 @@ def test_search_compare_tells_namesakes_apart_by_their_checks(mock_bb_dir, capsy
 @pytest.mark.parametrize('name', ["x):\n    import os\n    return (0", "x; import os", "a.b", "class", "", "1x", 7, None])
 def test_denormalize_refuses_mapping_names_that_are_not_identifiers(name):
     """ast.unparse writes names verbatim: a mapping's name must not be able to become code"""
-    code = normalize_code_for_test("def _bb_v_0(_bb_v_1):\n    return bb.ref('" + 'a' * 64 + "')(_bb_v_1)")
+    code = normalize_code_for_test("def _bb_v_0(_bb_v_1):\n    return bb.ref('0x" + 'a' * 64 + "')(_bb_v_1)")
     with pytest.raises(bb.MappingAlteredError, match="Mapping altered"):
         bb.code_denormalize(code, {'_bb_v_0': 'double', '_bb_v_1': name}, {'a' * 64: 'helper'})
     with pytest.raises(bb.MappingAlteredError, match="Mapping altered"):
@@ -2418,7 +2418,7 @@ def test_a_signing_error_saves_unsigned_never_half_a_save(mock_bb_dir, monkeypat
 def test_search_describe_asks_how_a_function_uses_the_pool_once(mock_bb_dir, monkeypatch, capsys):
     """search_uses reads the mapping of every name: once per function, not per field and per dependency"""
     first, second = _pool_add("def one():\n    return 1\n"), _pool_add("def two():\n    return 2\n")
-    caller = _pool_add(f"import bb\none = bb.ref('{first}')\ntwo = bb.ref('{second}')\n\n\n"
+    caller = _pool_add(f"import bb\none = bb.ref('0x{first}')\ntwo = bb.ref('0x{second}')\n\n\n"
                        "def both():\n    return one() + two()\n")
     calls = []
     real = bb.search_uses

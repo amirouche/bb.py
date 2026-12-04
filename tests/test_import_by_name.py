@@ -53,7 +53,7 @@ def test_a_name_resolves_to_its_one_current_version_and_follows_edits(tmp_path):
     four_times = hash_of(saved)
     assert pool.run(four_times, 3) == '12'
     stored = (tmp_path / 'bb' / 'pool' / 'functions' / four_times[:2] / four_times[2:] / 'object.json').read_text()
-    assert f"bb.ref('{first}')" in stored  # stored by hash
+    assert f"bb.ref('0x{first}')" in stored  # stored by hash
     assert "double = bb.resolve('double')" in pool.bb('show', 'quadruple@eng').stdout  # shown by name
 
     # A new version of double: the name now resolves to it; quadruple keeps the version it was saved with
@@ -76,7 +76,7 @@ def test_two_unrelated_functions_with_one_name_are_refused_with_both_listed(tmp_
     assert refused.returncode == 1
     assert "2 functions answer to 'helper'" in refused.stderr
     assert f'--pick helper=0x{one[:12]}' in refused.stderr and f'--pick helper=0x{two[:12]}' in refused.stderr
-    chosen = pool.edit('user', f'import bb\nhelper = bb.ref("{two}")\n\n\ndef user(n):\n    """Use helper."""\n'
+    chosen = pool.edit('user', f'import bb\nhelper = bb.ref("0x{two}")\n\n\ndef user(n):\n    """Use helper."""\n'
                        '    return helper(n)\n')
     assert chosen.returncode == 0 and pool.run(hash_of(chosen), 4) == '40'
 

@@ -53,7 +53,7 @@ def test_two_names_share_one_code_and_each_follows_its_own_edits(tmp_path):
     assert pool.bb('update', 'show_register@eng', '-m', 'catch up').returncode == 0
     assert heads(pool, 'show_login@eng') == callers
     assert heads(pool, 'show_register@eng') != callers
-    assert f"bb.ref('{register}')" in json.dumps(pool.bb('show', 'show_register@eng').stdout) or \
+    assert f"bb.ref('0x{register}')" in json.dumps(pool.bb('show', 'show_register@eng').stdout) or \
         "register_page = bb.resolve('register_page')" in pool.bb('show', 'show_register@eng').stdout
     assert 'out of date' not in pool.bb('show', 'show_register@eng').stdout
     assert f'saving picks 0x{login[:12]}' in pool.bb('show', 'show_login@eng').stdout

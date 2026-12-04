@@ -165,7 +165,7 @@ Both `sort_numbers` are in the pool, one superseded and one current. `compare` p
 ```python
 import bb
 
-old_sort = bb.ref("abf0b9b3f5ca7f1d720c40937ec805492a8a0ddcc5235c0abb12177e56701921")
+old_sort = bb.ref("0xabf0b9b3f5ca7f1d720c40937ec805492a8a0ddcc5235c0abb12177e56701921")
 new_sort = bb.resolve("sort_numbers")
 
 

@@ -100,14 +100,14 @@ def test_names_show_debt_and_editing_pays_it_while_pins_stay(tmp_path):
     set_code(draft, QUX.format(1))
     v1 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '-m', 'v1'))
     pool.edit('app', APP)
-    pinned = 'import bb\nqux = bb.ref("{}")\n\n\ndef keep(n):\n    """Keep."""\n    return qux(n) + 0\n'.format(v1)
+    pinned = 'import bb\nqux = bb.ref("0x{}")\n\n\ndef keep(n):\n    """Keep."""\n    return qux(n) + 0\n'.format(v1)
     pool.edit('keep', pinned)
     set_code(draft, QUX.format(2))
     v2 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '-m', 'v2'))
     # app is behind: listed as debt; keep pinned v1 on purpose: not listed
     outdated = pool.bb('search', '--outdated').stdout
     assert 'app' in outdated and 'keep' not in outdated.split('Search Results')[1].split('\n', 2)[2]
-    assert f"qux = bb.ref('{v1}')" in pool.bb('show', 'keep@eng').stdout
+    assert f"qux = bb.ref('0x{v1}')" in pool.bb('show', 'keep@eng').stdout
     # Editing app (no change of its own) brings it up to date
     app_draft = tmp_path / 'app.md'
     pool.bb('edit', 'app@eng', str(app_draft))
