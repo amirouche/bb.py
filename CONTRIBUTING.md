@@ -30,7 +30,7 @@ Lint the code (CI does too):
 uv run ruff check .
 ```
 
-Check types (CI reports them without failing, until none are left):
+Check types (CI does too):
 ```bash
 uv run ty check bb.py
 ```
@@ -74,7 +74,7 @@ This command outputs all CLI commands, their arguments, and usage patterns in a 
 - `make check` — run all tests
 - `make check-with-coverage` — run tests with coverage report (generates `htmlcov/`)
 - `make lint` — check the code with ruff
-- `make types` — check types with ty (not yet clean)
+- `make types` — check types with ty
 - `make miss` — list functions below 80% coverage, least covered first
 - `make clean` — remove generated files (htmlcov, .coverage, __pycache__)
 

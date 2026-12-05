@@ -11,7 +11,7 @@ help: ## Show this help message with all available targets
 lint: ## Check the code with ruff
 	@uv run ruff check .
 
-types: ## Check types with ty (not yet clean)
+types: ## Check types with ty
 	@uv run ty check bb.py
 
 check: ## Run pytest tests
