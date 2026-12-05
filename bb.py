@@ -270,7 +270,7 @@ def code_latest_name(node: ast.AST) -> Optional[str]:
     return None
 
 
-def code_replace_spans(source_code: str, spans: List[Tuple[ast.AST, str]]) -> str:
+def code_replace_spans(source_code: str, spans: List[Tuple[Any, str]]) -> str:
     """Replace the source of each node with its text (AST columns count UTF-8 bytes)."""
     lines = source_code.splitlines(keepends=True)
     for node, text in sorted(spans, key=lambda span: (span[0].lineno, span[0].col_offset), reverse=True):
@@ -627,13 +627,13 @@ def code_clear_locations(tree: ast.AST):
     """Set all line and column information to None"""
     for node in ast.walk(tree):
         if hasattr(node, 'lineno'):
-            node.lineno = None
+            node.lineno = None  # ty: ignore[invalid-assignment]
         if hasattr(node, 'col_offset'):
-            node.col_offset = None
+            node.col_offset = None  # ty: ignore[invalid-assignment]
         if hasattr(node, 'end_lineno'):
-            node.end_lineno = None
+            node.end_lineno = None  # ty: ignore[invalid-assignment]
         if hasattr(node, 'end_col_offset'):
-            node.end_col_offset = None
+            node.end_col_offset = None  # ty: ignore[invalid-assignment]
 
 
 def code_extract_docstring(function_def: Union[ast.FunctionDef, ast.AsyncFunctionDef]) -> Tuple[str, Union[ast.FunctionDef, ast.AsyncFunctionDef]]:
@@ -1881,8 +1881,8 @@ def command_glossary_show(identifier: str):
         print(f"No sense of {name}@{lang}.")
     for sense_hash in senses:
         print(f"0x{sense_hash}  {glossary_describe(sense_hash)}")
-        signed = ', '.join(signature_describe(*found) for found in glossary_signatures(sense_hash)
-                           if found[0] != 'unsigned')
+        signed = ', '.join(filter(None, (signature_describe(*found) for found in glossary_signatures(sense_hash)
+                                         if found[0] != 'unsigned')))
         if signed:
             print(f"    signed: {signed}")
         for use in glossary_uses(lang):
@@ -1918,7 +1918,7 @@ def code_save(hash_value: str, lang: str, normalized_code: str, docstring: str,
         The mapping hash
     """
     object_save(hash_value, normalized_code)
-    previous = glossary_current_step(hash_value, lang, name_mapping.get('_bb_v_0'))
+    previous = glossary_current_step(hash_value, lang, name_mapping.get('_bb_v_0', ''))
     mapping_hash = mapping_save(hash_value, lang, docstring, name_mapping, alias_mapping, comment, pinned=pinned,
                                 terms=terms)
     index = lineage_index()
@@ -1965,13 +1965,13 @@ def lineage_save_new(func_hash: str, lang: str, mapping_hash: str, comment: str 
 def _ast_unparser_class():
     """The class behind ast.unparse, or None: private, and loaded lazily by Python 3.14."""
     try:
-        from _ast_unparse import Unparser  # Python 3.14
+        from _ast_unparse import Unparser  # Python 3.14  # ty: ignore[import-not-found]
         return Unparser
     except ImportError:
         return getattr(ast, '_Unparser', None)
 
 
-class _ReadableUnparser(_ast_unparser_class() or object):
+class _ReadableUnparser(_ast_unparser_class() or object):  # ty: ignore[unsupported-base]
     """
     ast.unparse for display: strings holding newlines are written as
     triple-quoted literals, as people write them (a stylesheet, a
@@ -2909,7 +2909,7 @@ def review_list_shared(func_hash: str) -> List[Dict[str, Any]]:
         # count as that key's verdict.
         status = 'invalid'
         if placed_right:
-            status = signature_status(path, REVIEW_SIGNATURE_NAMESPACE, record['public_key'], email)[0]
+            status = signature_status(path, REVIEW_SIGNATURE_NAMESPACE, record['public_key'], str(email))[0]
         record.update(id=path.stem, status=status)
         reviews.append(record)
     current = review_pick_current(reviews)
@@ -3366,6 +3366,7 @@ def command_review(identifier: str, comment: str = ""):
             if missing:
                 print(f"Checks cannot run yet: {len(missing)} other function(s) are not approved.")
             else:
+                assert results is not None  # nothing is missing
                 answer = review_ask("Run its checks?")
                 if answer is None or answer == 'q':
                     print("Review paused. Approvals so far are saved.")
@@ -3434,6 +3435,7 @@ def review_run_checks(func_hash: str, reviewed: set) -> bool:
     if missing:
         print(f"Checks not run: {len(missing)} function(s) still need your approval.")
         return True
+    assert results is not None  # nothing is missing
     return check_report(results)
 
 
@@ -3923,7 +3925,8 @@ def command_anchor(identifier: str | None = None, upgrade: bool = False, verify:
         return bool(broken)
 
     if status:
-        heights = sorted(states[path][1] for path in records if states[path][0] == 'complete')
+        heights = sorted(height for state, height in (states[path] for path in records)
+                         if state == 'complete' and height is not None)
         blocks = ""
         if heights:
             blocks = (f" (Bitcoin block {heights[0]})" if heights[0] == heights[-1] else
@@ -3963,7 +3966,9 @@ def command_anchor(identifier: str | None = None, upgrade: bool = False, verify:
             with tempfile.TemporaryDirectory() as directory:
                 copies = [Path(directory) / f"{index}.ots" for index in range(len(batch))]
                 for path, copy in zip(batch, copies, strict=True):
-                    shutil.copyfile(anchor_proof_path(path), copy)
+                    proof_path = anchor_proof_path(path)
+                    assert proof_path is not None  # a pending file has a proof
+                    shutil.copyfile(proof_path, copy)
                 result = anchor_run(['upgrade'] + [str(copy) for copy in copies])
                 anchor_relay(result, expected=('Calendar ', 'Failed! Timestamp not complete', 'Success!', 'Got '))
                 for path, copy in zip(batch, copies, strict=True):
@@ -4725,8 +4730,9 @@ def command_worklog_show(identifier: str):
         print(line)
     # The message shown has its own signature: a translation may be someone else's
     message_hash = next(h for h, text in worklog['messages'][shown_lang] if text == message)
-    described = ', '.join(signature_describe(*found) for found in
-                          worklog_message_signatures(worklog['uuid'], shown_lang, message_hash) if found[0] != 'unsigned')
+    described = ', '.join(filter(None, (signature_describe(*found) for found in
+                                        worklog_message_signatures(worklog['uuid'], shown_lang, message_hash)
+                                        if found[0] != 'unsigned')))
     if described:
         print(f"Message signed: {described}")
     print()
@@ -5130,12 +5136,12 @@ def lineage_newer_elsewhere(step_id: str) -> Set[Tuple[str, str]]:
     same: Set[str] = set()
 
     def stands_for(node):
-        while node in steps and node not in same:
+        while node and node in steps and node not in same:
             same.add(node)
             node = steps[node].get('translates')
 
     node, seen, translated = step_id, set(), False
-    while node in steps and node not in seen:
+    while node and node in steps and node not in seen:
         seen.add(node)
         here = steps[node]
         if here['function'] == record['function']:
@@ -5197,7 +5203,7 @@ def lineage_end_steps(func_hash: str, lang: str, alias: str | None = None, step:
     has several ends; [] when no current version is left.
     """
     steps = lineage_index()['steps']
-    if step in steps and steps[step]['function'] == func_hash \
+    if step and step in steps and steps[step]['function'] == func_hash \
             and (steps[step]['lang'] == lang or not lineage_steps_on(func_hash, lang)):
         reached = lineage_reach([step])
     elif lineage_steps_on(func_hash, lang):
@@ -6014,7 +6020,7 @@ def search_describe(index: Dict[str, Any], func_hash: str, approved: Set[str],
     on = lineage_current_steps(lang, name, func_hash) if lang else []
     root = lineage_root_step(on[0]) if on else None
     forks = len(head_counts.get((lang, name, root), ())) if root else 0
-    relatives = search_relatives(index, func_hash, lang, name, compared) if on else []
+    relatives = search_relatives(index, func_hash, lang, name, compared) if on and lang and name else []
     # Asked once: each call reads the mapping of every name of the function
     uses = search_uses(function)
     named = len({(use['lang'], use['name']) for use in uses})
@@ -6173,7 +6179,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
         results = [r for r in results if r['pinned']]
     if outdated:
         results = [r for r in results if r['outdated'] or r['behind'] or r['untranslated'] or r['waits']]
-    if uses_hash:
+    if uses_hash and uses:
         results = [r for r in results if r['hash'] in index['importers'].get(uses_hash, [])
                    and search_uses_under_name(index['functions'][r['hash']], uses_hash, uses)]
     results.sort(key=lambda r: (r['created'], r['hash']), reverse=True)
@@ -6472,7 +6478,7 @@ def translate_save_step(hash_value: str, source_lang: str, source_mapping: str, 
 
 
 def translate_previous_step(hash_value: str, source_lang: str, source_mapping: str, target_lang: str,
-                            name: str, renames: bool = True) -> Tuple[Optional[str], Optional[str]]:
+                            name: Optional[str], renames: bool = True) -> Tuple[Optional[str], Optional[str]]:
     """(the source's step, the target step a translation called name comes after), see translate_save_step."""
     steps = lineage_index()['steps']
     source_step = lineage_step_for(hash_value, source_lang, mapping=source_mapping)
@@ -6600,7 +6606,8 @@ def translate_tree_render(plan: Dict[str, Any], target_lang: str, root_label: st
 def translate_tree_split(text: str) -> Dict[str, str]:
     """{function hash: its section} of a translate --tree file; a section starts at its bb:translate line."""
     lines = text.split('\n')
-    starts = [i for i, ln in enumerate(lines) if TRANSLATE_MARKER_RE.match(ln.strip())]
+    markers = [(i, m.group(1)) for i, ln in enumerate(lines) if (m := TRANSLATE_MARKER_RE.match(ln.strip()))]
+    starts = [i for i, _ in markers]
     sections = {}
     for n, start in enumerate(starts):
         end = starts[n + 1] if n + 1 < len(starts) else len(lines)
@@ -6610,7 +6617,7 @@ def translate_tree_split(text: str) -> Dict[str, str]:
                 end -= 1
             if lines[end - 1].startswith('# '):
                 end -= 1
-        sections[TRANSLATE_MARKER_RE.match(lines[start].strip()).group(1)] = '\n'.join(lines[start:end])
+        sections[markers[n][1]] = '\n'.join(lines[start:end])
     return sections
 
 
@@ -7440,7 +7447,8 @@ def command_audit(as_json: bool = False):
         near = {other: corpus[other] for other in corpus if other != func_hash and alike(func_hash, other)}
         # The reasons, as seen from the first of your functions in the pair
         for r in search_near_rank(corpus[func_hash], near):
-            pairs.setdefault(tuple(sorted((func_hash, r['hash']))), dict(r, first=func_hash, second=r['hash']))
+            one, two = sorted((func_hash, r['hash']))
+            pairs.setdefault((one, two), dict(r, first=func_hash, second=r['hash']))
 
     def told(func_hash: str) -> Dict[str, Any]:
         function = functions[func_hash]
@@ -7473,7 +7481,7 @@ def code_pinned_refs(source_code: str) -> Set[str]:
         tree = ast.parse(source_code)
     except SyntaxError:
         return set()
-    return {code_ref_hash(node) for node in ast.walk(tree) if code_ref_hash(node)}
+    return {found for node in ast.walk(tree) if (found := code_ref_hash(node))}
 
 
 def code_uses_bb(tree: ast.AST) -> bool:
@@ -7580,7 +7588,8 @@ def helper_refuse_unused_picks(picks: Optional[Dict[str, str]], searched: Set[st
     reference it was meant for would be saved on another function without
     a word. searched holds the names where resolves (bb.resolve("NAME")).
     """
-    unused = sorted(set(picks or {}) - searched)
+    picks = picks or {}
+    unused = sorted(set(picks) - searched)
     if unused:
         print(f"Error: --pick={', --pick='.join(f'{name}=0x{picks[name]}' for name in unused)}: nothing in {where} is "
               f"written bb.resolve(\"{unused[0]}\")"
@@ -7661,7 +7670,9 @@ def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tup
     searched: Dict[str, str] = {}
     edits = []
     for node in tree.body:
-        name = code_latest_name(node.value) if isinstance(node, ast.Assign) else None
+        if not isinstance(node, ast.Assign):
+            continue
+        name = code_latest_name(node.value)
         if name is None or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
             continue
         choice = resolve_choose(name, node.targets[0].id, lang, earlier, picks)
@@ -7765,7 +7776,7 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
         if isinstance(node, ast.ImportFrom) and node.module == 'bb.pool':
             problems.append(f"  line {node.lineno}: {BB_POOL_IMPORT_HINT}")
         name = code_latest_name(node)
-        if name is None:
+        if name is None or not isinstance(node, ast.Call):  # a name is only read off a call
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in BB_NAME_CALLS
                     and isinstance(node.func.value, ast.Name) and node.func.value.id == 'bb'):
                 problems.append(f"  line {node.lineno}: {ast.unparse(node)}: write \"NAME\" or \"NAME@LANG\" "
@@ -7903,7 +7914,7 @@ def code_pretty_expression(node: ast.AST, indent: int, width: int = CODE_DISPLAY
         return out
 
     if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
-        brackets = {ast.ListComp: '[]', ast.SetComp: '{}', ast.GeneratorExp: '()'}[type(node)]
+        brackets = '[]' if isinstance(node, ast.ListComp) else '{}' if isinstance(node, ast.SetComp) else '()'
         return parts(brackets[0], [item(node.elt)] + clauses(node.generators), brackets[1])
     if isinstance(node, ast.DictComp):
         return parts('{', [f"{item(node.key)}: {item(node.value)}"] + clauses(node.generators), '}')
@@ -8031,6 +8042,7 @@ def code_show_pool_names(source_code: str, lang: str, pinned: Iterable[str] = ()
         ends = sorted({steps[s]['function'] for s in end_steps})
         if not ends:
             return f"# bb: no current version is called {name}\n{alias} = bb.ref('0x{func_hash}')"
+        name = name or alias
         if len(ends) > 1:
             lines = [f"# bb: the lineage of 0x{func_hash[:12]}... has {len(ends)} ends: saving asks which (or --pick)"]
             lines += [f"# bb:   {line}" for line in resolve_describe_candidates(name, lang, ends)]
@@ -8519,7 +8531,9 @@ def markdown_parse_section(lines: List[Tuple[str, str]], where: str) -> Dict[str
             continue
         # Opening fence: collect the whole block
         opening = line
-        info = _EDIT_FENCE_RE.match(line).group(2)
+        fence = _EDIT_FENCE_RE.match(line)
+        assert fence is not None  # a fence is what opens a block
+        info = fence.group(2)
         j = i + 1
         while lines[j][1] != 'close':
             j += 1
@@ -8900,7 +8914,7 @@ def helper_record_note(label: str, path: Path, signatures: List[Tuple[str, str]]
         parts.append(f"anchored: {anchored}")
     described = [signature_describe(*found) for found in signatures if found[0] != 'unsigned']
     if described:
-        parts.append(f"signed: {', '.join(described)}")
+        parts.append(f"signed: {', '.join(filter(None, described))}")
     return f"# bb: {label} {'; '.join(parts)}" if parts else None
 
 
@@ -9243,7 +9257,7 @@ def command_tree(identifier: str, as_json: bool = False):
         lang = preferred_langs[0]
 
     index = storage_pool_index()
-    tree = _tree_build(hash_value, lang, set(), index, name=helper_identifier_name(identifier))
+    tree = _tree_build(hash_value, lang or '', set(), index, name=helper_identifier_name(identifier))
     if as_json:
         helper_print_json(tree)
         return
@@ -9523,7 +9537,7 @@ def code_execute_source(source_code: str, lang: str) -> Callable:
     namespace: Dict[str, Any] = {}
     cache: Dict[str, Callable] = {}
     namespace['bb'] = code_load_refs(tree, cache)
-    body = []
+    body: List[ast.stmt] = []
     for node in tree.body:
         if isinstance(node, ast.Import) and [(a.name, a.asname) for a in node.names] == [('bb', None)]:
             continue  # bb is bb.ref, bound above
@@ -9553,7 +9567,7 @@ def check_has_assert(code: str) -> bool:
     return any(isinstance(node, ast.Assert) for node in ast.walk(tree))
 
 
-def check_explain(source: str, check: Callable, error: AssertionError,
+def check_explain(source: Optional[str], check: Callable, error: AssertionError,
                   names: Dict[str, str] | None = None) -> str:
     """
     Say why a check failed, from the assert that raised.
@@ -9582,7 +9596,7 @@ def check_explain(source: str, check: Callable, error: AssertionError,
         return detail
     line, scope = found.tb_lineno, found.tb_frame
     node = next((n for n in ast.walk(tree)
-                 if isinstance(n, ast.Assert) and n.lineno <= line <= n.end_lineno), None)
+                 if isinstance(n, ast.Assert) and n.lineno <= line <= (n.end_lineno or n.lineno)), None)
     if node is None:
         return detail  # raised by something the check called
 
@@ -9593,7 +9607,7 @@ def check_explain(source: str, check: Callable, error: AssertionError,
     def show(expression: ast.expr) -> str:
         shown = copy.deepcopy(expression)
         for name in ast.walk(shown):
-            if isinstance(name, ast.Name) and name.id in (names or {}):
+            if isinstance(name, ast.Name) and names and name.id in names:
                 name.id = names[name.id]
         return ast.unparse(shown)
 
@@ -9725,6 +9739,7 @@ def code_load_normalized(func_hash: str, cache: Dict[str, Callable] | None = Non
     else:
         # A version not saved yet: a rewrite is the code of the one it rewrites
         # with other references, so that one must be what its hash names
+        assert like is not None  # source comes with what it rewrites
         object_check_hash(like)
     # Nothing but the code decides what runs: no mapping is read, and no field of
     # object.json outside the hash
@@ -9843,6 +9858,7 @@ def command_validate_checks(identifier: str | None = None, unreviewed: bool = Fa
             not_reviewed.append((func_hash, len(missing)))
             continue
         print(f"{helper_function_label(func_hash)} 0x{func_hash}")
+        assert results is not None  # nothing is missing
         if not check_report(results, indent="  "):
             failed = True
         print()
@@ -9938,7 +9954,7 @@ def edit_marker_step(marker: Optional[str], lang: str, name: str | None = None) 
 def edit_describe_step(step_id: Optional[str]) -> str:
     """A lineage step for messages: its function hash and a short step id."""
     record = lineage_index()['steps'].get(step_id or '')
-    if record is None:
+    if record is None or step_id is None:
         return f'0x{step_id}' if step_id else 'nothing'
     return f"0x{record['function']} (step 0x{step_id[:12]}...)"
 
@@ -10272,6 +10288,7 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
     """
     name, _, requested_lang = identifier.partition('@')
     is_hash = helper_is_hash(name)
+    original: Dict[str, Any]
     if not is_hash and name.isidentifier() and not helper_find_heads_by_name(name)[0]:
         if not requested_lang:
             print(f"Error: '{name}' is a new function: give its language, e.g. bb edit {name}@eng",
@@ -10334,7 +10351,7 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
             for shown in [parsed['implementation']] + parsed['checks']:
                 shown['source'], searched = code_annotate_pool_names(
                     shown['source'], lang, lineage_step_references(shown.get('parent')), picks, pending)
-                shown['source'] = glossary_preview(shown, lang, term_picks or {}, picks, glossary)
+                shown['source'] = glossary_preview(shown, lang, term_picks or {}, picks or {}, glossary)
                 report['searched'].update(searched)
             heading = next((line[2:].strip() for line in edited.split('\n') if line.startswith('# ')), original['title'])
             print(markdown_render_edit(heading, parsed['implementation'], parsed['checks']), end='')
@@ -10458,7 +10475,7 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
         helper_refuse_unused_picks(picks, set(plan.get('resolved', {})), file or path)
     # A pick is given by the name searched for (bb.resolve("NAME")), whatever the code calls it (the alias)
     chosen = {func_hash for name, func_hash in plan.get('resolved', {}).items()
-              if name in (picks or {}) and func_hash.startswith(picks[name])}
+              if picks and name in picks and func_hash.startswith(picks[name])}
     moves = {id(s): picked_steps(s, p) for s, p in [(section, prepared)] + plan['checks']}
 
     if (prepared['hash'] == hash_value and unchanged(section, prepared)
@@ -10510,13 +10527,15 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
         except EOFError:
             comment = ""
 
+    saved_lang: str = lang
+
     def rewrite_file(func_hash, step_id):
         """The file now drafts from step_id, the step just saved, so editing can go on in it."""
         if file is None:
             return
-        saved = edit_load_section(func_hash, lang, edit_section_name(section, prepared))
+        saved = edit_load_section(func_hash, saved_lang, edit_section_name(section, prepared))
         saved['parent'] = step_id or saved['parent']
-        saved_checks = [edit_load_section(c, lang) for c in object_load_checks(func_hash)]
+        saved_checks = [edit_load_section(c, saved_lang) for c in object_load_checks(func_hash)]
         with open(file, 'w', encoding='utf-8') as f:
             f.write(markdown_render_edit(saved['title'], saved, saved_checks))
 
@@ -11170,7 +11189,7 @@ def command_update(identifier: str, comment: str | None = None, unreviewed: bool
         steps = lineage_index()['steps']
         asked = [(used, here, newer, lineage_current_steps(here, used, func_hash))
                  for func_hash, used, newer, here in lineage_waits(root_step)]
-        asked += [(name, lang, newer, [root_step]) for newer in lineage_waiting(root_step)]
+        asked += [(str(name), str(lang), newer, [root_step]) for newer in lineage_waiting(root_step)]
         found = set()
         for waited, here, newer, on in asked:
             functions = {f for step_id in on if step_id in steps
