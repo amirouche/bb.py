@@ -8715,17 +8715,56 @@ def mapping_load(func_hash: str, lang: str, mapping_hash: str) -> Tuple[str, Dic
             data.get('comment', ''))
 
 
+# Damaged mappings already warned about, so that each is told once
+_MAPPING_WARNED: Set[Path] = set()
+
+
+def mapping_problem(data: Any) -> Optional[str]:
+    """
+    Why data does not have the shape of a mapping, or None.
+
+    Only the shape, which every command relies on. A name that is a string
+    but no identifier loads, and is refused where code would be built from
+    it (code_check_mapping_names).
+    """
+    if not isinstance(data, dict):
+        return "it is not a JSON object"
+    for kind, names in (('name', data.get('name_mapping')), ('alias', data.get('alias_mapping', {}))):
+        if not isinstance(names, dict) or not all(isinstance(name, str) for name in names.values()):
+            return f"its {kind} mapping is not an object of names"
+    if '_bb_v_0' not in data['name_mapping']:
+        return "it has no name for the function"
+    return None
+
+
 def mapping_load_json(func_hash: str, lang: str, mapping_hash: str) -> Dict[str, Any]:
-    """Load the raw mapping data ({} when missing or unreadable). Do not modify the result: it is cached."""
+    """
+    Load the raw mapping data. Do not modify the result: it is cached.
+
+    {} when missing, and, with a warning, when damaged (unreadable, or
+    mapping_problem): one bad file in a shared pool must not stop commands.
+    """
     if not mapping_hash:
         return {}
 
     def build():
+        path = storage_mapping_path(func_hash, lang, mapping_hash)
         try:
-            with open(storage_mapping_path(func_hash, lang, mapping_hash), 'r', encoding='utf-8') as f:
-                return json.load(f)
-        except (IOError, json.JSONDecodeError):
+            with open(path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+        except FileNotFoundError:
             return {}
+        except (OSError, ValueError):
+            problem = "it cannot be read as JSON"
+        else:
+            problem = mapping_problem(data)
+        if problem is None:
+            return data
+        if path not in _MAPPING_WARNED:
+            _MAPPING_WARNED.add(path)
+            print(f"Warning: skipping mapping 0x{mapping_hash[:12]}... of 0x{func_hash[:12]}...@{lang}, "
+                  f"which is damaged: see bb validate", file=sys.stderr)
+        return {}
     return storage_cached(f'mapping:{func_hash}:{lang}:{mapping_hash}', build)
 
 
@@ -9029,10 +9068,15 @@ def schema_validate(func_hash: str) -> tuple:
             except (IOError, json.JSONDecodeError) as e:
                 errors.append(f"Failed to parse mapping {lang}/{path.name}: {e}")
                 continue
+            problem = mapping_problem(data)
+            if problem:
+                errors.append(f"Mapping {lang}/{path.name}: {problem}")
+                continue
             if (data.get('function'), data.get('lang')) != (func_hash, lang):
                 errors.append(f"Mapping {lang}/{path.name} names another function or language")
             terms = data.get('terms', {})
             try:
+                code_check_mapping_names(data['name_mapping'], data.get('alias_mapping', {}))
                 glossary_check_terms(terms)
                 names = set(data.get('name_mapping', {}).values()) | set(data.get('alias_mapping', {}).values())
                 problems = [glossary_term_problem(lang, names, *item) for item in sorted(terms.items())]
@@ -12333,7 +12377,8 @@ def main_validate(identifier: Optional[str], checks: bool, unreviewed: bool):
 
     - bb validate: the whole directory: the pool is in the
       current layout, every function's stored code is what its hash
-      names, every mapping names its function and language, every
+      names, every mapping names its function and language and holds
+      usable names (other commands skip a damaged one with a warning), every
       dependency is in the pool, and every lineage step stands on a
       mapping in the pool, after a step in the pool.
     - bb validate FUNCTION: that function only.
