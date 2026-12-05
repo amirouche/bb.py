@@ -6889,8 +6889,10 @@ def command_remove(identifier: str):
 
     if remove_lang_only:
         lang = helper_require_language(lang, identifier)
-        mappings = [m for m, _ in mappings_list(hash_value, lang)
-                    if name is None or mapping_name(hash_value, lang, m) == name]
+        if name is None:  # every file, damaged ones too: this is how they are removed
+            mappings = sorted(path.stem for path in (storage_mapping_directory(hash_value) / lang).glob('*.json'))
+        else:
+            mappings = [m for m, _ in mappings_list(hash_value, lang) if mapping_name(hash_value, lang, m) == name]
         if not mappings:
             print(f"Error: Language mapping not found: 0x{hash_value}@{lang}", file=sys.stderr)
             sys.exit(1)

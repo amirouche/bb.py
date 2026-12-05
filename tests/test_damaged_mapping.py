@@ -54,3 +54,20 @@ def test_validate_reports_a_name_that_is_not_an_identifier(tmp_path):
     validated = pool.bb('validate')
 
     assert validated.returncode == 1 and 'is not an identifier' in validated.stderr, validated.stderr
+
+
+@pytest.mark.parametrize('kind', DAMAGE)
+def test_a_damaged_mapping_can_be_removed_by_hash_and_language(tmp_path, kind):
+    pool = Pool(tmp_path)
+    assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
+    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/eng/*.json')
+    func_hash = '0x' + path.parts[-4] + path.parts[-3]
+    damage = DAMAGE[kind]
+    text = '{not json' if damage is None else json.dumps(damage(json.loads(path.read_text(encoding='utf-8'))))
+    path.write_text(text, encoding='utf-8')
+
+    removed = pool.bb('remove', f'{func_hash}@eng')
+
+    assert removed.returncode == 0 and 'Traceback' not in removed.stderr, removed.stderr
+    assert not path.exists()
+    assert pool.bb('validate').stderr.count(path.name) == 0
