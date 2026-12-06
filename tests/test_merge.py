@@ -127,6 +127,29 @@ def test_two_people_removing_one_name_merge_and_the_name_has_no_version(tmp_path
     assert listed.count('Removed: double@eng was removed by ') == 1  # reports name the earliest removal
 
 
+def test_a_removal_and_a_new_follower_of_the_name_merge_and_the_follower_is_told(tmp_path):
+    """The refusal to remove a followed name is local: the peer's caller keeps its version and reads why"""
+    alice, bob, double = shared(tmp_path)
+    assert alice.bb('remove', 'double@eng', '--comment=not needed').returncode == 0
+    caller = ('import bb\ndouble = bb.resolve("double")\n\n\ndef app(n):\n    """App."""\n'
+              '    return double(n) + 1\n')
+    app = hash_of(bob.edit('app', caller))
+
+    merged = merge(tmp_path, alice, bob)
+
+    validate(merged)
+    shown = merged.bb('show', 'app@eng')
+    assert shown.returncode == 0, shown.stderr
+    assert '# bb: double@eng was removed by alice <alice@example.org> on ' in shown.stdout
+    assert f"double = bb.ref('0x{double}')\n" in shown.stdout  # the version it uses, by hash: no name means it now
+    assert merged.bb('tree', 'app@eng').stdout == 'app — App.\n└── double — Twice n.  [removed]\n'
+    assert merged.run(app, 3) == '7'
+    for args in (['edit', 'app@eng', '--preview'], ['update', 'app@eng', '--comment=x'],
+                 ['search', 'query', '--outdated'], ['caller', f'0x{double}']):
+        result = merged.bb(*args)
+        assert result.returncode == 0 and 'Traceback' not in result.stderr, (args, result.stderr)
+
+
 def functions_without_a_step(pool):
     root = pool.tmp / 'bb' / 'pool'
     functions = {path.parent.parent.name + path.parent.name for path in root.glob('functions/*/*/object.json')}

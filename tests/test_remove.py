@@ -238,6 +238,29 @@ def test_saving_a_removed_name_again_starts_a_new_lineage_and_an_older_draft_is_
     assert pool.bb('search', 'resolve', 'leaf@eng', '--hash').stdout.strip() == f'0x{leaf}'
 
 
+def test_a_name_saved_again_with_the_same_code_is_current_and_no_report_calls_it_removed(tmp_path):
+    pool = ada(tmp_path)
+    leaf = hash_of(pool.edit('leaf', LEAF))
+    assert pool.bb('remove', 'leaf@eng', '--comment=x').returncode == 0
+
+    again = pool.edit('leaf', LEAF)  # at once: the same record but for its date, which is after the removal
+
+    assert again.returncode == 0, again.stderr
+    assert len(steps(tmp_path)) == 3
+    assert pool.bb('show', 'leaf@eng').stdout == LEAF
+    assert pool.bb('show', f'0x{leaf}@eng').stdout == LEAF
+    assert pool.bb('tree', 'leaf@eng').stdout == 'leaf — Leaf.\n'
+    listed = pool.bb('search', 'query', '--all').stdout
+    assert listed.startswith('Functions (1 versions, 1 current)\n')
+    assert 'Status: no checks, not reviewed\n' in listed and 'Removed:' not in listed
+    [record] = json.loads(pool.bb('search', 'query', '--all', '--json').stdout)
+    assert (record['current'], record['removed']) == (True, [])
+    saved = pool.edit('app', user('app', 'leaf', 'leaf(n)'))
+    assert saved.returncode == 0, saved.stderr
+    assert pool.bb('show', 'app@eng').stdout.startswith("import bb\nleaf = bb.resolve('leaf')\n")
+    assert 'Remove: leaf@eng' in pool.bb('history', 'leaf@eng').stdout  # the history still tells it
+
+
 def test_a_new_reference_to_a_removed_name_is_refused_saying_who_removed_it(tmp_path):
     pool = ada(tmp_path)
     pool.edit('leaf', LEAF)

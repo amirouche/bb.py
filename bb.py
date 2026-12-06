@@ -4844,6 +4844,11 @@ def lineage_save(previous: Optional[str], func_hash: str, lang: str, mapping_has
         'comment': comment or '',
         'metadata': metadata or code_create_metadata(),
     }
+    if metadata is None and not previous:
+        # A name saved again within the second of its removal would be the very step that was
+        # removed (same record, same id) and stay removed: it is dated after the removal
+        for removal in lineage_removed_called(record['name'], lang)[:1]:
+            record['metadata']['created'] = review_next_created({'created': lineage_created(removal)})
     if translates:
         record['translates'] = translates
     if follows is None:
@@ -4973,9 +4978,15 @@ def lineage_removal(step_id: Optional[str]) -> Optional[str]:
 
 
 def lineage_removals(func_hash: str, lang: str | None = None, name: str | None = None) -> List[str]:
-    """Ids of the 'remove' steps that ended a name of func_hash (in lang, called name, each when given), sorted."""
+    """
+    Ids of the 'remove' steps that ended a name of func_hash (in lang, called
+    name, each when given), sorted. A name that is current on func_hash again
+    (saved anew, or edited by a peer next to the removal) is not one of them.
+    """
     index = lineage_index()
-    return sorted(index['removed'][s] for s in lineage_steps_on(func_hash, lang, name) if s in index['removed'])
+    steps = index['steps']
+    found = {index['removed'][s] for s in lineage_steps_on(func_hash, lang, name) if s in index['removed']}
+    return sorted(s for s in found if not lineage_current_steps(steps[s]['lang'], steps[s]['name'], func_hash))
 
 
 def lineage_removed_called(name: str, lang: str | None = None) -> List[str]:

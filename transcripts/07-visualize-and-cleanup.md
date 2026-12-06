@@ -2,7 +2,7 @@
 
 ## Metadata
 - ID: 07
-- Feature: bb tree, rm
+- Feature: bb tree, remove
 - Date: 2026-02-12
 - Status: draft
 - Complexity: intermediate
