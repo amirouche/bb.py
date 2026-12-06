@@ -85,15 +85,15 @@ def test_a_dependency_not_yet_approved_is_marked_so(reviewer, capsys, tmp_path):
 
     out = capsys.readouterr().out.splitlines()
     assert out[out.index('Dependencies: 1') + 1] == f'  - 0x{one[:12]}... [✓]'
-    reviewer('s')  # one is skipped, two is shown with it unapproved
-    reviewer('n', 's')
+
     bb.review_save_state(set())
-    reviewer('n', 's', 'q')
+    reviewer('n', 's', 'q')  # one is skipped, two is shown with it unapproved
     bb.command_review('0x' + two, '')
+
     out = capsys.readouterr().out.splitlines()
+    assert out[out.index('Dependencies: 1') + 1] == f'  - 0x{one[:12]}... [not approved]'
     assert 'Dependencies: None' in out and 'Review paused. Progress saved (0 functions reviewed).' in out
     assert bb.review_load_state() == set()
-    assert two not in bb.review_load_state()
 
 
 def test_what_is_already_reviewed_is_said_and_nothing_is_asked(reviewer, capsys):

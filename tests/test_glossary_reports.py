@@ -1,5 +1,5 @@
 """bb glossary homonyms: one identifier with several senses, who uses which."""
-from tests.test_glossary import CHARGE, add, sense
+from tests.test_glossary import CHARGE, add, entry, sense
 from tests.test_import_by_name import Pool, hash_of
 
 
@@ -46,6 +46,11 @@ def test_a_use_of_a_sense_that_is_gone_does_not_make_a_homonym(tmp_path):
     pool = Pool(tmp_path)
     money = sense(pool, 'amount@eng', 'A sum of money.')
     add(pool, tmp_path, CHARGE, f'--term=amount=0x{money}')
+    count = sense(pool, 'amount@eng', 'How many there are.')
+    add(pool, tmp_path, 'def count(amount):\n    \"\"\"Count.\"\"\"\n    return amount + 1\n', f'--term=amount=0x{count}')
+    assert pool.bb('glossary', 'homonyms').stdout.startswith('amount@eng\n')
+
+    entry(tmp_path, count).unlink()  # the sense is gone, the mapping still links to it
 
     assert pool.bb('glossary', 'homonyms').stdout == 'No homonyms.\n'
     assert pool.bb('glossary', 'homonyms', 'eng').stdout == 'No homonyms.\n'

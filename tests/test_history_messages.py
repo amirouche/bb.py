@@ -139,7 +139,9 @@ def test_a_mapping_no_step_uses_says_so_and_one_that_is_altered_says_invalid(moc
     path.write_text(json.dumps(data), encoding='utf-8')
     bb.storage_cache_clear()
     bb.command_history(f'0x{orphan}')
-    assert capsys.readouterr().out.splitlines()[0] == f'Mapping: 0x{orphan}'
+    assert DATE.sub('DATE', capsys.readouterr().out) == (
+        f'Mapping: 0x{orphan}\nFunction: 0x{func}\nName: again@eng\nDate: DATE\n'
+        'Signed: INVALID (altered, or not signed by the key it names)\nDocstring:\n    Tampered.\nSteps: none\n')
 
 
 @needs_ssh_keygen

@@ -81,7 +81,7 @@ def test_going_back_to_an_older_version_is_a_restore_and_a_rename_says_the_old_n
                            f'Documentation saved: the code did not change, so the hash stays the same.\nHash: 0x{one}\n')
 
 
-def test_a_fork_says_where_it_left_from_and_an_unchanged_one_is_refused(tmp_path):
+def test_a_fork_says_where_it_left_from_and_one_that_changes_only_the_words_is_refused(tmp_path):
     pool = Pool(tmp_path)
     origin = hash_of(pool.edit('leaf', LEAF))
     draft = tmp_path / 'mine.md'

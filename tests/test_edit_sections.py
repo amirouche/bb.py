@@ -108,7 +108,8 @@ def test_a_pick_given_with_a_change_sets_what_the_new_step_follows(mock_bb_dir):
     other, _, other_step = make(DEP.replace('return n', 'return n + 0'))
     (first, _), _ = save(user_of(dep), None)
 
-    (step, relation), _ = save(user_of(dep, 2), first, picked={dep: other_step})
+    # a pick for a function the code does not use is not followed
+    (step, relation), _ = save(user_of(dep, 2), first, picked={dep: other_step, other: other_step})
 
     assert relation == 'edit' and record(step)['follows'] == {dep: other_step}
     (plain_step, _), _ = save(user_of(dep, 3), first)
