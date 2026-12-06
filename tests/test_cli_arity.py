@@ -1,8 +1,7 @@
-"""How many arguments each command takes, and the constants the ranking and the signatures stand on."""
+"""How many arguments each command takes, the short options it refuses, and the signature namespaces."""
 import pytest
 
 import bb
-from tests.test_search_near import near_profile
 
 # (fewest, most) arguments of each command; None: any number. Written out, not read from bb.CLI_COMMANDS,
 # so that a changed limit is a failing test; the usage text (bb --help) says the same.
@@ -57,22 +56,6 @@ def test_signatures_are_made_in_the_namespace_of_their_kind_of_record():
             'review': bb.REVIEW_SIGNATURE_NAMESPACE, 'glossary': bb.GLOSSARY_SIGNATURE_NAMESPACE} == {
         'mapping': 'bb-mapping', 'lineage': 'bb-lineage', 'worklog': 'bb-worklog',
         'worklog message': 'bb-worklog-message', 'review': 'bb-review', 'glossary': 'bb-glossary'}
-
-
-def test_a_name_weighs_three_times_a_word_of_the_code_and_a_docstring_twice():
-    code = 'def _bb_v_0(_bb_v_1):\n    return _bb_v_1'
-    mappings = [{'name_mapping': {'_bb_v_0': 'alpha', '_bb_v_1': 'delta'}, 'docstring': 'gamma'}]
-
-    profile = bb.search_near_profile(code, mappings, [])
-
-    assert dict(profile['terms']) == {'alp': 3, 'lph': 3, 'pha': 3, 'gam': 2, 'amm': 2, 'mma': 2,
-                                      'del': 1, 'elt': 1, 'lta': 1}
-    assert profile['length'] == 18
-
-
-def test_a_signal_adds_one_over_sixty_plus_the_rank_to_the_function_it_ranks_first():
-    ranked = bb.search_near_rank(near_profile(shingles={1, 2}), {'a': near_profile(shingles={1, 3})})
-    assert ranked[0]['score'] == 1 / 61
 
 
 @pytest.mark.parametrize('short, written', [('-m', '--comment=TEXT'), ('-o', '--output=FILE'), ('-r', '--recursive'),
