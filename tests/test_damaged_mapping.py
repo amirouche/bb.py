@@ -66,7 +66,12 @@ def test_a_damaged_mapping_is_yours_to_delete_and_its_name_can_still_be_removed(
     text = '{not json' if damage is None else json.dumps(damage(json.loads(path.read_text(encoding='utf-8'))))
     path.write_text(text, encoding='utf-8')
 
-    assert path.name in pool.bb('validate').stderr  # bb validate names the file
+    validated = pool.bb('validate')
+    assert f'; damaged file: {path}\n' in validated.stderr  # bb validate names the file, with its path
+    assert validated.stderr.endswith('bb deletes nothing: a damaged file is yours to delete '
+                                     '(rm, or git rm when the pool is tracked).\n')
+    alone = pool.bb('validate', func_hash)
+    assert f'; damaged file: {path}\n' in alone.stderr and alone.stderr.endswith('when the pool is tracked).\n')
 
     removed = pool.bb('remove', f'{func_hash}@eng', '--comment=damaged')
 

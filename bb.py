@@ -4936,7 +4936,11 @@ def lineage_index() -> Dict[str, Any]:
                 links = forks if record['relation'] == 'fork' else successors
                 links.setdefault(record['from'], []).append(step_id)
                 if record['relation'] == 'remove':
-                    removed.setdefault(record['from'], step_id)
+                    # Two people may remove one name: the earliest removal speaks, bb history lists both
+                    first = removed.get(record['from'])
+                    created = (record.get('metadata') or {}).get('created', '')
+                    if first is None or (created, step_id) < ((steps[first].get('metadata') or {}).get('created', ''), first):
+                        removed[record['from']] = step_id
             by_function.setdefault(record['function'], []).append(step_id)
         current = {step_id for step_id, record in steps.items()
                    if step_id not in successors and record['function'] in present and record['relation'] != 'remove'}
@@ -9141,14 +9145,14 @@ def schema_validate(func_hash: str) -> tuple:
                 with open(path, 'r', encoding='utf-8') as f:
                     data = json.load(f)
             except (IOError, json.JSONDecodeError) as e:
-                errors.append(f"Failed to parse mapping {lang}/{path.name}: {e}")
+                errors.append(f"Failed to parse mapping {lang}/{path.name}: {e}{SCHEMA_DAMAGED}{path}")
                 continue
             problem = mapping_problem(data)
             if problem:
-                errors.append(f"Mapping {lang}/{path.name}: {problem}")
+                errors.append(f"Mapping {lang}/{path.name}: {problem}{SCHEMA_DAMAGED}{path}")
                 continue
             if (data.get('function'), data.get('lang')) != (func_hash, lang):
-                errors.append(f"Mapping {lang}/{path.name} names another function or language")
+                errors.append(f"Mapping {lang}/{path.name} names another function or language{SCHEMA_DAMAGED}{path}")
             terms = data.get('terms', {})
             try:
                 code_check_mapping_names(data['name_mapping'], data.get('alias_mapping', {}))
@@ -9163,6 +9167,11 @@ def schema_validate(func_hash: str) -> tuple:
         return False, errors
 
     return True, []
+
+
+# What follows a validation error about a file that cannot be used as it is: its path
+SCHEMA_DAMAGED = "; damaged file: "
+SCHEMA_DAMAGED_ADVICE = "bb deletes nothing: a damaged file is yours to delete (rm, or git rm when the pool is tracked)."
 
 
 def schema_validate_directory() -> tuple:
@@ -12475,7 +12484,8 @@ def main_validate(identifier: Optional[str], checks: bool, unreviewed: bool):
     - bb validate: the whole directory: the pool is in the
       current layout, every function's stored code is what its hash
       names, every mapping names its function and language and holds
-      usable names (other commands skip a damaged one with a warning), every
+      usable names (other commands skip a damaged one with a warning; it
+      is named with its path, and is yours to delete: bb deletes nothing), every
       dependency is in the pool, and every lineage step stands on a
       mapping in the pool, after a step in the pool.
     - bb validate FUNCTION: that function only.
@@ -12510,6 +12520,8 @@ def main_validate(identifier: Optional[str], checks: bool, unreviewed: bool):
                 print(f"  - {error}", file=sys.stderr)
             if len(errors) > 20:
                 print(f"  ... and {len(errors) - 20} more errors", file=sys.stderr)
+            if any(SCHEMA_DAMAGED in error for error in errors):
+                print(SCHEMA_DAMAGED_ADVICE, file=sys.stderr)
             sys.exit(1)
     else:
         # Validate single function
@@ -12521,6 +12533,8 @@ def main_validate(identifier: Optional[str], checks: bool, unreviewed: bool):
             print(f"✗ Function 0x{func_hash} is invalid:", file=sys.stderr)
             for error in errors:
                 print(f"  - {error}", file=sys.stderr)
+            if any(SCHEMA_DAMAGED in error for error in errors):
+                print(SCHEMA_DAMAGED_ADVICE, file=sys.stderr)
             sys.exit(1)
 
 

@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from tests.test_anchor import STAND_IN
-from tests.test_import_by_name import BB, Pool
+from tests.test_import_by_name import BB, Pool, hash_of
 
 DOUBLE = 'def double(n):\n    """Twice n."""\n    return 2 * n\n'
 
@@ -87,6 +87,44 @@ def test_two_people_adding_the_same_function_merge(tmp_path):
     validate(merged)
     out = merged.bb('history', 'double@eng').stdout
     assert 'alice@example.org' in out and 'bob@example.org' in out
+
+
+def shared(tmp_path):
+    """Two people starting from one pool that holds double@eng; returns (alice, bob, hash of double)."""
+    alice, bob = person(tmp_path, 'alice'), person(tmp_path, 'bob')
+    double = hash_of(alice.add('double', DOUBLE))
+    shutil.copytree(alice.tmp / 'bb', bob.tmp / 'bb', dirs_exist_ok=True)
+    return alice, bob, double
+
+
+def test_a_removal_and_an_edit_of_one_name_merge_and_the_name_lives_on_at_the_edit(tmp_path):
+    alice, bob, double = shared(tmp_path)
+    assert alice.bb('remove', 'double@eng', '--comment=not needed').returncode == 0
+    edited = hash_of(bob.edit('double', DOUBLE.replace('2 * n', 'n + n')))
+
+    merged = merge(tmp_path, alice, bob)
+
+    validate(merged)
+    assert merged.bb('search', 'resolve', 'double@eng', '--hash').stdout.strip() == f'0x{edited}'
+    history = merged.bb('history', 'double@eng').stdout
+    assert f'Remove: double@eng 0x{double}\n' in history and 'not needed' in history
+    assert 'removed' not in merged.bb('show', 'double@eng').stdout
+
+
+def test_two_people_removing_one_name_merge_and_the_name_has_no_version(tmp_path):
+    alice, bob, double = shared(tmp_path)
+    assert alice.bb('remove', 'double@eng', '--comment=mine').returncode == 0
+    assert bob.bb('remove', 'double@eng', '--comment=his').returncode == 0
+
+    merged = merge(tmp_path, alice, bob)
+
+    validate(merged)
+    resolved = merged.bb('search', 'resolve', 'double@eng')
+    assert resolved.returncode == 1 and 'double@eng was removed by ' in resolved.stderr
+    history = merged.bb('history', 'double@eng').stdout
+    assert history.count(f'Remove: double@eng 0x{double}\n') == 2
+    listed = merged.bb('search', 'query', '--all').stdout
+    assert listed.count('Removed: double@eng was removed by ') == 1  # reports name the earliest removal
 
 
 def functions_without_a_step(pool):
