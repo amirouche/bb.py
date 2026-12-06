@@ -3,7 +3,7 @@ import re
 
 from tests.test_edit_file import set_code
 from tests.test_import_by_name import Pool, hash_of
-from tests.test_refactor_output import LEAF
+from tests.conftest import LEAF
 from tests.test_refactor_stale import french_tree
 from tests.test_restore import QUX
 from tests.test_update import MID, TOP, chain

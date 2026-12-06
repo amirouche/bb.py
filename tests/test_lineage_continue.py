@@ -1,28 +1,6 @@
 """lineage_continue and lineage_follows_build: what a rewrite carries over from the version it continues."""
 import bb
-
-DEP_A, DEP_B, DEP_C = ('a' * 64, 'b' * 64, 'c' * 64)
-
-
-def dated(day):
-    return {'created': f'2026-01-{day:02d}T00:00:00Z', 'name': 'x', 'email': 'x@example.org'}
-
-
-def make(code, lang='eng', docstring='', names=None, aliases=None, comment='', markdown='', pinned=None, terms=None,
-         previous=None, relation='add', day=1):
-    """A function, one mapping of it and a step with a chosen date; returns (hash, mapping, step)."""
-    prepared = bb.code_prepare_source(code, lang)
-    func = bb.code_compute_function_hash(prepared['normalized_code'])
-    bb.object_save(func, prepared['normalized_code'])
-    mapping = bb.mapping_save(func, lang, docstring or prepared['docstring'], names or prepared['name_mapping'],
-                              aliases if aliases is not None else prepared['alias_mapping'], comment, markdown,
-                              pinned=pinned, terms=terms)
-    step = bb.lineage_save(previous, func, lang, mapping, relation, comment, metadata=dated(day))
-    return func, mapping, step
-
-
-def code(k):
-    return f'def one(n):\n    return n + {k}\n'
+from tests.conftest import DEP_A, DEP_B, DEP_C, code, dated, make
 
 
 def new_steps(func):

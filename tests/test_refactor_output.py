@@ -2,17 +2,12 @@
 import pytest
 
 import bb
+from tests.conftest import LEAF, user
 from tests.test_import_by_name import Pool, hash_of
 from tests.test_internals import _pool_add
 from tests.test_refactor_stale import MID, french_tree, translate
 
-LEAF = 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'
 OTHER = 'def other(n):\n    """Other."""\n    return n + 10\n'
-
-
-def user(name, dep, body):
-    return f'import bb\n{dep} = bb.resolve("{dep}")\n\n\ndef {name}(n):\n    """{name.upper()}."""\n    return {body}\n'
-
 
 APP2 = ('import bb\nx = bb.resolve("x")\ny = bb.resolve("y")\n\n\ndef app(n):\n    """APP."""\n'
         '    return x(n) + y(n)\n')

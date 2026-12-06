@@ -1,6 +1,6 @@
 """edit_save_section: the step a saved section records, for each thing it can change."""
 import bb
-from tests.test_lineage_continue import DEP_A, DEP_B, make
+from tests.conftest import DEP_A, DEP_B, make
 
 DEP = 'def dep(n):\n    return n\n'
 

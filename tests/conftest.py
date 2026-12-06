@@ -239,3 +239,39 @@ def sample_async_function_file(tmp_path, sample_async_function_code):
     test_file = tmp_path / "async_sample.py"
     test_file.write_text(sample_async_function_code, encoding='utf-8')
     return test_file
+
+
+# Shared by the tests of several commands
+
+LEAF = 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'
+
+
+def user(name, dep, body):
+    """Source of a function `name` that uses the pool function `dep`, by name, and returns `body`."""
+    return f'import bb\n{dep} = bb.resolve("{dep}")\n\n\ndef {name}(n):\n    """{name.upper()}."""\n    return {body}\n'
+
+
+DEP_A, DEP_B, DEP_C = ('a' * 64, 'b' * 64, 'c' * 64)
+
+
+def dated(day):
+    """Metadata of a lineage step saved on that day of January 2026."""
+    return {'created': f'2026-01-{day:02d}T00:00:00Z', 'name': 'x', 'email': 'x@example.org'}
+
+
+def make(code, lang='eng', docstring='', names=None, aliases=None, comment='', markdown='', pinned=None, terms=None,
+         previous=None, relation='add', day=1):
+    """A function, one mapping of it and a step with a chosen date; returns (hash, mapping, step)."""
+    prepared = bb.code_prepare_source(code, lang)
+    func = bb.code_compute_function_hash(prepared['normalized_code'])
+    bb.object_save(func, prepared['normalized_code'])
+    mapping = bb.mapping_save(func, lang, docstring or prepared['docstring'], names or prepared['name_mapping'],
+                              aliases if aliases is not None else prepared['alias_mapping'], comment, markdown,
+                              pinned=pinned, terms=terms)
+    step = bb.lineage_save(previous, func, lang, mapping, relation, comment, metadata=dated(day))
+    return func, mapping, step
+
+
+def code(k):
+    """Source of a function `one` that adds k."""
+    return f'def one(n):\n    return n + {k}\n'

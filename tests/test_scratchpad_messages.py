@@ -1,7 +1,7 @@
 """bb scratchpad: what it writes, says and refuses, section by section."""
 
 from tests.test_import_by_name import Pool, hash_of
-from tests.test_refactor_output import LEAF, user
+from tests.conftest import LEAF, user
 
 NOTE = ('<!-- bb: add checks as ### subsections. Each one needs a ```python def block whose function takes the '
         'implementation as its only argument and states what must hold with assert. -->')

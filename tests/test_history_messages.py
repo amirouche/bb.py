@@ -7,7 +7,7 @@ import pytest
 import bb
 from tests.test_import_by_name import Pool, hash_of
 from tests.test_internals import _become, _pool_add, needs_ssh_keygen
-from tests.test_refactor_output import LEAF
+from tests.conftest import LEAF
 
 DATE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ')
 RULE = '=' * 80

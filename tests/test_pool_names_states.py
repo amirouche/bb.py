@@ -2,7 +2,7 @@
 import pytest
 
 import bb
-from tests.test_lineage_continue import code, dated, make
+from tests.conftest import code, dated, make
 
 
 def mapping_in(func, lang, name):
@@ -47,9 +47,15 @@ def test_ends_that_have_no_name_in_the_draft_language_are_written_with_the_one_y
                                           'languages': languages}})
         return bb.code_show_pool_names(used(first), 'eng').splitlines()[4]
 
-    # Which of the two ends is named is fixed by their (content-addressed) steps, not chosen by the draft
-    assert written(['spa', 'fra']) == "leaf = bb.resolve('derecha@spa')"
-    assert written(['eng']) == "leaf = bb.resolve('gauche@fra')"  # no preference among its languages: the first alphabetically
+    def first_end_in(lang):
+        # Which of the two ends is named is fixed by their (content-addressed) steps, not chosen by the draft
+        steps = bb.lineage_index()['steps']
+        return next(steps[s]['name'] for s in bb.lineage_end_steps(first, 'eng', 'leaf') if steps[s]['lang'] == lang)
+
+    assert first_end_in('spa') in ('izquierda', 'derecha') and first_end_in('fra') in ('gauche', 'droite')
+    assert written(['spa', 'fra']) == f"leaf = bb.resolve('{first_end_in('spa')}@spa')"
+    # no preference among its languages: the first alphabetically
+    assert written(['eng']) == f"leaf = bb.resolve('{first_end_in('fra')}@fra')"
 
 
 def test_a_single_end_with_no_name_in_the_draft_language_takes_the_language_you_know_first(mock_bb_dir):
@@ -116,9 +122,11 @@ def test_two_functions_answering_to_a_name_are_asked_at_the_terminal_and_the_ans
 
     [(question, options)] = asked
     assert question == "draft.py, line 2: 2 functions answer to 'one' (bb search query one tells them apart):"
-    assert len(options) == 2 and picks == {'one': resolved['one']}
-    assert resolved_text.splitlines()[1] == f"leaf = bb.ref('0x{resolved['one']}')"
-    assert resolved['one'] in (one, two)
+    chosen = resolved['one']
+    [other] = {one, two} - {chosen}
+    assert [option.split()[0] for option in options] == [f'0x{other[:12]}...', f'0x{chosen[:12]}...']  # the second was answered
+    assert picks == {'one': chosen}
+    assert resolved_text.splitlines()[1] == f"leaf = bb.ref('0x{chosen}')"
     # An answer given is kept: the same text is not asked about again
     bb.code_resolve_pool_names(text, 'eng', 'draft.py', picks=picks)
     assert len(asked) == 1

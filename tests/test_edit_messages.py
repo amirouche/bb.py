@@ -1,7 +1,7 @@
 """bb edit: what it refuses and what it says it saved, step by step."""
 from tests.test_edit_file import fork, set_code
 from tests.test_import_by_name import Pool, hash_of
-from tests.test_refactor_output import LEAF, user
+from tests.conftest import LEAF, user
 
 LEAF2 = 'def leaf(n):\n    """Leaf."""\n    return n + 2\n'
 
