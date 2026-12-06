@@ -97,6 +97,24 @@ def test_a_term_relinks_with_one_document_step_through_add(tmp_path):
     assert len(steps_of(tmp_path)) == 3
 
 
+def test_the_document_step_of_a_relink_comes_after_the_add_step_for_the_same_function_and_language(tmp_path):
+    pool = Pool(tmp_path)
+    func = hash_of(add(pool, tmp_path, CHARGE))
+    money = sense(pool, 'sum@eng', 'A sum of money.')
+    assert add(pool, tmp_path, CHARGE, f'--term=amount=0x{money[:12]}', '--comment=link').returncode == 0
+
+    ids = {p.parent.name + p.stem: json.loads(p.read_text()) for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*.json')}
+    [(first_id, first)] = [(i, s) for i, s in ids.items() if s['relation'] == 'add']
+    [(_, linked)] = [(i, s) for i, s in ids.items() if s['relation'] == 'document']
+    mappings = mapping_files(tmp_path, func)
+    assert linked['from'] == first_id
+    assert (linked['function'], linked['lang'], linked['name'], linked['comment']) == (func, 'eng', 'charge', 'link')
+    assert mappings[linked['mapping']]['terms'] == {'amount': money}
+    assert 'terms' not in mappings[first['mapping']]
+    # the relinked mapping is the one `bb show` goes by now: the step made it current
+    assert 'term' in pool.bb('show', 'charge@eng').stdout
+
+
 def test_a_term_relinks_through_edit_and_an_untouched_draft_does_not(tmp_path):
     pool = Pool(tmp_path)
     func = hash_of(add(pool, tmp_path, CHARGE))
