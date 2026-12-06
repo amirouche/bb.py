@@ -1,5 +1,10 @@
 """bb search near and bb audit: functions close by structure, words and shared dependencies."""
 import json
+import math
+import random
+from collections import Counter
+
+import pytest
 
 import bb
 from tests.test_import_by_name import Pool, hash_of
@@ -162,3 +167,168 @@ def test_near_a_file_counts_every_function_an_ambiguous_name_means(tmp_path):
     assert "2 functions answer to 'rate'" in out.stderr
     shared = {r['name']: r['shared_dependencies'] for r in json.loads(out.stdout)}
     assert shared['uses_one'] == 1 and shared['uses_two'] == 1
+
+
+def near_profile(terms=(), shingles=None, dependencies=(), words=()):
+    """A profile as search_near_profile builds it, from the pieces the ranking reads."""
+    counted = Counter(terms)
+    return {'terms': counted, 'length': sum(counted.values()), 'shingles': shingles, 'dependencies': set(dependencies),
+            'words': list(words)}
+
+
+def test_bm25_scores_what_the_formula_says_for_every_shared_trigram():
+    """Okapi BM25 with k1 and b of bb: each trigram weighs by how few functions hold it"""
+    k1, b = bb.NEAR_BM25_K1, bb.NEAR_BM25_B
+    query = near_profile({'abc': 1, 'bcd': 1, 'cde': 1, 'zzz': 1})
+    corpus = {'h1': near_profile({'abc': 3, 'bcd': 1}),
+              'h2': near_profile({'abc': 1, 'cde': 2, 'xyz': 5}),
+              'h3': near_profile({'bcd': 2, 'abc': 1, 'cde': 1, 'qqq': 1, 'rrr': 3}),
+              'h4': near_profile({'xyz': 4})}
+    average = sum(p['length'] for p in corpus.values()) / len(corpus)
+    expected: dict = {}
+    for gram in sorted(query['terms']):
+        holders = [h for h, p in corpus.items() if gram in p['terms']]
+        idf = math.log(1 + (len(corpus) - len(holders) + 0.5) / (len(holders) + 0.5))
+        for h in holders:
+            count = corpus[h]['terms'][gram]
+            norm = k1 * (1 - b + b * corpus[h]['length'] / average)
+            expected[h] = expected.get(h, 0.0) + idf * count * (k1 + 1) / (count + norm)
+
+    scores = bb.search_near_bm25(query, corpus)
+
+    assert sorted(scores) == ['h1', 'h2', 'h3']  # h4 shares no trigram, 'zzz' is held by nobody
+    assert scores == expected  # exactly: the sum is taken in one order, so equal functions tie exactly
+    assert scores['h3'] > scores['h1'] > scores['h2'] > 0
+
+
+def test_bm25_has_a_known_value_for_one_function_holding_one_trigram():
+    query = near_profile({'abc': 1})
+    scores = bb.search_near_bm25(query, {'h': near_profile({'abc': 2})})
+    idf = math.log(1 + 0.5 / 1.5)  # one function of one holds it
+    norm = bb.NEAR_BM25_K1  # its length is the average
+    assert scores == {'h': pytest.approx(idf * 2 * (bb.NEAR_BM25_K1 + 1) / (2 + norm), rel=1e-12)}
+    assert bb.search_near_bm25(query, {}) == {}
+    assert bb.search_near_bm25(query, {'h': near_profile({'xyz': 1})}) == {}
+
+
+def test_bm25_prefers_the_shorter_function_and_the_rarer_trigram():
+    query = near_profile({'abc': 1, 'bcd': 1})
+    short = near_profile({'abc': 1})
+    long = near_profile({'abc': 1, 'xyz': 20})
+    assert bb.search_near_bm25(query, {'s': short, 'l': long})['s'] > bb.search_near_bm25(query, {'s': short, 'l': long})['l']
+    rare = near_profile({'bcd': 1})
+    common_a, common_b = near_profile({'abc': 1}), near_profile({'abc': 1})
+    scores = bb.search_near_bm25(query, {'r': rare, 'a': common_a, 'b': common_b})
+    assert scores['r'] > scores['a'] == scores['b']
+
+
+def test_rank_adds_one_over_sixty_plus_rank_for_each_signal_and_says_why():
+    k = bb.NEAR_RRF_K
+    query = near_profile({'abc': 1, 'bcd': 1, 'cde': 1}, shingles=set(range(10)), dependencies={'d1', 'd2'},
+                         words=['abcde', 'xyzzy'])
+    corpus = {'1': near_profile({'abc': 1, 'bcd': 1, 'cde': 1}, shingles=set(range(10)), dependencies={'d1', 'd2'}),
+              '2': near_profile({'abc': 1, 'bcd': 1}, shingles=set(range(5)), dependencies={'d1'}),
+              '3': near_profile({'cde': 1}, shingles=set(range(7, 20)), dependencies={'d9'}),
+              '4': near_profile({'abc': 1}, shingles=None, dependencies=set()),
+              '5': near_profile({'qqq': 1}, shingles=set(range(40, 50)), dependencies=set())}
+    bm25 = bb.search_near_bm25(query, corpus)
+    assert sorted(bm25) == ['1', '2', '3', '4']
+    by_text = sorted(bm25, key=lambda h: -bm25[h])
+    structure_rank = {'1': 1, '2': 2, '3': 3}  # Jaccard 1, 1/2, 3/20; '4' has no shingles, '5' none in common
+    dependency_rank = {'1': 1, '2': 2}  # Jaccard 1, 1/2; '3' has an unrelated one, so no rank
+    expected = {}
+    for ranks in (structure_rank, {h: 1 + by_text.index(h) for h in by_text}, dependency_rank):
+        for h, rank in ranks.items():
+            expected[h] = expected.get(h, 0.0) + 1 / (k + rank)
+
+    ranked = bb.search_near_rank(query, corpus)
+
+    assert [r['hash'] for r in ranked] == sorted(expected, key=lambda h: (-expected[h], h))
+    assert {r['hash']: r['score'] for r in ranked} == expected
+    first = ranked[0]
+    assert first['hash'] == '1' and set(first) == {'hash', 'score', 'structure', 'words', 'shared_dependencies'}
+    assert first['score'] == pytest.approx(3 / (k + 1))
+    assert (first['structure'], first['shared_dependencies']) == (1.0, 2)
+    by_hash = {r['hash']: r for r in ranked}
+    assert by_hash['3']['structure'] == 0.15 and by_hash['3']['shared_dependencies'] == 0
+    assert by_hash['4']['structure'] is None  # nothing to compare: too small
+    assert '5' not in by_hash  # no signal scores it above zero
+
+
+def test_rank_gives_equal_scores_the_same_rank_and_the_next_one_its_position():
+    k = bb.NEAR_RRF_K
+    query = near_profile(shingles=set(range(10)))
+    corpus = {'a': near_profile(shingles=set(range(5))), 'b': near_profile(shingles=set(range(5, 10))),
+              'c': near_profile(shingles=set(range(3)))}
+    ranked = bb.search_near_rank(query, corpus)
+    assert [(r['hash'], r['score']) for r in ranked] == [('a', 1 / (k + 1)), ('b', 1 / (k + 1)), ('c', 1 / (k + 3))]
+    assert [r['structure'] for r in ranked] == [0.5, 0.5, 0.3]
+
+
+def test_rank_counts_a_query_word_found_when_half_its_trigrams_are():
+    query = near_profile(words=['abcde', 'abcdef', 'xy'])  # 3, 4 and 1 trigrams (a short word is one)
+    corpus = {'one': near_profile({'abc': 1}), 'two': near_profile({'abc': 1, 'bcd': 1}), 'none': near_profile({'zzz': 1})}
+    query['terms'] = Counter({'abc': 1, 'bcd': 1, 'xyz': 1})
+    words = {r['hash']: r['words'] for r in bb.search_near_rank(query, corpus)}
+    # 'one' holds 1 of 3, 1 of 4 and not 'xy': none reaches half; 'two' holds 2 of 3 and 2 of 4
+    assert words == {'one': [0, 3], 'two': [2, 3]}
+
+
+def test_rank_rounds_what_it_shows_to_two_digits():
+    query = near_profile(shingles={1, 2})
+    ranked = bb.search_near_rank(query, {'a': near_profile(shingles={1, 3})})  # one shared of three: 1/3
+    assert ranked[0]['structure'] == 0.33
+
+
+def test_rank_ties_scores_that_differ_only_by_float_noise(monkeypatch):
+    k = bb.NEAR_RRF_K
+    scores = {'a': 0.5, 'b': 0.5 + 1e-12, 'c': 0.25}
+    monkeypatch.setattr(bb, 'search_near_bm25', lambda query, corpus: scores)
+    corpus = {h: near_profile({'abc': 1}) for h in scores}
+    ranked = bb.search_near_rank(near_profile({'abc': 1}), corpus)
+    assert [(r['hash'], r['score']) for r in ranked] == [('a', 1 / (k + 1)), ('b', 1 / (k + 1)), ('c', 1 / (k + 3))]
+
+
+def test_bm25_adds_the_trigrams_in_sorted_order_so_equal_functions_tie_exactly():
+    rng = random.Random(5)
+    grams = [''.join(rng.choice('abcdefgh') for _ in range(3)) for _ in range(60)]
+    query = near_profile({gram: 1 for gram in grams})
+    corpus = {f'h{n}': near_profile({gram: rng.randint(1, 4) for gram in rng.sample(grams, 40)}) for n in range(8)}
+    k1, b = bb.NEAR_BM25_K1, bb.NEAR_BM25_B
+    average = sum(p['length'] for p in corpus.values()) / len(corpus)
+    expected: dict = {}
+    for gram in sorted(query['terms']):
+        holders = [h for h, p in corpus.items() if gram in p['terms']]
+        idf = math.log(1 + (len(corpus) - len(holders) + 0.5) / (len(holders) + 0.5))
+        for h in holders:
+            count = corpus[h]['terms'][gram]
+            norm = k1 * (1 - b + b * corpus[h]['length'] / average)
+            expected[h] = expected.get(h, 0.0) + idf * count * (k1 + 1) / (count + norm)
+    assert bb.search_near_bm25(query, corpus) == expected
+
+
+def test_rank_adds_the_signals_in_the_same_order_for_every_function():
+    """Structure, then words, then dependencies: a sum in another order may differ in its last bits"""
+    rng = random.Random(11)
+    k = bb.NEAR_RRF_K
+    universe = list(range(60))
+    query = near_profile({'abc': 1, 'bcd': 1, 'cde': 1, 'def': 1}, shingles=set(universe[:30]),
+                         dependencies={f'd{n}' for n in range(8)})
+    corpus = {f'h{n:02}': near_profile(rng.sample(['abc', 'bcd', 'cde', 'def', 'efg', 'fgh'], rng.randint(1, 4)),
+                                       shingles=set(rng.sample(universe, rng.randint(15, 45))),
+                                       dependencies={f'd{m}' for m in rng.sample(range(12), rng.randint(0, 8))})
+              for n in range(40)}
+    signals = [{h: bb.code_jaccard(query['shingles'], p['shingles']) for h, p in corpus.items()},
+               bb.search_near_bm25(query, corpus),
+               {h: bb.code_jaccard(query['dependencies'], p['dependencies']) for h, p in corpus.items()}]
+    expected: dict = {}
+    for scores in signals:
+        ordered = sorted(((round(s, 9), h) for h, s in scores.items() if s > 0), reverse=True)
+        rank, previous = 0, None
+        for position, (score, h) in enumerate(ordered, 1):
+            if score != previous:
+                rank, previous = position, score
+            expected[h] = expected.get(h, 0.0) + 1 / (k + rank)
+    ranked = bb.search_near_rank(query, corpus)
+    assert {r['hash']: r['score'] for r in ranked} == expected
+    assert len({round(score, 12) for score in expected.values()}) > 20  # the ranks are varied enough to tell orders apart
