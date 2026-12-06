@@ -11285,7 +11285,7 @@ def refactor_waiting(step_id: str, moved: Dict[str, str], memo: Dict[str, Set[st
         arrived = [end for end in ends if steps[end]['function'] == base]
         if base != dep and (not arrived or len({steps[end]['function'] for end in ends}) > 1):
             newer = sorted({other for end in ends for other in lineage_waiting(end)})
-            reasons.add(f"{alias}: newer in {', '.join(newer)}, not yet translated to {lang}" if newer
+            reasons.add(helper_describe_wait(alias, ', '.join(newer), lang) if newer
                         else f"{alias}: not on 0x{base[:12]}... in {lang}")
             continue
         down = arrived[0] if base != dep else lineage_step_in_use(dep, lang, followed)

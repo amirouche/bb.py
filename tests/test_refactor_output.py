@@ -212,14 +212,13 @@ def test_each_translation_that_is_missing_is_listed_and_a_complete_one_moves_eve
     leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
     header = f'Nothing saved: bb refactor of 0x{main[:12]}... needs all of this first.\n'
     newer = '  waits: milieu, newer in eng, not yet translated to fra\n'
-    newer_too = '  waits: milieu: newer in eng, not yet translated to fra\n'
 
     refused = refactor(pool, main, leaf, other)
     assert refused.returncode == 1 and refused.stdout == ''
-    assert refused.stderr == header + newer + newer_too + f'  waits: other 0x{other[:12]}..., not yet translated to fra\n'
+    assert refused.stderr == header + newer + f'  waits: other 0x{other[:12]}..., not yet translated to fra\n'
 
     translate(pool, tmp_path, 'other@eng', 'other.fra.md', {'other': 'autre', 'n': 'nombre'})
-    assert refactor(pool, main, leaf, other).stderr == header + newer + newer_too
+    assert refactor(pool, main, leaf, other).stderr == header + newer
 
     translate(pool, tmp_path, f'0x{mid2}@eng', 'mid2.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'feuille'})
     done = refactor(pool, main, leaf, other, comment='other leaf')
