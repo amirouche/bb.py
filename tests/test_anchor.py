@@ -453,3 +453,106 @@ def test_anchoring_one_function_takes_no_snapshot(mock_bb_dir, tmp_path, stand_i
     _add(tmp_path)
     bb.command_anchor('one@eng')
     assert _snapshots() == {}
+
+
+def _hand_snapshot(listing, previous=(), added=None, removed=(), **metadata):
+    """Write a snapshot as someone else's bb would have: what it adds, removes and the list it ends with."""
+    record = {'schema_version': 1, 'previous': list(previous), 'added': listing if added is None else added,
+              'removed': list(removed), 'count': len(listing), 'root': bb.snapshot_compute_root(listing)}
+    if metadata:
+        record['metadata'] = metadata
+    snapshot_id = bb.hash_compute(json.dumps(record, sort_keys=True, ensure_ascii=False))
+    path = bb.snapshot_path(snapshot_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding='utf-8')
+    return snapshot_id
+
+
+def test_the_snapshot_line_counts_its_files_and_says_what_it_added_and_removed(mock_bb_dir, capsys):
+    one = _hand_snapshot({'pool/a.json': '11' * 32}, created='2026-01-01T00:00:00Z')
+    bb.snapshot_report()
+    assert capsys.readouterr().out.splitlines() == [
+        f'Snapshot: 0x{one[:12]}... of 1 file (+1 -0), not anchored',
+        'Since then: 0 added, 0 changed, 1 removed', '  removed: pool/a.json']
+    bb.snapshot_path(one).unlink()
+
+    none = _hand_snapshot({}, created='2026-01-01T00:00:00Z')
+    bb.snapshot_report()
+    assert capsys.readouterr().out.splitlines() == [f'Snapshot: 0x{none[:12]}... of 0 files (+0 -0), not anchored']
+    bb.snapshot_path(none).unlink()
+
+    two = _hand_snapshot({'pool/a.json': '11' * 32, 'pool/b.json': '22' * 32}, created='2026-01-01T00:00:00Z')
+    bb.snapshot_report()
+    assert capsys.readouterr().out.splitlines()[0] == f'Snapshot: 0x{two[:12]}... of 2 files (+2 -0), not anchored'
+
+
+def test_every_snapshot_is_listed_oldest_first_with_its_date_and_what_it_removed(mock_bb_dir, capsys):
+    a, b = {'pool/a.json': '11' * 32}, {'pool/b.json': '22' * 32}
+    # chains whose order is not the order of their ids: the oldest has the greatest id, and so on
+    for nonce in range(200):
+        first = _hand_snapshot(a, created='2026-01-01T00:00:00Z', nonce=nonce)
+        second = _hand_snapshot({**a, **b}, [first], b, created='2026-01-02T00:00:00Z', nonce=nonce)
+        third = _hand_snapshot(b, [second], {}, ['pool/a.json'], created='2026-01-03T00:00:00Z', nonce=nonce)
+        if not first > second > third:
+            for snapshot_id in (first, second, third):
+                bb.snapshot_path(snapshot_id).unlink()
+            continue
+        break
+    else:
+        raise AssertionError('no nonce put the ids in reverse order')
+    no_date = _hand_snapshot({}, [third], {}, ['pool/b.json'])
+    capsys.readouterr()
+
+    bb.snapshot_report(every=True)
+
+    assert capsys.readouterr().out.splitlines() == [
+        f'Snapshot: 0x{first[:12]}... of 1 file (+1 -0), not anchored', '  Date: 2026-01-01T00:00:00Z',
+        f'Snapshot: 0x{second[:12]}... of 2 files (+1 -0), not anchored', '  Date: 2026-01-02T00:00:00Z',
+        f'Snapshot: 0x{third[:12]}... of 1 file (+0 -1), not anchored', '  Date: 2026-01-03T00:00:00Z',
+        '  removed: pool/a.json',
+        f'Snapshot: 0x{no_date[:12]}... of 0 files (+0 -1), not anchored', '  Date: unknown', '  removed: pool/b.json']
+
+
+def test_snapshots_to_join_are_counted_and_the_first_is_the_one_continued(mock_bb_dir, capsys):
+    one = _hand_snapshot({'pool/a.json': '11' * 32}, created='2026-01-01T00:00:00Z')
+    other = _hand_snapshot({'pool/b.json': '22' * 32}, created='2026-01-02T00:00:00Z')
+    third = _hand_snapshot({'pool/c.json': '33' * 32}, created='2026-01-03T00:00:00Z')
+    heads = bb.snapshot_heads(bb.snapshot_scan()[0])
+    assert sorted(heads) == sorted([one, other, third])
+
+    bb.snapshot_report()
+
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith(f'Snapshot: 0x{heads[0][:12]}... of 1 file (+1 -0)')
+    assert out[1] == (f'Snapshots to join: 3 (the next bb anchor stamp continues 0x{heads[0][:12]}... '
+                      f'and names them all)')
+    assert out[2].startswith('Since then:')
+
+
+def test_a_snapshot_whose_predecessor_is_missing_is_an_error_naming_it(mock_bb_dir, capsys):
+    lost = 'ab' * 32
+    orphan = _hand_snapshot({'pool/a.json': '11' * 32}, [lost], created='2026-01-01T00:00:00Z')
+
+    assert bb.snapshot_report() is False
+
+    captured = capsys.readouterr()
+    assert captured.err == (f'Error: the list of files at snapshot 0x{orphan[:12]}... cannot be told: '
+                            f'a snapshot before it is missing or was altered\n')
+    assert captured.out == f'Snapshot: 0x{orphan[:12]}... of 1 file (+1 -0), not anchored\n'
+
+
+def test_what_changed_since_the_snapshot_is_listed_in_order_of_path(mock_bb_dir, tmp_path, capsys):
+    _add(tmp_path)
+    assert bb.snapshot_save() is not None
+    base = bb.storage_get_bb_directory()
+    touched = sorted(p for p in base.rglob('*.json') if p.relative_to(base).parts[1] in ('functions', 'mappings', 'lineage'))
+    assert len(touched) >= 3
+    for path in touched:
+        path.write_text(path.read_text(encoding='utf-8') + '\n', encoding='utf-8')
+    capsys.readouterr()
+
+    bb.snapshot_report()
+
+    out = capsys.readouterr().out.splitlines()
+    assert out[1] == f'Since then: 0 added, {len(touched)} changed, 0 removed'
+    assert out[2:] == [f'  changed: {p.relative_to(base).as_posix()}' for p in touched]
