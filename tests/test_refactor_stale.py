@@ -142,16 +142,16 @@ def test_a_refactor_composes_with_an_edit_the_root_does_not_use_yet(tmp_path):
     assert 'No matches found' in pool.bb('search', 'query', '--diverged').stdout
 
 
-def test_rm_refuses_a_function_still_in_use(tmp_path):
+def test_rm_refuses_a_function_still_followed(tmp_path):
     pool = Pool(tmp_path)
     leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
     user = hash_of(pool.edit('user', 'import bb\nleaf = bb.latest("leaf")\n\n\ndef user(n):\n    """User."""\n    return leaf(n)\n'))
-    refused = pool.bb('remove', f'0x{leaf}')
-    assert refused.returncode == 1 and f'used by user 0x{user}' in refused.stderr
+    refused = pool.bb('remove', f'0x{leaf}', '--comment=x')
+    assert refused.returncode == 1 and f'used by user@eng 0x{user}' in refused.stderr
     assert pool.bb('search', 'resolve', 'leaf@eng').returncode == 0  # still there
-    assert pool.bb('remove', f'0x{user}').returncode == 0  # nothing uses user
-    assert pool.bb('remove', f'0x{leaf}').returncode == 0  # and now nothing uses leaf
-    assert pool.bb('remove', 'x' * 64).returncode == 1  # a missing function is still an error
+    assert pool.bb('remove', f'0x{user}', '--comment=x').returncode == 0  # nothing uses user
+    assert pool.bb('remove', f'0x{leaf}', '--comment=x').returncode == 0  # and now nothing current follows leaf
+    assert pool.bb('remove', 'x' * 64, '--comment=x').returncode == 1  # a missing function is still an error
 
 
 def test_bb_refactor_builds_on_the_lineage_the_root_follows_not_on_a_fork_with_the_same_code(tmp_path):

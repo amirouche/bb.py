@@ -119,7 +119,7 @@ def test_skills_is_written_for_users_not_from_the_code():
     """bb skills prints handler docstrings: no Args/Returns blocks, parameters or internal names leak into it"""
     out = cli_run(['skills']).stdout
     for leaked in ('Args:', 'Returns:', 'Raises:', 'Tuple of', 'what_hash', 'hash_only', 'file_path_with_lang',
-                   'search_near_rank', 'glossary_close', 'REVIEW_ACKS', 'lineage_prune'):
+                   'search_near_rank', 'glossary_close', 'REVIEW_ACKS', 'lineage_removal'):
         assert leaked not in out, leaked
     # A hash is always written 0x, in examples too
     assert not re.search(r'(?<![0-9a-zA-Z_x])[0-9a-f]{6,}\.\.\.@', out)

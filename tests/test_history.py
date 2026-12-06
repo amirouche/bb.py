@@ -58,12 +58,13 @@ def test_an_altered_date_is_ignored(tmp_path):
     assert '1970' not in out and 'Date: unknown' in out
 
 
-def test_removing_a_function_removes_the_dates_of_its_mappings(tmp_path):
+def test_removing_a_function_keeps_the_dates_of_its_mappings(tmp_path):
     pool = prepared(tmp_path, 'one')
     assert pool.add('double', DOUBLE).returncode == 0
-    assert dates(pool)
-    assert pool.bb('remove', 'double@eng').returncode == 0
-    assert dates(pool) == []
+    before = dates(pool)
+    assert before
+    assert pool.bb('remove', 'double@eng', '--comment=x').returncode == 0
+    assert dates(pool) == before
 
 
 def test_two_pools_saving_and_anchoring_the_same_records_never_share_a_date_file(tmp_path):

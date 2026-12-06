@@ -1,6 +1,7 @@
 """bb search query: the header, each field of a result, and what it says about relatives, pins and waits."""
 import json
 import re
+import shutil
 
 from tests.test_edit_file import fork
 from tests.test_import_by_name import Pool, hash_of
@@ -156,7 +157,7 @@ def test_functions_with_one_name_are_each_told_about_the_others(tmp_path):
     compared = {b[1]: b for b in blocks(query(pool, 'leaf', '--compare'))}
     assert compared[f'Hash: 0x{two}'][5].endswith(', code 75% alike, not compared (2 to approve)')
     listed = query(pool, '--all')
-    assert listed.startswith('Functions (3 current versions)\n')
+    assert listed.startswith('Functions (3 versions, 2 current)\n')
     assert 'Status: no checks, not reviewed, superseded' in listed
 
 
@@ -188,7 +189,7 @@ def test_the_listing_as_json_has_every_field_of_a_result(tmp_path):
     [first] = [r for r in found if r['name'] == 'leaf']
     assert first | {'created': 'DATE'} == {
         'hash': f'0x{leaf}', 'name': 'leaf', 'lang': 'eng', 'languages': ['eng'], 'created': 'DATE', 'author': 'unknown',
-        'parent': None, 'current': True, 'diverged': False, 'outdated': [], 'outdated_as': {}, 'aliases': {}, 'behind': [],
+        'parent': None, 'current': True, 'removed': [], 'diverged': False, 'outdated': [], 'outdated_as': {}, 'aliases': {}, 'behind': [],
         'untranslated': [], 'waits': [], 'pinned': [], 'pins': [], 'forks': 1, 'relatives': [], 'checks': 0,
         'is_check': False, 'reviewed': False, 'callers': 0, 'description': 'Leaf.', 'match': []}
     [second] = [r for r in found if r['name'] == 'bare']
@@ -245,19 +246,28 @@ def test_uses_lists_what_imports_the_function_under_the_name_it_goes_by(tmp_path
     assert blocks(query(pool, f'--uses=0x{mid2[:8]}')) == [['No matches found']]
 
 
-def test_a_function_that_has_lost_every_name_is_listed_by_its_hash_alone_with_all(tmp_path):
+def test_a_function_whose_mapping_files_are_lost_is_listed_without_a_name_or_a_command_to_view_it(tmp_path):
     pool = Pool(tmp_path)
     leaf = hash_of(pool.edit('leaf', LEAF))
-    assert pool.bb('remove', f'0x{leaf}@eng').returncode == 0
+    shutil.rmtree(tmp_path / 'bb' / 'pool' / 'mappings')  # by hand: bb remove deletes nothing
 
-    assert query(pool).splitlines()[0] == 'Functions (0 current versions)'
     listed = query(pool, '--all')
+
     assert listed == '\n'.join([
-        'Functions (1 current versions)', RULE, '', 'Name: None (None)', f'Hash: 0x{leaf}', 'Created: ', 'Languages: ',
-        'Status: no checks, not reviewed, superseded', f'View: bb show 0x{leaf}@None', '', ''])
+        'Functions (1 versions, 1 current)', RULE, '', 'Name: (no name left)', f'Hash: 0x{leaf}', 'Created: DATE',
+        'Languages: ', 'Status: no checks, not reviewed', '', ''])
     [record] = json.loads(pool.bb('search', 'query', '--all', '--json').stdout)
-    assert record | {'hash': ''} == {
-        'hash': '', 'name': None, 'lang': None, 'languages': [], 'created': '', 'author': 'unknown', 'parent': None,
-        'current': False, 'diverged': False, 'outdated': [], 'outdated_as': {}, 'aliases': {}, 'behind': [],
-        'untranslated': [], 'waits': [], 'pinned': [], 'pins': [], 'forks': 0, 'relatives': [], 'checks': 0,
-        'is_check': False, 'reviewed': False, 'callers': 0, 'description': '', 'match': []}
+    assert (record['hash'], record['name'], record['lang'], record['languages']) == (f'0x{leaf}', None, None, [])
+    assert 'its mapping is not in the pool' in pool.bb('validate').stderr
+
+
+def test_all_counts_the_versions_listed_and_how_many_are_current(tmp_path):
+    pool = Pool(tmp_path)
+    pool.edit('leaf', LEAF)
+    pool.edit('leaf', LEAF2)
+    pool.edit('other', 'def other(n):\n    """Other."""\n    return n\n')
+    assert pool.bb('remove', 'other@eng', '--comment=x').returncode == 0
+
+    assert query(pool).splitlines()[0] == 'Functions (1 current versions)'
+    assert query(pool, '--all').splitlines()[0] == 'Functions (3 versions, 1 current)'
+    assert query(pool, 'leaf', '--all').splitlines()[0] == 'Search Results (2 matches for: leaf)'

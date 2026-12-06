@@ -288,19 +288,15 @@ def test_anchor_client_failure_is_an_error(mock_bb_dir, tmp_path, monkeypatch, c
     assert "ots: no calendar answered" in err and "5 file(s) not anchored" in err  # the snapshot too
 
 
-def test_rm_takes_the_proofs_along(mock_bb_dir, tmp_path, stand_in):
+def test_removing_a_name_keeps_its_proofs_and_the_remove_step_is_anchored_next(mock_bb_dir, tmp_path, stand_in, capsys):
     _add(tmp_path)
     bb.command_anchor()
-    bb.command_remove('one@eng')
-    assert _kinds(bb.storage_get_pool_directory().rglob('*.ots')) == ['object.json.pending.ots']
-    # The anchored proof goes too
-    _add(tmp_path, "def two():\n    return 2\n", 'two.py')
-    bb.command_anchor()
-    bb.command_anchor(upgrade=True)
-    bb.command_remove('two@eng')
-    assert _kinds(bb.storage_get_pool_directory().rglob('*.ots')) == [
-        'object.json.anchored.ots', 'object.json.anchored.ots',
-        'object.json.pending.ots', 'object.json.pending.ots']
+    before = sorted(bb.storage_get_pool_directory().rglob('*.ots'))
+    bb.command_remove('one@eng', comment='')
+    assert sorted(bb.storage_get_pool_directory().rglob('*.ots')) == before  # nothing is deleted
+    capsys.readouterr()
+    bb.command_anchor(status=True)
+    assert capsys.readouterr().out.splitlines()[:3] == ['Complete: 0', 'Pending: 4', 'Not anchored: 1']  # the remove step
 
 
 # ----------------------------------------------------------------------------

@@ -1827,11 +1827,16 @@ def test_lineage_step_is_saved_unsigned_when_signing_fails(mock_bb_dir, monkeypa
 
 
 @needs_ssh_keygen
-def test_lineage_prune_takes_the_signature_along(mock_bb_dir, monkeypatch, tmp_path):
+def test_a_remove_step_is_signed_like_any_other(mock_bb_dir, monkeypatch, tmp_path):
     _become(monkeypatch, tmp_path, 'alice')
-    _pool_add("def one():\n    return 1\n")
-    bb.command_remove('one@eng')
-    assert [p for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file()] == []
+    func = _pool_add("def one():\n    return 1\n")
+    bb.command_remove('one@eng', comment='gone')
+    [removal] = bb.lineage_removals(func)
+    record = bb.lineage_index()['steps'][removal]
+    assert record['relation'] == 'remove' and record['public_key'].startswith('ssh-ed25519 ')
+    assert bb.lineage_signature_status(removal) == 'trusted'
+    files = sorted(p.name for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file())
+    assert len(files) == 4 and sum(name.endswith('.sig') for name in files) == 2  # two steps, each with its signature
 
 
 @needs_ssh_keygen
@@ -1945,14 +1950,13 @@ def test_show_says_nothing_of_what_is_neither_signed_nor_anchored(mock_bb_dir, c
 
 
 @needs_ssh_keygen
-def test_rm_takes_the_signatures_along(mock_bb_dir, monkeypatch, tmp_path):
+def test_removing_keeps_every_file_and_signature(mock_bb_dir, monkeypatch, tmp_path):
     _become(monkeypatch, tmp_path, 'alice')
-    func = _pool_add("def one():\n    return 1\n")
-    bb.command_remove('one@eng')
-    assert sorted(p.name for p in bb.storage_get_pool_directory().rglob('*') if p.is_file()) == [
-        'object.json']
-    bb.command_remove(f'0x{func}')
-    assert [p for p in bb.storage_get_pool_directory().rglob('*') if p.is_file()] == []
+    _pool_add("def one():\n    return 1\n")
+    before = sorted(p for p in bb.storage_get_pool_directory().rglob('*') if p.is_file())
+    bb.command_remove('one@eng', comment='')
+    after = sorted(p for p in bb.storage_get_pool_directory().rglob('*') if p.is_file())
+    assert set(before) < set(after) and len(after) == len(before) + 2  # the remove step and its signature
 
 
 @needs_ssh_keygen

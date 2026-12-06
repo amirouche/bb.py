@@ -131,10 +131,10 @@ def test_rm_by_prefix_removes_that_function_only(tmp_path):
     echo, _ = saved(pool.add('echo', ECHO_CODE))
     other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
 
-    res = pool.bb('remove', f'0x{echo[:12]}')
+    res = pool.bb('remove', f'0x{echo[:12]}', '--comment=x')
     assert res.returncode == 0, res.stderr
-    assert pool.bb('show', f'0x{echo}').returncode != 0
-    assert pool.bb('show', f'0x{other}').returncode == 0
+    assert pool.bb('search', 'resolve', 'echo@eng').returncode != 0
+    assert pool.bb('search', 'resolve', 'other@eng', '--hash').stdout.strip() == f'0x{other}'
 
 
 def test_a_copied_mapping_file_does_not_make_a_prefix_ambiguous(tmp_path):

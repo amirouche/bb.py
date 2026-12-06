@@ -147,7 +147,8 @@ MAINTAIN
     --checks                  run the checks of functions you approved
     --dangerously-unreviewed  with --checks: run unapproved checks too
 
-  bb remove FUNCTION
+  bb remove FUNCTION                      end a name, or every name of it
+    --comment=TEXT            why it is removed
   bb skills                               print the reference for AI agents
 
 TERMS
@@ -1289,13 +1290,6 @@ def created_load(record_hash: str) -> str:
         if claim.get('record') == record_hash and created_hash(claim) == path.stem:
             found.append(claim['created'])
     return min(found, default='')
-
-
-def created_remove(record_hash: str):
-    """Remove the dates of a record that is removed."""
-    directory = storage_created_directory(record_hash)
-    for path in list(directory.glob('*.json')):
-        storage_unlink(path)
 
 
 def mapping_save(func_hash: str, lang: str, docstring: str,
@@ -2715,14 +2709,6 @@ def storage_write_authored(path: Path, data: Dict[str, Any], namespace: str, sig
             return
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
-
-
-def storage_unlink(path: Path):
-    """Remove a record with what stands next to it: its signature and their proofs."""
-    signed = [extra for signature in signature_paths(path) for extra in (*anchor_proofs(signature), signature)]
-    for extra in (*signed, *anchor_proofs(path), path):
-        if extra.exists():
-            extra.unlink()
 
 
 def review_compute_id(record: Dict[str, Any]) -> str:
@@ -4752,31 +4738,6 @@ def helper_format_author(metadata: Dict[str, Any]) -> str:
     return f"{name} <{email}>" if email else name
 
 
-def lineage_prune() -> int:
-    """
-    Remove the lineage steps whose version is gone and that no step follows.
-
-    A version is gone when its mapping (or its whole function) was
-    removed. Steps that later steps come after are kept, so the history
-    of the versions that remain stays connected. Repeats until nothing
-    changes, and returns the number of steps removed.
-    """
-    removed = 0
-    while True:
-        storage_cache_clear()
-        index = lineage_index()
-        gone = [step_id for step_id, record in index['steps'].items()
-                if step_id not in index['successors'] and step_id not in index['forks']
-                and not storage_mapping_path(record['function'], record['lang'], record['mapping']).exists()]
-        if not gone:
-            break
-        for step_id in gone:
-            storage_unlink(storage_step_path(step_id))
-            removed += 1
-    storage_cache_clear()
-    return removed
-
-
 # ============================================================================
 # Lineage
 # ============================================================================
@@ -4817,7 +4778,8 @@ def lineage_prune() -> int:
 # share one code, and a French name stays on its version until someone
 # translates the English edit.
 
-LINEAGE_RELATIONS = ('add', 'edit', 'document', 'rename', 'refactor', 'restore', 'translate', 'fork', 'follow')
+LINEAGE_RELATIONS = ('add', 'edit', 'document', 'rename', 'refactor', 'restore', 'translate', 'fork', 'follow',
+                     'remove')
 
 
 def storage_scan_lineage() -> Dict[str, Dict[str, Any]]:
@@ -4863,10 +4825,15 @@ def lineage_save(previous: Optional[str], func_hash: str, lang: str, mapping_has
         The step's id
 
     Raises:
-        ValueError: for a relation that is not one of LINEAGE_RELATIONS
+        ValueError: for a relation that is not one of LINEAGE_RELATIONS, and
+            for a step (a fork aside) after one that a 'remove' step ended
     """
     if relation not in LINEAGE_RELATIONS:
         raise ValueError(f"unknown relation {relation!r}: one of {', '.join(sorted(LINEAGE_RELATIONS))}")
+    removal = lineage_removal(previous)
+    if removal and relation != 'fork':
+        # A removed name ends there: saving it again starts a lineage, and only a fork leaves from what it was
+        raise ValueError(f"nothing comes after a removed name: {lineage_describe_removal(removal)}")
     record = {
         'from': previous or None,
         'function': func_hash,
@@ -4950,9 +4917,12 @@ def lineage_index() -> Dict[str, Any]:
         steps right after it}), 'forks' ({id: ids of the forks that left
         from it}), 'by_function' ({hash: ids of the steps on it}),
         'current' (ids of the steps nothing follows, whose function is in
-        the pool) and 'memo' (for lineage_ancestors). A step whose 'from'
+        the pool), 'removed' ({id: id of the 'remove' step right after
+        it}) and 'memo' (for lineage_ancestors). A step whose 'from'
         is not in the pool starts a lineage, and so does a fork: it does
-        not follow the step it left, which stays current.
+        not follow the step it left, which stays current. A 'remove' step
+        follows the step it ends and stands for no version: it is never
+        current, and lineage_steps_on leaves it out.
     """
     def build():
         steps = storage_scan_lineage()
@@ -4960,15 +4930,18 @@ def lineage_index() -> Dict[str, Any]:
         successors: Dict[str, List[str]] = {}
         forks: Dict[str, List[str]] = {}
         by_function: Dict[str, List[str]] = {}
+        removed: Dict[str, str] = {}
         for step_id, record in sorted(steps.items()):
             if record.get('from') in steps:
                 links = forks if record['relation'] == 'fork' else successors
                 links.setdefault(record['from'], []).append(step_id)
+                if record['relation'] == 'remove':
+                    removed.setdefault(record['from'], step_id)
             by_function.setdefault(record['function'], []).append(step_id)
         current = {step_id for step_id, record in steps.items()
-                   if step_id not in successors and record['function'] in present}
+                   if step_id not in successors and record['function'] in present and record['relation'] != 'remove'}
         return {'steps': steps, 'successors': successors, 'forks': forks, 'by_function': by_function,
-                'current': current, 'memo': {}}
+                'current': current, 'removed': removed, 'memo': {}}
     return storage_cached('lineage_index', build)
 
 
@@ -4978,12 +4951,45 @@ def lineage_created(step_id: str) -> str:
 
 
 def lineage_steps_on(func_hash: str, lang: str | None = None, name: str | None = None, mapping: str | None = None) -> List[str]:
-    """Ids of the steps on func_hash, in lang, called name, with mapping (each when given)."""
+    """
+    Ids of the steps on func_hash, in lang, called name, with mapping (each when given).
+
+    'remove' steps are left out: they end a name and stand for no version.
+    """
     index = lineage_index()
     steps = index['steps']
     return [s for s in index['by_function'].get(func_hash, [])
-            if (lang is None or steps[s]['lang'] == lang) and (name is None or steps[s]['name'] == name)
+            if steps[s]['relation'] != 'remove' and (lang is None or steps[s]['lang'] == lang) and (name is None or steps[s]['name'] == name)
             and (mapping is None or steps[s]['mapping'] == mapping)]
+
+
+def lineage_removal(step_id: Optional[str]) -> Optional[str]:
+    """The id of the 'remove' step that ends the name at step_id, None when it was not removed."""
+    return lineage_index()['removed'].get(step_id or '')
+
+
+def lineage_removals(func_hash: str, lang: str | None = None, name: str | None = None) -> List[str]:
+    """Ids of the 'remove' steps that ended a name of func_hash (in lang, called name, each when given), sorted."""
+    index = lineage_index()
+    return sorted(index['removed'][s] for s in lineage_steps_on(func_hash, lang, name) if s in index['removed'])
+
+
+def lineage_removed_called(name: str, lang: str | None = None) -> List[str]:
+    """Ids of the 'remove' steps that ended a name called name (in lang, when given), the latest first."""
+    index = lineage_index()
+    steps = index['steps']
+    found = [s for s in index['removed'].values()
+             if steps[s]['name'] == name and (lang is None or steps[s]['lang'] == lang)]
+    return sorted(found, key=lambda s: (lineage_created(s), s), reverse=True)
+
+
+def lineage_describe_removal(step_id: str) -> str:
+    """A 'remove' step in words: 'leaf@eng was removed by Ada <ada@example.org> on <date>: <comment>'."""
+    record = lineage_index()['steps'][step_id]
+    metadata = record.get('metadata') or {}
+    said = (f"{record['name']}@{record['lang']} was removed by {helper_format_author(metadata)} "
+            f"on {metadata.get('created') or 'an unknown date'}")
+    return f"{said}: {helper_one_line(record['comment'])}" if record.get('comment') else said
 
 
 def lineage_current_steps(lang: str | None = None, name: str | None = None, function: str | None = None) -> List[str]:
@@ -5403,7 +5409,8 @@ def lineage_continue(old_hash: str, new_hash: str, comment: str, hash_map: Dict[
             key = (steps[s]['lang'], steps[s]['name'])
             if key not in latest or (lineage_created(s), s) > (lineage_created(latest[key]), latest[key]):
                 latest[key] = s
-        starts = sorted(latest.values())
+        # A removed name ended there: it does not move
+        starts = sorted(s for s in latest.values() if s not in index['removed'])
     restored = False
     moves = []
     for step_id in starts:
@@ -5573,6 +5580,8 @@ def helper_resolve_name(name: str, lang: str | None = None) -> Tuple[str, str]:
         if lang and elsewhere:
             print(f"'{name}' is in {', '.join(elsewhere)}: translate it with "
                   f"bb translate {name}@{elsewhere[0]} {lang}", file=sys.stderr)
+        for removal in lineage_removed_called(name, lang)[:1]:
+            print(lineage_describe_removal(removal), file=sys.stderr)
         sys.exit(1)
 
     if len(heads) > 1:
@@ -5611,6 +5620,8 @@ def command_latest(name: str, lang: str | None = None, as_json: bool = False, ha
     lang_str = f"@{lang}" if lang else ""
     if not heads:
         print(f"No function found with name: {name}{lang_str}", file=sys.stderr)
+        for removal in lineage_removed_called(name, lang)[:1]:
+            print(lineage_describe_removal(removal), file=sys.stderr)
         sys.exit(1)
 
     if hash_only:
@@ -6044,6 +6055,8 @@ def search_describe(index: Dict[str, Any], func_hash: str, approved: Set[str],
         'author': helper_format_author(function['metadata']),
         'parent': helper_previous_version(func_hash, lang, name) if lang else None,
         'current': is_current,
+        # The names of it that a 'remove' step ended, each in words
+        'removed': [lineage_describe_removal(removal) for removal in lineage_removals(func_hash)],
         'diverged': is_current and forks > 1,
         'outdated': search_outdated_refs(index, func_hash),
         # When only some names of the function are behind on a version: which ones
@@ -6210,6 +6223,8 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
                      + ([f"--uses={uses}"] if uses else []))
     if asked:
         print(f"Search Results ({len(results)} matches for: {asked})")
+    elif all_versions:
+        print(f"Functions ({len(results)} versions, {sum(r['current'] for r in results)} current)")
     else:
         print(f"Functions ({len(results)} current versions)")
     print("=" * 80)
@@ -6223,14 +6238,14 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
         return
 
     for r in results:
-        print(f"Name: {r['name']} ({r['lang']})")
+        print(f"Name: {r['name']} ({r['lang']})" if r['name'] else "Name: (no name left)")
         print(f"Hash: 0x{r['hash']}")
         print(f"Created: {r['created']}")
         print(f"Languages: {', '.join(r['languages'])}")
         status = [f"{r['checks']} checks" if r['checks'] else ("is a check" if r['is_check'] else "no checks"),
                   "reviewed" if r['reviewed'] else "not reviewed"]
         if not r['current']:
-            status.append("superseded")
+            status.append("removed" if r['removed'] else "superseded")
         if r['relatives']:
             status.append(f"one of {len(r['relatives']) + 1} called {r['name']}")
         if r['outdated']:
@@ -6268,9 +6283,12 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
             print(f"Also {r['name']}: 0x{other['hash']}, {', '.join(told)}")
         if r['match']:
             print(f"Match: {', '.join(r['match'])}")
+        for removed in r['removed']:
+            print(f"Removed: {removed}")
         if r['description']:
             print(f"Description: {r['description']}")
-        print(f"View: bb show 0x{r['hash']}@{r['lang']}")
+        if r['lang']:
+            print(f"View: bb show 0x{r['hash']}@{r['lang']}")
         print()
 
     if outdated:
@@ -6879,87 +6897,106 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
                               term_picks=term_picks, ask=ask, glossary=glossary)
 
 
-def command_remove(identifier: str):
+def remove_followers(step_id: str) -> List[str]:
+    """
+    The current steps whose function follows the name at step_id: removing it would leave them on nothing.
+
+    A reference follows the name when the end of the lineage it stands on
+    (lineage_end_steps, as bb show reads it) is step_id; pins follow
+    nothing and are left out.
+    """
+    index = lineage_index()
+    steps = index['steps']
+    func_hash = steps[step_id]['function']
+    users = set(storage_pool_index()['importers'].get(func_hash, []))
+    found = []
+    for other in sorted(index['current']):
+        record = steps[other]
+        if record['function'] not in users or record['function'] == func_hash:
+            continue
+        for alias, (dep, followed) in lineage_step_references(other).items():
+            if dep == func_hash and step_id in lineage_end_steps(dep, record['lang'], alias, followed):
+                found.append(other)
+                break
+    return found
+
+
+def command_remove(identifier: str, comment: str | None = None):
     """
     Remove a function, or one name of it.
 
     Accepts a hash or function name (with optional @lang suffix).
 
-    - bb remove NAME@lang - Remove that name: the function's mappings in lang
-      that call it NAME (with 0xHASH@lang: all its mappings in lang), and
-      their lineage steps. The name's previous version, if it had one,
-      is current again; the function and its other names stay.
-    - bb remove NAME or bb remove 0xHASH - Remove the entire function: its object,
-      all its mappings and its lineage steps.
+    - bb remove NAME@lang - Remove that name: it ends there, with no
+      current version (with 0xHASH@lang: every name the function has in lang).
+    - bb remove NAME or bb remove 0xHASH - Remove every name of the
+      function, in every language.
 
-    Steps that later steps come after are kept, so the history of what
-    remains stays connected. A function that other
-    functions still use (as a dependency or a check) is not removed,
-    since they would then refer to nothing; bb lists them.
+    Nothing is deleted: each name removed gets a 'remove' step after its
+    current one, saying who removed it, when and why (--comment), and
+    bb history shows it. The function, its mappings and its earlier
+    steps stay in the pool, and what already uses the function by hash
+    keeps running. A removed name is not brought back: saving it again
+    (bb add, bb edit NAME@lang) starts a new one, and bb edit
+    0xHASH@lang --fork leaves from what it was. A fork of it is another
+    function and stays.
+
+    A name that current functions still follow (they name it with
+    bb.resolve) is not removed, since they would then follow nothing:
+    bb lists them, and nothing is removed. Files bb cannot read are not
+    its to delete: bb validate names them.
+
+    ```
+    bb remove leaf@eng --comment="a duplicate of sheet"
+    ```
     """
-    import shutil
-
     hash_value, lang = helper_parse_identifier(identifier)
     name = helper_identifier_name(identifier)
-    # Only an explicit @lang removes one mapping: a bare name resolves with a language too
-    remove_lang_only = '@' in identifier
-
-    if remove_lang_only:
+    # Only an explicit @lang removes the names of one language: a bare name resolves with a language too
+    if '@' in identifier:
         lang = helper_require_language(lang, identifier)
-        if name is None:  # every file, damaged ones too: this is how they are removed
-            mappings = sorted(path.stem for path in (storage_mapping_directory(hash_value) / lang).glob('*.json'))
-        else:
-            mappings = [m for m, _ in mappings_list(hash_value, lang) if mapping_name(hash_value, lang, m) == name]
-        if not mappings:
-            print(f"Error: Language mapping not found: 0x{hash_value}@{lang}", file=sys.stderr)
-            sys.exit(1)
-        for mapping_hash in mappings:
-            storage_unlink(storage_mapping_path(hash_value, lang, mapping_hash))
-            created_remove(mapping_hash)
-        lang_dir = storage_mapping_directory(hash_value) / lang
-        if lang_dir.is_dir() and not any(lang_dir.iterdir()):
-            lang_dir.rmdir()
-        lineage_prune()
-        print(f"Removed language mapping: 0x{hash_value}@{lang}" + (f" ({name})" if name else ""))
-
-        remaining_langs = storage_list_languages(hash_value)
-        if remaining_langs:
-            print(f"Remaining languages: {', '.join(remaining_langs)}")
-        else:
-            print(f"Note: 0x{hash_value[:12]} has no name left; it stays in the pool "
-                  f"(bb remove 0x{hash_value} removes it)")
-        storage_cache_clear()
-        if name:
-            # The name's previous version is current again: say so, an author removing a duplicate expects it gone
-            back = helper_find_heads_by_name(name, lang)[0]
-            for head in back:
-                print(f"{name}@{lang} is current again at its previous version 0x{head} "
-                      f"(bb remove {name}@{lang} again removes that one too)")
     else:
-        if code_detect_schema(hash_value) is None:
-            print(f"Error: Function not found: 0x{hash_value}", file=sys.stderr)
-            sys.exit(1)
-        index = storage_pool_index()
-        users = sorted(set(index['importers'].get(hash_value, [])) | set(index['checked_by'].get(hash_value, [])))
-        if users:
-            print(f"Error: {helper_function_label(hash_value)} (0x{hash_value}) is still in use; nothing removed:",
-                  file=sys.stderr)
-            for user in users:
-                state = "current" if user in index['current'] else "older version"
-                print(f"  used by {helper_function_label(user)} 0x{user} ({state})", file=sys.stderr)
-            print("Remove those first.", file=sys.stderr)
-            sys.exit(1)
+        lang, name = None, None
+    index = lineage_index()
+    steps = index['steps']
+    ending = lineage_current_steps(lang, name, hash_value)
+    if not ending:
+        where = f" in {lang}" if lang else ""
+        print(f"Error: 0x{hash_value} has no current name{where}: nothing to remove", file=sys.stderr)
+        for removal in lineage_removals(hash_value, lang, name):
+            print(f"  {lineage_describe_removal(removal)}", file=sys.stderr)
+        sys.exit(1)
 
-        languages = storage_list_languages(hash_value)
-        shutil.rmtree(storage_object_path(hash_value).parent)
-        if storage_mapping_directory(hash_value).exists():
-            for path in storage_mapping_directory(hash_value).glob('*/*.json'):
-                created_remove(path.stem)
-            shutil.rmtree(storage_mapping_directory(hash_value))
-        lineage_prune()
-        print(f"Removed function: 0x{hash_value}")
-        if languages:
-            print(f"Deleted {len(languages)} language mapping(s): {', '.join(languages)}")
+    followed = {step_id: remove_followers(step_id) for step_id in ending}
+    if any(followed.values()):
+        for step_id in ending:
+            if not followed[step_id]:
+                continue
+            record = steps[step_id]
+            print(f"Error: {record['name']}@{record['lang']} (0x{hash_value}) is still followed; nothing removed:",
+                  file=sys.stderr)
+            for user in followed[step_id]:
+                print(f"  used by {steps[user]['name']}@{steps[user]['lang']} 0x{steps[user]['function']}",
+                      file=sys.stderr)
+        print("Change those references (bb edit) or pin them with bb.ref first.", file=sys.stderr)
+        sys.exit(1)
+
+    if comment is None:
+        try:
+            comment = input("Why it is removed (press Enter to skip): ").strip()
+        except EOFError:
+            comment = ""
+    for step_id in ending:
+        record = steps[step_id]
+        lineage_save(step_id, hash_value, record['lang'], record['mapping'], 'remove', comment, follows={})
+        print(f"Removed: {record['name']}@{record['lang']} 0x{hash_value}")
+    storage_cache_clear()
+    left = lineage_current_steps(function=hash_value)
+    if left:
+        steps = lineage_index()['steps']
+        print(f"Still called: {', '.join(sorted({steps[s]['name'] + '@' + steps[s]['lang'] for s in left}))}")
+    else:
+        print(f"No name left: 0x{hash_value[:12]}... stays in the pool, out of use (bb history 0x{hash_value})")
 
 
 def code_add(file_path_with_lang: str, comment: str = "", picks: Dict[str, str] | None = None, ask: bool = True,
@@ -7700,6 +7737,7 @@ def code_annotate_pool_names(source_code: str, lang: str, earlier: Dict[str, Tup
         elif choice['how'] == 'none':
             where_not = f"{bare} in {only}" if only else f"{bare} in {lang} (nor in your other languages)"
             notes = [f"no function called {where_not}: saving is refused"]
+            notes += [lineage_describe_removal(removal) for removal in lineage_removed_called(bare, only or lang)[:1]]
             searched[name] = 'none'
         elif choice['how'] == 'bad pick':
             notes = [f"--pick={bare}=0x{picks[bare]} names {'several' if choice['matching'] else 'none'} of the "
@@ -7809,6 +7847,8 @@ def code_resolve_pool_names(source_code: str, lang: str, where: str = "source",
         if choice['how'] == 'none':
             where_not = f"in {only}" if only else f"in {lang} (nor in your other languages)"
             problems.append(f"  line {node.lineno}: no function called '{name}' {where_not}")
+            problems += [f"    {lineage_describe_removal(removal)}"
+                         for removal in lineage_removed_called(name, only or lang)[:1]]
             continue
         if chosen is None:
             described = resolve_describe_candidates(name, only or lang, candidates)
@@ -8051,7 +8091,14 @@ def code_show_pool_names(source_code: str, lang: str, pinned: Iterable[str] = ()
         end_steps = lineage_end_steps(func_hash, lang, alias, (follows or {}).get(func_hash))
         ends = sorted({steps[s]['function'] for s in end_steps})
         if not ends:
-            return f"# bb: no current version is called {name}\n{alias} = bb.ref('0x{func_hash}')"
+            removals = lineage_removals(func_hash, lang, name) or lineage_removals(func_hash)
+            if removals:
+                why = '\n'.join(f"# bb: {lineage_describe_removal(removal)}" for removal in removals)
+            elif name:
+                why = f"# bb: no current version is called {name}"
+            else:
+                why = f"# bb: 0x{func_hash[:12]}... has no name and no current version"
+            return f"{why}\n{alias} = bb.ref('0x{func_hash}')"
         name = name or alias
         if len(ends) > 1:
             lines = [f"# bb: the lineage of 0x{func_hash[:12]}... has {len(ends)} ends: saving asks which (or --pick)"]
@@ -9030,6 +9077,8 @@ def code_show(identifier: str):
     if step:
         notes.append(helper_record_note(f"step 0x{step[:12]}...", storage_step_path(step),
                                         lineage_signatures(step)))
+        if lineage_removal(step):
+            notes.append(f"# bb: {lineage_describe_removal(lineage_removal(step))}")
     for note in notes:
         if note:
             print(note)
@@ -9188,7 +9237,9 @@ def schema_validate_directory() -> tuple:
     steps = lineage_index()['steps']
     for step_id, record in sorted(steps.items()):
         missing = record.get('from') and record['from'] not in steps
+        # A 'remove' step stands for no version: the mapping it ended may be gone
         if not storage_mapping_path(record['function'], record['lang'], record['mapping']).exists() and \
+                record['relation'] != 'remove' and \
                 step_id not in lineage_index()['successors'] and step_id not in lineage_index()['forks']:
             errors.append(f"[step 0x{step_id[:12]}...] its mapping is not in the pool")
         if missing:
@@ -9297,8 +9348,10 @@ def _tree_marks(index: Dict[str, Any], func_hash: str, lang: str, caller: Option
             marks.append('pinned')
         elif func_hash in index['functions'] and any(func_hash not in use['pins'] and behind_on(use) for use in uses):
             marks.append('out of date')
+        elif func_hash not in index['current'] and lineage_removals(func_hash) and not lineage_follow(func_hash):
+            marks.append('removed')
     elif func_hash in index['functions'] and func_hash not in index['current']:
-        marks.append('out of date')
+        marks.append('removed' if lineage_removals(func_hash) and not lineage_follow(func_hash) else 'out of date')
     if func_hash in behind and 'out of date' not in marks:
         marks.append('behind')
     for newer, here in search_untranslated(func_hash):
@@ -10101,6 +10154,13 @@ def edit_save_section(section: Dict[str, Any], prepared: Dict[str, Any], lang: s
         (the step now standing for the section, the relation recorded or None)
     """
     func_hash = prepared['hash']
+    removal = lineage_removal(section.get('parent'))
+    if removal and not fork and not unchanged:
+        was = lineage_index()['steps'][removal]
+        print(f"Error: {lineage_describe_removal(removal)}. Nothing saved: a removed name is not continued. "
+              f"bb edit {was['name']}@{was['lang']} starts it again, and "
+              f"bb edit 0x{was['function']}@{was['lang']} FILE --fork leaves from what it was.", file=sys.stderr)
+        sys.exit(1)
     object_save(func_hash, prepared['normalized_code'], checks=checks)
     steps = lineage_index()['steps']
     if unchanged:
@@ -10340,7 +10400,8 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
         if drafted_from == original['parent']:
             return None
         what = (f"the current version of {name} is {edit_describe_step(original['parent'])}" if hash_value
-                else f"{name} has no version")
+                else f"{name} has no version"
+                + ''.join(f" ({lineage_describe_removal(removal)})" for removal in lineage_removed_called(name, lang)[:1]))
         since = (f"{file} was drafted from {edit_describe_step(drafted_from)}" if drafted_from
                  else f"{file} has no bb:parent marker")
         return f"{since}, but {what}"
@@ -10592,7 +10653,8 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
         print(f"Renamed: {previous_step['name']} -> {edit_section_name(section, prepared)} "
               f"(the old name is superseded)")
     if relation == 'fork':
-        print(f"Forked from: 0x{previous_step['function']} (still current)")
+        print(f"Forked from: 0x{previous_step['function']} "
+              f"({'removed' if lineage_removal(section['parent']) else 'still current'})")
     elif hash_value and prepared['hash'] != hash_value:
         print(f"Parent: 0x{previous_step['function'] if previous_step else hash_value}")
     elif relation == 'follow':
@@ -11091,6 +11153,10 @@ def command_update(identifier: str, comment: str | None = None, unreviewed: bool
     lang = lang or lineage_preferred_language(root) or helper_pick_language(root)
     if not lang:
         print(f"Error: 0x{root[:12]}... has no name in any language: nothing to update", file=sys.stderr)
+        sys.exit(1)
+    if not lineage_follow(root, lang) and lineage_removals(root, lang):
+        for removal in lineage_removals(root, lang):
+            print(f"Error: {lineage_describe_removal(removal)}: nothing to update", file=sys.stderr)
         sys.exit(1)
     if comment is None:
         try:
@@ -12516,7 +12582,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('anchor', 'snapshots'): (command_anchor, 0, 0, {}),
     ('validate',): (main_validate, 0, 1, {'--checks': None,
                                                       '--dangerously-unreviewed': None}),
-    ('remove',): (command_remove, 1, 1, {}),
+    ('remove',): (command_remove, 1, 1, {'--comment': 'TEXT'}),
     ('skills',): (command_skills, 0, 0, {}),
 }
 
@@ -12755,7 +12821,7 @@ def main_dispatch():
             main_validate(first, checks=option('--checks', False),
                           unreviewed=unreviewed)
         case ('remove',):
-            command_remove(first)
+            command_remove(first, comment=comment)
         case ('skills',):
             command_skills()
 

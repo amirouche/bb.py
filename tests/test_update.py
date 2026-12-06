@@ -56,9 +56,8 @@ def test_update_keeps_pins(tmp_path):
 def test_rm_name_without_lang_removes_the_whole_function(tmp_path):
     pool = Pool(tmp_path)
     pool.edit('lonely', 'def lonely():\n    """L."""\n    return 7\n')
-    removed = pool.bb('remove', 'lonely')
-    assert removed.returncode == 0 and 'Removed function' in removed.stdout, removed.stdout + removed.stderr
-    assert 'No language mappings remain' not in removed.stdout
+    removed = pool.bb('remove', 'lonely', '--comment=x')
+    assert removed.returncode == 0 and removed.stdout.startswith('Removed: lonely@eng 0x'), removed.stdout + removed.stderr
     assert 'Functions (0 current versions)' in pool.bb('search', 'query').stdout
 
 
@@ -93,17 +92,17 @@ def test_audit_lists_functions_whose_code_looks_alike(tmp_path):
     assert 'lonely' not in out
 
 
-def test_rm_name_says_when_its_previous_version_is_current_again(tmp_path):
+def test_rm_name_ends_the_name_and_its_previous_version_is_not_current_again(tmp_path):
     pool = Pool(tmp_path)
     first = hash_of(pool.edit('card', 'def card():\n    """First."""\n    return 1\n'))
     pool.edit('card', 'def card():\n    """Second."""\n    return 2\n')
-    removed = pool.bb('remove', 'card@eng')
+    removed = pool.bb('remove', 'card@eng', '--comment=x')
     assert removed.returncode == 0, removed.stderr
-    assert f'card@eng is current again at its previous version 0x{first}' in removed.stdout
-    assert 'Warning' not in removed.stdout and 'has no name left' in removed.stdout
-    again = pool.bb('remove', 'card@eng')
-    assert again.returncode == 0 and 'current again' not in again.stdout
+    assert 'current again' not in removed.stdout and 'No name left' in removed.stdout
     assert 'Functions (0 current versions)' in pool.bb('search', 'query').stdout
+    assert pool.bb('search', 'resolve', 'card@eng').returncode == 1
+    assert pool.bb('remove', 'card@eng', '--comment=x').returncode == 1  # nothing called card is left to remove
+    assert pool.bb('show', f'0x{first}@eng').returncode == 0  # the earlier version is still in the pool
 
 
 TWO_STRINGS = ('import bb\nqux = bb.latest("qux")\n\n\ndef noted(n):\n    """Noted."""\n'

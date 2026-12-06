@@ -121,5 +121,5 @@ def test_a_verdict_or_acknowledgement_that_does_not_exist_is_refused(mock_bb_dir
 
 def test_a_lineage_step_of_a_relation_that_does_not_exist_is_refused(mock_bb_dir):
     func = _pool_add(ONE)
-    with pytest.raises(ValueError, match=r"unknown relation 'invent': one of add, document, edit, follow, fork, refactor, rename, restore, translate"):
+    with pytest.raises(ValueError, match=r"unknown relation 'invent': one of add, document, edit, follow, fork, refactor, remove, rename, restore, translate"):
         bb.lineage_save(None, func, 'eng', 'ab' * 32, 'invent')

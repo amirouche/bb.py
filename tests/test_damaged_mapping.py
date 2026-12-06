@@ -57,7 +57,7 @@ def test_validate_reports_a_name_that_is_not_an_identifier(tmp_path):
 
 
 @pytest.mark.parametrize('kind', DAMAGE)
-def test_a_damaged_mapping_can_be_removed_by_hash_and_language(tmp_path, kind):
+def test_a_damaged_mapping_is_yours_to_delete_and_its_name_can_still_be_removed(tmp_path, kind):
     pool = Pool(tmp_path)
     assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
     [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/eng/*.json')
@@ -66,8 +66,13 @@ def test_a_damaged_mapping_can_be_removed_by_hash_and_language(tmp_path, kind):
     text = '{not json' if damage is None else json.dumps(damage(json.loads(path.read_text(encoding='utf-8'))))
     path.write_text(text, encoding='utf-8')
 
-    removed = pool.bb('remove', f'{func_hash}@eng')
+    assert path.name in pool.bb('validate').stderr  # bb validate names the file
+
+    removed = pool.bb('remove', f'{func_hash}@eng', '--comment=damaged')
 
     assert removed.returncode == 0 and 'Traceback' not in removed.stderr, removed.stderr
-    assert not path.exists()
-    assert pool.bb('validate').stderr.count(path.name) == 0
+    assert path.exists()  # bb deletes nothing: the file is yours to delete
+    path.unlink()
+    validated = pool.bb('validate')
+    assert validated.stderr.count(path.name) == 0
+    assert 'its mapping is not in the pool' not in validated.stderr  # the name ended: its step is not left hanging

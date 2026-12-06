@@ -86,8 +86,8 @@ def test_a_reference_with_no_current_version_says_so_and_a_draft_without_import_
     gone, _, _ = make(code(1))
     bb.lineage_index()  # a function that is no step's current version: nothing follows it
     text = bb.code_show_pool_names(f"leaf = bb.ref('0x{'e' * 64}')\n\n\ndef app(n):\n    return leaf(n)\n", 'eng')
-    assert text == (f"import bb\n# bb: no current version is called None\nleaf = bb.ref('0x{'e' * 64}')\n\n\n"
-                    "def app(n):\n    return leaf(n)\n")
+    assert text == (f"import bb\n# bb: 0x{'e' * 12}... has no name and no current version\n"
+                    f"leaf = bb.ref('0x{'e' * 64}')\n\n\ndef app(n):\n    return leaf(n)\n")
 
 
 def test_without_a_binding_the_import_stands_alone_above_the_note(mock_bb_dir):
