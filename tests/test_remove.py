@@ -31,8 +31,8 @@ def test_a_language_the_function_has_no_mapping_in_is_refused_and_nothing_is_rem
 
     removed = pool.bb('remove', f'0x{func}@fra')
 
-    assert removed.returncode == 1 and f'Language mapping not found: 0x{func}@fra' in removed.stderr, removed.stderr
-    assert 'Removed' not in removed.stdout
+    assert (removed.returncode, removed.stdout) == (1, '')
+    assert removed.stderr == f'Error: Language mapping not found: 0x{func}@fra\n'
     assert mapping_languages(tmp_path, func) == ['eng']
 
 
@@ -41,15 +41,15 @@ def test_removing_one_language_says_what_remains_and_keeps_the_others(tmp_path):
 
     removed = pool.bb('remove', f'0x{func}@fra')
 
-    assert removed.returncode == 0, removed.stderr
-    assert f'Removed language mapping: 0x{func}@fra' in removed.stdout
-    assert 'Remaining languages: eng' in removed.stdout
+    assert (removed.returncode, removed.stderr) == (0, '')
+    assert removed.stdout == f'Removed language mapping: 0x{func}@fra\nRemaining languages: eng\n'
     assert mapping_languages(tmp_path, func) == ['eng']
 
     last = pool.bb('remove', f'0x{func}@eng')
 
-    assert last.returncode == 0, last.stderr
-    assert 'has no name left; it stays in the pool' in last.stdout and 'Remaining languages' not in last.stdout
+    assert (last.returncode, last.stderr) == (0, '')
+    assert last.stdout == (f'Removed language mapping: 0x{func}@eng\n'
+                           f'Note: 0x{func[:12]} has no name left; it stays in the pool (bb remove 0x{func} removes it)\n')
     assert mapping_languages(tmp_path, func) == []
     assert (tmp_path / 'bb' / 'pool' / 'functions' / func[:2] / func[2:] / 'object.json').exists()
 
@@ -59,9 +59,8 @@ def test_removing_a_function_says_which_language_mappings_went_with_it(tmp_path)
 
     removed = pool.bb('remove', f'0x{func}')
 
-    assert removed.returncode == 0, removed.stderr
-    assert f'Removed function: 0x{func}' in removed.stdout
-    assert 'Deleted 2 language mapping(s): eng, fra' in removed.stdout
+    assert (removed.returncode, removed.stderr) == (0, '')
+    assert removed.stdout == f'Removed function: 0x{func}\nDeleted 2 language mapping(s): eng, fra\n'
     assert mapping_languages(tmp_path, func) == []
     assert not (tmp_path / 'bb' / 'pool' / 'functions' / func[:2] / func[2:]).exists()
 
@@ -73,8 +72,7 @@ def test_a_function_that_is_not_in_the_pool_is_refused(tmp_path):
 
     again = pool.bb('remove', f'0x{func}')
 
-    assert again.returncode == 1 and 'Traceback' not in again.stderr, again.stderr
-    assert 'not found' in again.stderr and 'Removed' not in again.stdout
+    assert (again.returncode, again.stdout, again.stderr) == (1, '', f'Error: Function not found: 0x{func}\n')
 
 
 def test_a_command_that_needs_a_language_refuses_a_name_without_one(tmp_path):
@@ -83,8 +81,8 @@ def test_a_command_that_needs_a_language_refuses_a_name_without_one(tmp_path):
 
     removed = pool.bb('remove', f'0x{func}@')
 
-    assert removed.returncode == 1 and 'Traceback' not in removed.stderr, removed.stderr
-    assert f'Missing language suffix: 0x{func}@' in removed.stderr
+    assert (removed.returncode, removed.stdout) == (1, '')
+    assert removed.stderr == f'Error: Missing language suffix: 0x{func}@ (use name@lang or 0x<hash>@lang)\n'
     assert mapping_languages(tmp_path, func) == ['eng']
 
 
