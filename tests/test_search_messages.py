@@ -168,7 +168,7 @@ def test_a_translation_a_function_waits_for_is_listed_and_updating_it_is_not_off
     outdated = query(pool, '--outdated')
 
     by_name = {b[0]: b for b in blocks(outdated)}
-    assert by_name['Name: milieu (fra)'][4] == 'Status: no checks, not reviewed, newer version in eng, not yet translated to fra'
+    assert by_name['Name: milieu (fra)'][4] == 'Status: no checks, not reviewed, newer in eng, not yet translated to fra'
     assert by_name['Name: main (eng)'][4] == (
         'Status: no checks, not reviewed, uses 1 out-of-date version(s): mid (as main@eng), '
         'waits: uses milieu, newer in eng, not yet translated to fra')

@@ -5671,7 +5671,7 @@ def command_latest(name: str, lang: str | None = None, as_json: bool = False, ha
             print(f"Parent: 0x{parent}")
         print(f"Languages: {', '.join(sorted(function['names']))}")
         for other, here in waiting(func_hash):
-            print(f"Note: newer version in {other}, not yet translated to {here}")
+            print(f"Note: {helper_describe_wait(None, other, here)}")
         print()
 
     if len(heads) > 1:
@@ -5886,9 +5886,14 @@ def search_waits(func_hash: str) -> List[Dict[str, str]]:
     return [{'hash': h, 'name': name, 'newer': newer, 'lang': here} for h, name, newer, here in sorted(found)]
 
 
-def helper_describe_wait(name: str, newer: str, here: str) -> str:
-    """What a function waiting for a translation is told."""
-    return f"{name}, newer in {newer}, not yet translated to {here}"
+def helper_describe_wait(name: Optional[str], newer: str, here: str) -> str:
+    """
+    A wait for a translation in words, the same in every command: 'NAME, newer
+    in eng, not yet translated to fra', without the name (None) when it is said
+    of the function being shown.
+    """
+    said = f"newer in {newer}, not yet translated to {here}"
+    return f"{name}, {said}" if name else said
 
 
 def search_behind(index: Dict[str, Any]) -> Dict[str, List[str]]:
@@ -6272,7 +6277,7 @@ def command_search(query: List[str], all_versions: bool = False, as_json: bool =
             names = ', '.join(helper_function_label(dep) for dep in r['behind'])
             status.append(f"behind: uses {names}, which is out of date")
         for newer, here in r['untranslated']:
-            status.append(f"newer version in {newer}, not yet translated to {here}")
+            status.append(helper_describe_wait(None, newer, here))
         for wait in r['waits']:
             status.append(f"waits: uses {helper_describe_wait(wait['name'], wait['newer'], wait['lang'])}")
         if r['pinned']:
@@ -9328,8 +9333,9 @@ def command_tree(identifier: str, as_json: bool = False):
     behind                      a current version that uses something out
                                 of date or behind: it must follow
     pinned                      named by hash on purpose (bb.ref)
-    not yet translated to LANG  current in LANG while another language has
-                                a newer version
+    newer in OTHER, not yet translated to LANG
+                                current in LANG while OTHER has a newer
+                                version
     ```
     """
     hash_value, lang = helper_parse_identifier(identifier)
@@ -9376,7 +9382,7 @@ def _tree_marks(index: Dict[str, Any], func_hash: str, lang: str, caller: Option
         marks.append('behind')
     for newer, here in search_untranslated(func_hash):
         if here == lang:
-            marks.append(f"not yet translated to {here} (newer in {newer})")
+            marks.append(helper_describe_wait(None, newer, here))
     return marks
 
 
@@ -11372,7 +11378,7 @@ def refactor_waiting(step_id: str, moved: Dict[str, str], memo: Dict[str, Set[st
         if base != dep and (not arrived or len({steps[end]['function'] for end in ends}) > 1):
             newer = sorted({other for end in ends for other in lineage_waiting(end)})
             reasons.add(helper_describe_wait(alias, ', '.join(newer), lang) if newer
-                        else f"{alias}: not on 0x{base[:12]}... in {lang}")
+                        else f"{alias}, not on 0x{base[:12]}... in {lang}")
             continue
         down = arrived[0] if base != dep else lineage_step_in_use(dep, lang, followed)
         if down:
@@ -12383,7 +12389,7 @@ Writing functions for the pool:
   your `bb whoami` languages unless a NAME@lang says otherwise.
 - Context: `bb tree name@lang` shows what a function uses, down to the
   leaves, with each one's docstring, and marks what is `[out of date]`,
-  `[behind]`, `[pinned]` or `[not yet translated ...]`; `bb caller
+  `[behind]`, `[pinned]` or `[newer in ..., not yet translated ...]`; `bb caller
   name@lang` shows the current versions that use it (`--all` adds replaced
   ones), so it lists nothing once a name is unused. Look at both before
   changing a function.

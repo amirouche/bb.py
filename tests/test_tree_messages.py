@@ -13,7 +13,7 @@ def test_the_tree_is_drawn_in_the_language_asked_with_what_is_out_of_date_or_wai
     french = pool.bb('tree', 'principal@fra')
 
     assert english.stdout == 'main — Main.\n└── mid — Mid.  [out of date]\n    └── leaf — Leaf.\n'
-    assert french.stdout == ('principal — Fr.\n└── milieu — Fr.  [not yet translated to fra (newer in eng)]\n'
+    assert french.stdout == ('principal — Fr.\n└── milieu — Fr.  [newer in eng, not yet translated to fra]\n'
                              '    └── feuille — Fr.\n')
     assert english.stderr == french.stderr == ''
 
@@ -36,7 +36,7 @@ def test_the_tree_as_json_nests_each_dependency_with_its_own_name_and_marks(tmp_
     french = json.loads(pool.bb('tree', 'principal@fra', '--json').stdout)
     assert [french['name'], french['lang'], french['dependencies'][0]['name'],
             french['dependencies'][0]['dependencies'][0]['name']] == ['principal', 'fra', 'milieu', 'feuille']
-    assert french['dependencies'][0]['marks'] == ['not yet translated to fra (newer in eng)']
+    assert french['dependencies'][0]['marks'] == ['newer in eng, not yet translated to fra']
 
 
 def test_a_function_missing_from_the_pool_is_drawn_as_not_found(tmp_path):

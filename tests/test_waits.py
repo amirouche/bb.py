@@ -48,7 +48,7 @@ def test_a_documentation_edit_does_not_hide_a_missing_translation(tmp_path):
     pool = double_in_two_languages(tmp_path)
     change(pool, tmp_path, 'doubler@fra', 'Analyse.', 'Autre texte.')
     change(pool, tmp_path, 'double@eng', 'n * 2', 'n + n')
-    assert 'newer version in eng, not yet translated to fra' in pool.bb('search', 'query', 'doubler').stdout
+    assert 'newer in eng, not yet translated to fra' in pool.bb('search', 'query', 'doubler').stdout
 
 
 def test_an_edit_of_ones_own_does_not_wait_for_what_it_left(tmp_path):

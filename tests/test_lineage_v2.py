@@ -101,9 +101,9 @@ def test_a_french_name_waits_for_the_translation_of_an_english_edit(tmp_path):
     v2 = hash_of(pool.edit('double', 'def double(n):\n    """Twice n."""\n    return n + n\n'))
     assert heads(pool, 'double@eng') == [v2]
     assert heads(pool, 'doubler@fra') == [v1]  # no French step: it waits
-    assert 'Note: newer version in eng, not yet translated to fra' in pool.bb('search', 'resolve', 'doubler@fra').stdout
-    assert 'newer version in eng, not yet translated to fra' in pool.bb('search', 'query', '--outdated').stdout
-    assert 'not yet translated to fra (newer in eng)' in pool.bb('tree', 'doubler@fra').stdout
+    assert 'Note: newer in eng, not yet translated to fra' in pool.bb('search', 'resolve', 'doubler@fra').stdout
+    assert 'newer in eng, not yet translated to fra' in pool.bb('search', 'query', '--outdated').stdout
+    assert 'newer in eng, not yet translated to fra' in pool.bb('tree', 'doubler@fra').stdout
     assert 'not yet translated' not in pool.bb('tree', 'double@eng').stdout
 
     # Translating the new version brings the French name along
