@@ -2,6 +2,7 @@
 import pytest
 
 import bb
+from tests.conftest import normalize_code_for_test
 from tests.test_import_by_name import Pool, hash_of
 from tests.test_internals import _pool_add
 from tests.test_translate_tree import tree
@@ -42,9 +43,10 @@ def test_compiling_a_hash_keeps_the_normalized_code_under_names_made_of_the_hash
     assert out.read_text() == (
         '#!/usr/bin/env python3\n"""\n'
         f'Compiled bb function: 0x{hashes["app"]}\n"""\n\n\n'
-        f"def {money}(_bb_v_1):\n    return f'${{_bb_v_1 / 100:.2f}}'\n\n\n"
-        f"def {label}(_bb_v_1):\n    return 'Price: ' + {money}(_bb_v_1)\n\n\n"
-        f"def {app}(_bb_v_1):\n    return {label}(_bb_v_1) + ' / ' + {money}(_bb_v_1)\n\n\n"
+        + ''.join(normalize_code_for_test(code) + '\n\n\n' for code in (
+            f"def {money}(_bb_v_1): return f'${{_bb_v_1 / 100:.2f}}'",
+            f"def {label}(_bb_v_1): return 'Price: ' + {money}(_bb_v_1)",
+            f"def {app}(_bb_v_1): return {label}(_bb_v_1) + ' / ' + {money}(_bb_v_1)")) +
         f'if __name__ == "__main__":\n    import sys\n    {app}(*sys.argv[1:])\n')
     # a hash with a language is still a hash: the names stay the hash's, but the language is said
     done, out = compiled(pool, tmp_path, f'0x{hashes["app"]}@eng')
