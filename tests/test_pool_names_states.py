@@ -47,8 +47,9 @@ def test_ends_that_have_no_name_in_the_draft_language_are_written_with_the_one_y
                                           'languages': languages}})
         return bb.code_show_pool_names(used(first), 'eng').splitlines()[4]
 
-    assert written(['spa', 'fra']) in ("leaf = bb.resolve('izquierda@spa')", "leaf = bb.resolve('derecha@spa')")
-    assert written(['eng']) in ("leaf = bb.resolve('gauche@fra')", "leaf = bb.resolve('droite@fra')")  # first alphabetically
+    # Which of the two ends is named is fixed by their (content-addressed) steps, not chosen by the draft
+    assert written(['spa', 'fra']) == "leaf = bb.resolve('derecha@spa')"
+    assert written(['eng']) == "leaf = bb.resolve('gauche@fra')"  # no preference among its languages: the first alphabetically
 
 
 def test_a_single_end_with_no_name_in_the_draft_language_takes_the_language_you_know_first(mock_bb_dir):

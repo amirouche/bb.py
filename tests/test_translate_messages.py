@@ -122,7 +122,8 @@ def test_a_tree_file_says_how_many_functions_it_holds_and_what_is_already_transl
     leaf = tmp_path / 'money.md'
     pool.bb('translate', 'money@eng', 'fra', str(leaf))
     fill(leaf, {'money': 'argent', 'cents': 'centimes'})
-    assert pool.bb('translate', '--tree', 'money@eng', 'fra', str(leaf)).returncode == 0 or True
+    saved_leaf = pool.bb('translate', '--tree', 'money@eng', 'fra', str(leaf))
+    assert saved_leaf.returncode == 0, saved_leaf.stderr
     draft.unlink()
     again = pool.bb('translate', '--tree', 'app@eng', 'fra', str(draft))
     assert again.stdout == (f'Wrote {draft} with 2 function(s) to translate (1 already in fra). Fill it in, then run '
@@ -242,8 +243,7 @@ def test_all_the_problems_of_a_file_come_together_each_name_said_once(total):
 
     assert str(refused.value).splitlines() == [
         'the translation is not complete:', "  Names: '1' is not a valid name", "  Names: 'items' has no fra name",
-        "  Names: 'total' is missing", "  Names: 'rate' is missing"] or str(refused.value).splitlines()[1:] == [
-        "  Names: '1' is not a valid name", "  Names: 'items' has no fra name", "  Names: 'rate' is missing"]
+        "  Names: 'total' is missing", "  Names: 'rate' is missing"]
 
 
 def test_a_fenced_block_in_the_text_does_not_end_the_section_it_is_in(total):

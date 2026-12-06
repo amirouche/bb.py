@@ -105,13 +105,19 @@ def test_a_fork_says_where_it_left_from_and_an_unchanged_one_is_refused(tmp_path
 
 def test_a_comment_is_asked_for_when_it_is_not_given(tmp_path):
     pool = Pool(tmp_path)
-    pool.bb('edit', 'leaf@eng', editor='true')  # a draft that is never saved
-    done = pool.bb('edit', 'leaf@eng', '--comment=', editor=f'sh -c \'cp "$0" {pool.draft}\'')
-    assert done.returncode in (0, 1)
-    saved = pool.edit('leaf', LEAF)
-    assert saved.returncode == 0 and 'Comment' not in saved.stdout  # given with --comment=change
-    asked = pool.bb('edit', 'again@eng', editor='true')
-    assert 'Comment (press Enter to skip): ' not in asked.stdout  # nothing was edited: nothing to say why
+    pool.edit('leaf', LEAF)
+    draft = tmp_path / 'mine.md'
+    assert pool.bb('edit', 'leaf@eng', str(draft)).returncode == 0
+    set_code(draft, LEAF2)
+
+    asked = pool.bb('edit', 'leaf@eng', str(draft))  # no --comment, and nobody to answer
+
+    assert asked.returncode == 0, asked.stderr
+    assert asked.stdout.startswith('No checks.\nComment (press Enter to skip): ')
+    given = tmp_path / 'given.md'
+    assert pool.bb('edit', 'leaf@eng', str(given)).returncode == 0
+    set_code(given, 'def leaf(n):\n    """Leaf."""\n    return n + 3\n')
+    assert 'Comment' not in pool.bb('edit', 'leaf@eng', str(given), '--comment=three').stdout
 
 
 def test_a_draft_older_than_the_function_is_refused_saying_which_version_it_came_from(tmp_path):

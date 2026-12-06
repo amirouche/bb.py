@@ -156,7 +156,7 @@ def test_functions_with_one_name_are_each_told_about_the_others(tmp_path):
     compared = {b[1]: b for b in blocks(query(pool, 'leaf', '--compare'))}
     assert compared[f'Hash: 0x{two}'][5].endswith(', code 75% alike, not compared (2 to approve)')
     listed = query(pool, '--all')
-    assert listed.startswith('Functions (3 current versions)\n') or listed.startswith('Functions (')
+    assert listed.startswith('Functions (3 current versions)\n')
     assert 'Status: no checks, not reviewed, superseded' in listed
 
 

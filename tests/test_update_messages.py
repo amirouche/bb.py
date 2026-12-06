@@ -103,7 +103,8 @@ def test_a_check_the_rewrite_would_fail_stops_the_update_and_names_the_function(
     assert lines[0] == 'Nothing saved: bb update top@eng needs all of this first.'
     assert re.fullmatch(rf'  mid: 0x{mid[:12]}\.\.\. -> 0x[0-9a-f]{{12}}\.\.\.', lines[1]), lines[1]
     assert lines[2] == '    FAIL check: assertion failed: mid(1) == 4 (6 == 4)'
-    assert len(lines) == 4 or lines[-2].startswith('    ')
+    assert len(lines) == 4
+    assert lines[3] == 'Translate (bb translate), review (bb review do) or adapt (bb edit) them, then update again.'
     assert pool.bb('search', 'resolve', 'mid@eng', '--hash').stdout.strip() == f'0x{mid}'
 
 
