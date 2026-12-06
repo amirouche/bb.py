@@ -10,6 +10,7 @@ Tests for core functionality that doesn't map directly to CLI commands:
 """
 import ast
 import json
+import random
 import re
 import shutil
 import subprocess
@@ -1513,6 +1514,30 @@ def test_review_pick_current_reads_the_latest_trusted_review_of_each_key():
     assert bb.review_pick_current(reviews) == {'a3', 'b2'}
     assert bb.review_pick_current(reviews + [review('a4', 'AAAA', 'reject', '2026-01-09T00:00:00Z', 'untrusted')]
                                   ) == {'a3', 'b2'}
+
+
+def test_review_pick_current_does_not_depend_on_the_order_the_reviews_are_listed():
+    """The latest 'created' of a key counts wherever it is listed, even when its id sorts first"""
+    def review(id, key, verdict, created, status='trusted'):
+        return {'id': id, 'public_key': f'ssh-ed25519 {key}', 'verdict': verdict, 'created': created,
+                'status': status}
+
+    reviews = [review('a1', 'AAAA', 'approve', '2026-01-01T00:00:00Z'),
+               review('a2', 'AAAA', 'reject', '2026-01-02T00:00:00Z'),
+               review('a3', 'AAAA', 'approve', '2026-01-03T00:00:00Z'),
+               review('b1', 'BBBB', 'approve', '2026-01-04T00:00:00Z'),
+               review('b2', 'BBBB', 'reject', '2026-01-04T00:00:00Z'),
+               # the later review of this key has the smaller id: only its date puts it first
+               review('e9', 'EEEE', 'reject', '2026-01-01T00:00:00Z'),
+               review('e1', 'EEEE', 'approve', '2026-01-02T00:00:00Z'),
+               review('c1', 'CCCC', 'reject', '2026-01-05T00:00:00Z', status='untrusted')]
+    expected = {'a3', 'b2', 'e1'}
+    assert bb.review_pick_current(reviews) == expected
+    assert bb.review_pick_current(list(reversed(reviews))) == expected
+    shuffler = random.Random(1)
+    for _ in range(200):
+        shuffled = shuffler.sample(reviews, len(reviews))
+        assert bb.review_pick_current(shuffled) == expected, [r['id'] for r in shuffled]
 
 
 @needs_ssh_keygen
