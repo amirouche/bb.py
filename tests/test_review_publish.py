@@ -1,6 +1,8 @@
 """review_publish: when a review is written, what it holds and when nothing is written."""
 import json
 
+import pytest
+
 import bb
 from tests.test_internals import _become, _pool_add, needs_ssh_keygen
 
@@ -108,8 +110,16 @@ def test_a_review_that_cannot_be_signed_is_not_left_behind(mock_bb_dir, monkeypa
 
 def test_a_verdict_or_acknowledgement_that_does_not_exist_is_refused(mock_bb_dir):
     func = _pool_add(ONE)
-    import pytest
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match=r"unknown verdict 'maybe': one of approve, reject"):
         bb.review_publish(func, 'maybe')
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match=r"unknown aspect 'luck': one of correctness, readability, security"):
         bb.review_publish(func, 'approve', ack=['luck'])
+    with pytest.raises(ValueError, match=r"unknown aspect 'luck', 'vibes'"):
+        bb.review_publish(func, 'reject', ack=['security', 'vibes', 'luck'])
+    assert not list(bb.storage_get_review_directory().rglob('*.json'))  # nothing was written
+
+
+def test_a_lineage_step_of_a_relation_that_does_not_exist_is_refused(mock_bb_dir):
+    func = _pool_add(ONE)
+    with pytest.raises(ValueError, match=r"unknown relation 'invent': one of add, document, edit, follow, fork, refactor, rename, restore, translate"):
+        bb.lineage_save(None, func, 'eng', 'ab' * 32, 'invent')

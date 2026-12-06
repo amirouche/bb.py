@@ -2772,10 +2772,16 @@ def review_publish(func_hash: str, verdict: str, comment: str = "", lang: str | 
 
     Returns:
         Path of the review, or None when you have no signing key or signing failed
+
+    Raises:
+        ValueError: for a verdict or an acknowledged aspect that does not exist
     """
-    assert verdict in REVIEW_VERDICTS
+    if verdict not in REVIEW_VERDICTS:
+        raise ValueError(f"unknown verdict {verdict!r}: one of {', '.join(sorted(REVIEW_VERDICTS))}")
     ack = sorted(set(ack))
-    assert all(aspect in REVIEW_ACKS for aspect in ack)
+    unknown = [aspect for aspect in ack if aspect not in REVIEW_ACKS]
+    if unknown:
+        raise ValueError(f"unknown aspect {', '.join(map(repr, unknown))}: one of {', '.join(sorted(REVIEW_ACKS))}")
     identity = helper_signing_identity()
     if identity is None:
         return None
@@ -4855,8 +4861,12 @@ def lineage_save(previous: Optional[str], func_hash: str, lang: str, mapping_has
 
     Returns:
         The step's id
+
+    Raises:
+        ValueError: for a relation that is not one of LINEAGE_RELATIONS
     """
-    assert relation in LINEAGE_RELATIONS, relation
+    if relation not in LINEAGE_RELATIONS:
+        raise ValueError(f"unknown relation {relation!r}: one of {', '.join(sorted(LINEAGE_RELATIONS))}")
     record = {
         'from': previous or None,
         'function': func_hash,
