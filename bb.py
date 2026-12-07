@@ -6953,7 +6953,8 @@ def command_remove(identifier: str, comment: str | None = None):
       function, in every language.
 
     Nothing is deleted: each name removed gets a 'remove' step after its
-    current one, saying who removed it, when and why (--comment), and
+    current one, saying who removed it, when and why (--comment, asked
+    for at a terminal when not given), and
     bb history shows it. The function, its mappings and its earlier
     steps stay in the pool, and what already uses the function by hash
     keeps running. A removed name is not brought back: saving it again
@@ -7002,10 +7003,7 @@ def command_remove(identifier: str, comment: str | None = None):
         sys.exit(1)
 
     if comment is None:
-        try:
-            comment = input("Why it is removed (press Enter to skip): ").strip()
-        except EOFError:
-            comment = ""
+        comment = helper_ask_comment("Why it is removed (press Enter to skip): ")
     for step_id in ending:
         record = steps[step_id]
         lineage_save(step_id, hash_value, record['lang'], record['mapping'], 'remove', comment, follows={})
@@ -7599,6 +7597,23 @@ def resolve_describe_candidates(name: str, lang: str, candidates: List[str], fol
 def helper_one_line(text: str) -> str:
     """text on one line: line breaks, and every other run of whitespace or control characters, become a space."""
     return ' '.join(''.join(c if c.isprintable() else ' ' for c in text).split())
+
+
+def helper_ask_comment(question: str) -> str:
+    """
+    The comment someone gives when asked, '' when they give none.
+
+    Asked only where the question would be seen and answered (helper_at_terminal):
+    with input or output redirected it would be written into what a script
+    reads, and answered by whatever comes next on its input. A comment is
+    optional, so nothing is refused then: --comment=TEXT is how a script says why.
+    """
+    if not helper_at_terminal():
+        return ""
+    try:
+        return input(question).strip()
+    except EOFError:
+        return ""
 
 
 def helper_at_terminal() -> bool:
@@ -10304,7 +10319,7 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
     records that it comes after the edited one (a rename when the name
     changed: the old name is then superseded); changed checks get their
     own steps. Other languages stay on the version they had until someone
-    translates the new one. The comment (asked for when --comment is not
+    translates the new one. The comment (asked for at a terminal when --comment is not
     given) is stored in the new mappings and steps.
 
     Saving code that an older version of the same name already has
@@ -10618,11 +10633,7 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
             sys.exit(1)
 
     if comment is None:
-        try:
-            comment = input("Why it leaves (press Enter to skip): " if fork
-                            else "Comment (press Enter to skip): ").strip()
-        except EOFError:
-            comment = ""
+        comment = helper_ask_comment("Why it leaves (press Enter to skip): " if fork else "Comment (press Enter to skip): ")
 
     saved_lang: str = lang
 
@@ -11009,10 +11020,7 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str | None = 
                 print(f"Not ready: {clash}. Saving is refused: import one under another name.", file=sys.stderr)
             return
         if comment is None:
-            try:
-                comment = input("Comment (press Enter to skip): ").strip()
-            except EOFError:
-                comment = ""
+            comment = helper_ask_comment("Comment (press Enter to skip): ")
         text_of = dict(sections)
         saved, unchanged, failed = {}, [], None
         for name in order:
@@ -11185,10 +11193,7 @@ def command_update(identifier: str, comment: str | None = None, unreviewed: bool
             print(f"Error: {lineage_describe_removal(removal)}: nothing to update", file=sys.stderr)
         sys.exit(1)
     if comment is None:
-        try:
-            comment = input("Comment (press Enter to skip): ").strip()
-        except EOFError:
-            comment = ""
+        comment = helper_ask_comment("Comment (press Enter to skip): ")
     dry = True  # first plan and check everything, then save
     done: Dict[str, str] = {}
     planned: Dict[str, str] = {}  # step: the function its name would move to
@@ -11468,7 +11473,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     restores that version instead, with a restore step. Copies the current
     language mappings, updating
     alias_mappings to use the new hash key. Like a batch of bb edit, one
-    comment (asked for when --comment is not given) goes on every new
+    comment (asked for at a terminal when --comment is not given) goes on every new
     mapping.
 
     A function on the way that was edited since WHAT saw it is rewritten
@@ -11591,10 +11596,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
 
     # One comment describes the whole refactor, like a bb edit comment
     if comment is None:
-        try:
-            comment = input("Comment (press Enter to skip): ").strip()
-        except EOFError:
-            comment = ""
+        comment = helper_ask_comment("Comment (press Enter to skip): ")
 
     # Build hash replacement map for recursive refactoring
     # We need to refactor all functions in the chain that depend on from_hash

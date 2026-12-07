@@ -22,7 +22,7 @@ def test_update_says_each_function_it_rewrote_and_the_hash_of_the_root(tmp_path)
     new_mid = hash_of(pool.bb('search', 'resolve', 'mid@eng'))
     new_top = hash_of(pool.bb('search', 'resolve', 'top@eng'))
     assert done.stdout == (
-        'Comment (press Enter to skip): Updated 2 function(s), deepest first:\n'
+        'Updated 2 function(s), deepest first:\n'
         f'  mid: 0x{mid_old[:12]}... -> 0x{new_mid[:12]}...\n'
         f'  top: 0x{top_old[:12]}... -> 0x{new_top[:12]}...\n'
         'Drafts open on these functions are now stale: write them again.\n'
@@ -43,7 +43,7 @@ def test_the_comment_given_goes_on_every_new_version_and_a_second_update_has_not
     again = pool.bb('update', 'top@eng', '--comment=x')
     assert (again.returncode, again.stdout, again.stderr) == (0, 'top is up to date: nothing to save\n', '')
     without = pool.bb('update', 'top')  # the language is the one the function has
-    assert (without.returncode, without.stdout) == (0, 'Comment (press Enter to skip): top is up to date: nothing to save\n')
+    assert (without.returncode, without.stdout) == (0, 'top is up to date: nothing to save\n')
 
 
 def test_a_function_with_no_name_in_the_language_is_refused_and_nothing_changes(tmp_path):

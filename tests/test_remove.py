@@ -280,14 +280,14 @@ def test_a_new_reference_to_a_removed_name_is_refused_saying_who_removed_it(tmp_
             f'# bb: {said}\nleaf = bb.resolve("leaf")\n') in preview.stdout
 
 
-def test_without_a_comment_one_is_asked_for_and_none_is_recorded(tmp_path):
+def test_without_a_comment_or_a_terminal_none_is_asked_for_and_none_is_recorded(tmp_path):
     pool = Pool(tmp_path)
     pool.edit('leaf', LEAF)
 
-    removed = pool.bb('remove', 'leaf@eng')  # stdin is closed: no answer
+    removed = pool.bb('remove', 'leaf@eng')  # no terminal: the question would land in what a script reads
 
-    assert removed.returncode == 0
-    assert removed.stdout.startswith('Why it is removed (press Enter to skip): Removed: leaf@eng 0x')
+    assert (removed.returncode, removed.stderr) == (0, '')
+    assert removed.stdout.startswith('Removed: leaf@eng 0x')
     assert [s['comment'] for s in steps(tmp_path).values() if s['relation'] == 'remove'] == ['']
 
 
@@ -365,3 +365,28 @@ def test_helper_require_language_exits_with_status_1_and_names_the_identifier(la
 
 def test_helper_require_language_returns_the_language_it_is_given():
     assert bb.helper_require_language('fra', 'double@fra') == 'fra'
+
+
+@pytest.mark.parametrize('terminal, answer, asked, comment', [
+    ((True, True), '  a duplicate ', ['Why? '], 'a duplicate'),
+    ((True, False), 'never read', [], ''),  # output piped: the question would be part of it
+    ((False, True), 'never read', [], ''),  # input piped: its next line is not an answer
+])
+def test_a_comment_is_asked_for_only_where_the_question_is_seen_and_answered(monkeypatch, terminal, answer, asked, comment):
+    questions = []
+    monkeypatch.setattr(bb.sys.stdin, 'isatty', lambda: terminal[0], raising=False)
+    monkeypatch.setattr(bb.sys.stdout, 'isatty', lambda: terminal[1], raising=False)
+    monkeypatch.setattr('builtins.input', lambda question='': questions.append(question) or answer)
+
+    assert bb.helper_ask_comment('Why? ') == comment
+    assert questions == asked
+
+
+def test_a_comment_question_left_unanswered_at_a_terminal_is_no_comment(monkeypatch):
+    def closed(question=''):
+        raise EOFError
+
+    monkeypatch.setattr(bb, 'helper_at_terminal', lambda: True)
+    monkeypatch.setattr('builtins.input', closed)
+
+    assert bb.helper_ask_comment('Why? ') == ''

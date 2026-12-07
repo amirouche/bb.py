@@ -99,11 +99,11 @@ def test_a_fork_says_where_it_left_from_and_one_that_changes_only_the_words_is_r
     forked = pool.bb('edit', 'leaf@eng', str(draft), '--fork')
     assert forked.returncode == 0
     new = hash_of(forked)
-    assert forked.stdout == (f'No checks.\nWhy it leaves (press Enter to skip): Forked from: 0x{origin} (still current)\n'
+    assert forked.stdout == (f'No checks.\nForked from: 0x{origin} (still current)\n'
                              f'Hash: 0x{new}\n')
 
 
-def test_a_comment_is_asked_for_when_it_is_not_given(tmp_path):
+def test_a_comment_is_not_asked_for_without_a_terminal(tmp_path):
     pool = Pool(tmp_path)
     pool.edit('leaf', LEAF)
     draft = tmp_path / 'mine.md'
@@ -113,7 +113,7 @@ def test_a_comment_is_asked_for_when_it_is_not_given(tmp_path):
     asked = pool.bb('edit', 'leaf@eng', str(draft))  # no --comment, and nobody to answer
 
     assert asked.returncode == 0, asked.stderr
-    assert asked.stdout.startswith('No checks.\nComment (press Enter to skip): ')
+    assert asked.stdout.startswith('No checks.\nParent: 0x') and 'press Enter' not in asked.stdout + asked.stderr
     given = tmp_path / 'given.md'
     assert pool.bb('edit', 'leaf@eng', str(given)).returncode == 0
     set_code(given, 'def leaf(n):\n    """Leaf."""\n    return n + 3\n')

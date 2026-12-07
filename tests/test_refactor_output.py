@@ -114,7 +114,7 @@ def test_a_refactor_without_a_comment_saves_without_one(tmp_path):
     done = pool.bb('refactor', f'0x{app}', f'0x{leaf}', f'0x{other}')
 
     assert done.returncode == 0, done.stderr
-    assert 'Comment (press Enter to skip): ' in done.stdout
+    assert 'press Enter' not in done.stdout + done.stderr  # asked only at a terminal
     assert pool.run(new_hash(done), 1) == '121'
 
 

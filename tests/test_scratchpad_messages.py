@@ -94,8 +94,8 @@ def test_a_section_is_saved_after_what_it_uses_and_the_report_says_what_each_one
     without = tmp_path / 'again.md'
     assert pool.bb('scratchpad', 'app@eng', str(without)).returncode == 0
     without.write_text(without.read_text().replace('+ 1', '+ 2'))
-    asked = pool.bb('scratchpad', str(without))  # no --comment: stdin is closed, so none is given
-    assert asked.stdout.startswith('Comment (press Enter to skip): ── app\n')
+    asked = pool.bb('scratchpad', str(without))  # no --comment and no terminal: none is asked for
+    assert asked.stdout.startswith('── app\n')
 
 
 def test_a_stale_section_stops_the_save_naming_the_section_and_the_command_to_start_again(tmp_path):
