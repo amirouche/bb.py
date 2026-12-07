@@ -6791,6 +6791,10 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
         print(f"Error: Target language code must be 3-256 characters. Got: {target_lang}", file=sys.stderr)
         sys.exit(1)
 
+    if not lineage_current_steps(source_lang, None, hash_value):
+        for removal in lineage_removals(hash_value, source_lang):
+            print(f"Note: {lineage_describe_removal(removal)}; translating its code anyway", file=sys.stderr)
+
     if file is not None:
         if recursive:
             print("Error: --recursive does not go with FILE: translate one function per file", file=sys.stderr)

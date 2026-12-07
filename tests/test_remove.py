@@ -390,3 +390,28 @@ def test_a_comment_question_left_unanswered_at_a_terminal_is_no_comment(monkeypa
     monkeypatch.setattr('builtins.input', closed)
 
     assert bb.helper_ask_comment('Why? ') == ''
+
+
+def test_translating_the_code_of_a_removed_name_by_hash_says_so_and_a_live_name_says_nothing(tmp_path):
+    from tests.test_translate_file import fill
+    pool = ada(tmp_path)
+    leaf = hash_of(pool.edit('leaf', LEAF))
+    draft = tmp_path / 'leaf.fra.md'
+
+    live = pool.bb('translate', 'leaf@eng', 'fra', str(draft))
+    assert (live.returncode, live.stderr) == (0, '')
+    draft.unlink()
+    assert pool.bb('remove', 'leaf@eng', '--comment=a duplicate').returncode == 0
+    said = removed_on(pool, 'leaf@eng') + ': a duplicate'
+
+    by_name = pool.bb('translate', 'leaf@eng', 'fra', str(draft))
+    assert by_name.returncode == 1 and said in by_name.stderr and 'Note:' not in by_name.stderr
+
+    wrote = pool.bb('translate', f'0x{leaf}@eng', 'fra', str(draft))
+    assert wrote.returncode == 0 and wrote.stderr == f'Note: {said}; translating its code anyway\n'
+    assert wrote.stdout == f'Wrote {draft}. Fill it in, then run the same command again to save it.\n'
+
+    fill(draft, {'leaf': 'feuille', 'n': 'nombre'})
+    saved = pool.bb('translate', f'0x{leaf}@eng', 'fra', str(draft))
+    assert saved.returncode == 0 and saved.stderr == f'Note: {said}; translating its code anyway\n'
+    assert 'Name: feuille@fra' in saved.stdout
