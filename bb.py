@@ -99,7 +99,7 @@ TRANSLATE
   bb translate FUNCTION LANG [FILE]
     --recursive               translate dependencies too
     --tree                    FUNCTION and all it uses, in one FILE
-    --comment=TEXT            comment on the translation (with FILE)
+    --comment=TEXT            comment on the translation
     --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
     --no-ask                  never ask which sense is meant
     --no-glossary             link no new name to a sense
@@ -6858,7 +6858,8 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
     alias_mapping_target = alias_mapping_source
 
     # Optionally add a comment
-    comment = input("Optional comment for this translation (press Enter to skip): ").strip()
+    if comment is None:
+        comment = helper_ask_comment("Optional comment for this translation (press Enter to skip): ")
 
     # Save the translation
     source_pins = mapping_load_json(hash_value, source_lang, source_mapping).get('pinned')

@@ -331,3 +331,32 @@ def test_a_tree_section_gets_the_names_the_other_sections_gave_to_what_it_uses(t
     assert "argent = bb.resolve('argent')" in shown and 'def etiquette(centimes):' in shown
     history = pool.bb('history', 'etiquette@fra').stdout
     assert '    tree\n' in history
+
+
+def answered(pool, answers, *args):
+    """bb translate without a file, its questions answered from a pipe (no terminal)."""
+    import subprocess
+    import sys
+
+    from tests.test_import_by_name import BB
+    return subprocess.run([sys.executable, str(BB), 'translate', *args], input=answers, capture_output=True, text=True,
+                          env=pool.env)
+
+
+def test_translating_by_answers_asks_for_a_comment_only_at_a_terminal_and_takes_the_one_given(tmp_path):
+    from tests.test_import_by_name import Pool
+    pool = Pool(tmp_path)
+    assert pool.add('double', 'def double(n):\n    """Twice n."""\n    return n * 2\n').returncode == 0
+
+    # No terminal: the names and the docstring are read, and what follows them is not taken for a comment
+    done = answered(pool, 'doubler\nm\nDeux fois m.\nnot a comment\n', 'double@eng', 'fra')
+
+    assert done.returncode == 0, done.stderr
+    assert 'Optional comment' not in done.stdout + done.stderr
+    history = pool.bb('history', 'doubler@fra').stdout
+    assert 'Translate: doubler@fra' in history and 'not a comment' not in history
+
+    given = answered(pool, 'verdoppeln\nm\nZweimal m.\n', 'double@eng', 'deu', '--comment=for Berlin')
+
+    assert given.returncode == 0, given.stderr
+    assert '    for Berlin\n' in pool.bb('history', 'verdoppeln@deu').stdout
