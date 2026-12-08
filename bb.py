@@ -9117,8 +9117,8 @@ def code_show(identifier: str):
     if step:
         notes.append(helper_record_note(f"step 0x{step[:12]}...", storage_step_path(step),
                                         lineage_signatures(step)))
-        if lineage_removal(step):
-            notes.append(f"# bb: {lineage_describe_removal(lineage_removal(step))}")
+        if removal := lineage_removal(step):
+            notes.append(f"# bb: {lineage_describe_removal(removal)}")
     for note in notes:
         if note:
             print(note)
