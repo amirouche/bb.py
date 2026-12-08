@@ -94,6 +94,10 @@ Store in $HOME/.local/bb/pool/ (or $BB_DIRECTORY/pool/) with:
 - **Constants**: UPPER_SNAKE_CASE (`PYTHON_BUILTINS`)
 - **Normalized names**: `_bb_v_N` (N = 0, 1, 2, ...)
 
+### Before Any Commit
+
+Run `make lint` and `make types` before any commit, and fix what they report. Run the test suite too (see CONTRIBUTING.md).
+
 ### Important Invariants
 
 1. **Function name always `_bb_v_0`**: First entry in name mapping
