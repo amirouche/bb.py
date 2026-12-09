@@ -252,6 +252,81 @@ def helper_is_hash(s: str) -> bool:
     return s.startswith(('0x', '0X')) and bool(_HASH_PREFIX_RE.fullmatch(s[2:].lower()))
 
 
+# A record id is written `0x<algorithm>x<hex>`, e.g. 0xsha256x<64 hex>. Hex digits never
+# contain `x`, so the first `x` after `0x` ends the algorithm name; no algorithm name may
+# contain `x`. The `0x` keeps it from being an identifier (a name is never mistaken for a
+# hash) and the whole id is one word for a double click in a terminal.
+# algorithm -> number of hex digits of its digest (what a record id holds)
+HASH_ALGORITHMS: Dict[str, int] = {'sha256': 64}
+HASH_DEFAULT_ALGORITHM = 'sha256'
+HASH_MIN_PREFIX = 6
+_HASH_TAGGED_RE = re.compile(r'0x([a-z0-9]+)x([0-9a-f]+)')
+_HASH_UNTAGGED_RE = re.compile(r'0x([0-9a-f]+)')
+
+
+def hash_format_id(digits: str, algorithm: str = HASH_DEFAULT_ALGORITHM) -> str:
+    """
+    The id of a record as written everywhere: 0x<algorithm>x<hex digits>.
+
+    Raises:
+        ValueError: when the algorithm is unknown or digits is not one of its digests
+    """
+    if algorithm not in HASH_ALGORITHMS:
+        raise ValueError(f"Unsupported hash algorithm: {algorithm}")
+    if not re.fullmatch(r'[0-9a-f]{%d}' % HASH_ALGORITHMS[algorithm], digits):
+        raise ValueError(f"Not a {algorithm} digest: {digits}")
+    return f'0x{algorithm}x{digits}'
+
+
+def hash_parse_id(text: str) -> Optional[Tuple[str, str]]:
+    """(algorithm, hex digits) of a whole id as written, 0x<algorithm>x<hex>; None for anything else.
+
+    A shorthand without the algorithm (0x<hex>) is not an id: see hash_parse_prefix.
+    """
+    found = _HASH_TAGGED_RE.fullmatch(text.lower())
+    if not found or found.group(1) not in HASH_ALGORITHMS:
+        return None
+    algorithm, digits = found.groups()
+    return (algorithm, digits) if len(digits) == HASH_ALGORITHMS[algorithm] else None
+
+
+def hash_parse_prefix(text: str) -> Optional[Tuple[Optional[str], str]]:
+    """
+    (algorithm or None, hex digits) of what is typed to name a record: a whole id, or the
+    start of one (at least HASH_MIN_PREFIX hex digits, at most a whole digest).
+
+    0x<algorithm>x<hex> names the algorithm. The shorthand 0x<hex> leaves it None: it is
+    matched against every algorithm of the pool and refused when that is ambiguous, and
+    bb never prints or stores it. Anything else, a bare hash included, gives None.
+    """
+    lowered = text.lower()
+    found = _HASH_TAGGED_RE.fullmatch(lowered)
+    if found:
+        algorithm, digits = found.groups()
+        if algorithm in HASH_ALGORITHMS and HASH_MIN_PREFIX <= len(digits) <= HASH_ALGORITHMS[algorithm]:
+            return algorithm, digits
+        return None
+    found = _HASH_UNTAGGED_RE.fullmatch(lowered)
+    if found and HASH_MIN_PREFIX <= len(found.group(1)) <= max(HASH_ALGORITHMS.values()):
+        return None, found.group(1)
+    return None
+
+
+def hash_is_bare(text: str) -> bool:
+    """True if text is a whole id or digest written without its 0x: `<algorithm>x<hex>` or the hex alone."""
+    lowered = text.lower()
+    if re.fullmatch(r'[0-9a-f]+', lowered):
+        return len(lowered) in HASH_ALGORITHMS.values()
+    return hash_parse_id('0x' + lowered) is not None
+
+
+def hash_compute_id(data: bytes, algorithm: str = HASH_DEFAULT_ALGORITHM) -> str:
+    """The id (0x<algorithm>x<hex>) of data under algorithm."""
+    if algorithm not in HASH_ALGORITHMS:
+        raise ValueError(f"Unsupported hash algorithm: {algorithm}")
+    return hash_format_id(hashlib.new(algorithm, data).hexdigest(), algorithm)
+
+
 BB_POOL_IMPORT_HINT = ("`from bb.pool import ...` is gone: write `import bb`, then "
                        "`NAME = bb.resolve(\"NAME\")` (by name) or `NAME = bb.ref(\"0x<hash>\")` (an exact version)")
 # Calls naming a pool function by name, resolved when saving: bb.resolve,
