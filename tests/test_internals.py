@@ -1622,13 +1622,13 @@ def test_lineage_step_is_signed_when_you_have_a_key(mock_bb_dir, monkeypatch, tm
     assert _step_signature(step) in bb.anchor_list_files(func)
 
     _become(monkeypatch, tmp_path, 'bob')
-    assert bb.lineage_signature_status(step) == 'untrusted'
+    assert bb.lineage_signatures(step)[0][0] == 'untrusted'
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
-    assert bb.lineage_signature_status(step) == 'trusted'
+    assert bb.lineage_signatures(step)[0][0] == 'trusted'
     # Trusting another email with her key does not make her steps trusted
     bb.command_trust_remove('alice@example.org')
     bb.command_trust_add('mallory@example.org', str(alice_key) + '.pub')
-    assert bb.lineage_signature_status(step) == 'untrusted'
+    assert bb.lineage_signatures(step)[0][0] == 'untrusted'
 
 
 def test_lineage_step_without_a_key_is_unsigned(mock_bb_dir):
@@ -1637,7 +1637,7 @@ def test_lineage_step_without_a_key_is_unsigned(mock_bb_dir):
     step = _only_step(func)
     assert 'public_key' not in bb.lineage_index()['steps'][step]
     assert not bb.signature_paths(bb.storage_step_path(step))
-    assert bb.lineage_signature_status(step) == 'unsigned'
+    assert bb.lineage_signatures(step)[0][0] == 'unsigned'
 
 
 @needs_ssh_keygen
@@ -1648,7 +1648,7 @@ def test_lineage_step_given_its_metadata_is_not_signed(mock_bb_dir, monkeypatch,
     mapping = bb.lineage_index()['steps'][_only_step(func)]['mapping']
     other = bb.lineage_save(_only_step(func), func, 'eng', mapping, 'document',
                             metadata={'created': '2020-01-01T00:00:00Z', 'name': 'carol', 'email': 'c@example.org'})
-    assert bb.lineage_signature_status(other) == 'unsigned'
+    assert bb.lineage_signatures(other)[0][0] == 'unsigned'
 
 
 @needs_ssh_keygen
@@ -1663,7 +1663,7 @@ def test_lineage_signature_tampering_is_invalid(mock_bb_dir, monkeypatch, tmp_pa
 
     def status():
         bb.storage_cache_clear()
-        return bb.lineage_signature_status(step)
+        return bb.lineage_signatures(step)[0][0]
 
     assert status() == 'trusted'
     path.write_text(original.replace('"comment": ""', '"comment": "mine"'), encoding='utf-8')
@@ -1697,7 +1697,7 @@ def test_lineage_step_is_saved_unsigned_when_signing_fails(mock_bb_dir, monkeypa
     step = _only_step(func)
     assert capsys.readouterr().err.count("could not sign what you save") == 1  # said once, not per record
     assert not list(bb.storage_get_pool_directory().rglob('*.sig'))
-    assert bb.lineage_signature_status(step) == 'unsigned'
+    assert bb.lineage_signatures(step)[0][0] == 'unsigned'
     assert [p.name for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file()] == [bb.hash_path(step).name + '.json']
 
 
@@ -1709,7 +1709,7 @@ def test_a_remove_step_is_signed_like_any_other(mock_bb_dir, monkeypatch, tmp_pa
     [removal] = bb.lineage_removals(func)
     record = bb.lineage_index()['steps'][removal]
     assert record['relation'] == 'remove' and record['public_key'].startswith('ssh-ed25519 ')
-    assert bb.lineage_signature_status(removal) == 'trusted'
+    assert bb.lineage_signatures(removal)[0][0] == 'trusted'
     files = sorted(p.name for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file())
     assert len(files) == 4 and sum(name.endswith('.sig') for name in files) == 2  # two steps, each with its signature
 
@@ -1739,18 +1739,18 @@ def test_what_you_add_is_signed(mock_bb_dir, monkeypatch, tmp_path):
     assert set(bb.object_load(func)) == {'schema_version', 'hash', 'normalized_code'}
     assert not bb.signature_paths(bb.storage_object_path(func))
     assert 'public_key' not in bb.mapping_load_json(func, 'eng', mapping)  # content-addressed: the same for all
-    assert bb.mapping_signature_status(func, 'eng', mapping) == ('trusted', 'alice@example.org')
+    assert bb.mapping_signatures(func, 'eng', mapping)[0] == ('trusted', 'alice@example.org')
     assert bb.signature_read_key(_signature(bb.storage_mapping_path(func, 'eng', mapping))) == \
         bb.helper_signing_identity()[1]
 
     _become(monkeypatch, tmp_path, 'bob')
-    assert bb.mapping_signature_status(func, 'eng', mapping) == ('untrusted', '')
+    assert bb.mapping_signatures(func, 'eng', mapping)[0] == ('untrusted', '')
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
-    assert bb.mapping_signature_status(func, 'eng', mapping) == ('trusted', 'alice@example.org')
+    assert bb.mapping_signatures(func, 'eng', mapping)[0] == ('trusted', 'alice@example.org')
 
     # Bob saving the same code and names writes nothing: the files, and who signed them, stay
     _pool_add("def one():\n    return 1\n")
-    assert bb.mapping_signature_status(func, 'eng', mapping) == ('trusted', 'alice@example.org')
+    assert bb.mapping_signatures(func, 'eng', mapping)[0] == ('trusted', 'alice@example.org')
     assert len(bb.lineage_index()['by_function'][func]) == 2  # his own step, signed by him
 
 
@@ -1762,9 +1762,9 @@ def test_mapping_tampering_is_invalid(mock_bb_dir, monkeypatch, tmp_path):
     mapping_path = bb.storage_mapping_path(func, 'eng', mapping)
 
     mapping_path.write_text(mapping_path.read_text(encoding='utf-8').replace('one', 'won'), encoding='utf-8')
-    assert bb.mapping_signature_status(func, 'eng', mapping)[0] == 'invalid'
+    assert bb.mapping_signatures(func, 'eng', mapping)[0][0] == 'invalid'
     _signature(mapping_path).unlink()
-    assert bb.mapping_signature_status(func, 'eng', mapping)[0] == 'invalid'  # not what its hash names
+    assert bb.mapping_signatures(func, 'eng', mapping)[0][0] == 'invalid'  # not what its hash names
 
 
 def test_signature_read_key_refuses_what_is_not_a_signature(tmp_path):
@@ -1783,14 +1783,14 @@ def test_worklog_and_its_messages_are_signed(mock_bb_dir, monkeypatch, tmp_path,
     worklog_id, original = bb.worklog_save('eng', 'Explored', [])
     worklog = bb.worklog_load(worklog_id)
     assert worklog['message'] == original and worklog['public_key'] == bb.helper_signing_identity()[1]
-    assert bb.worklog_signature_status(worklog) == ('trusted', 'alice@example.org')
-    assert bb.worklog_message_signature_status(worklog_id, 'eng', original) == ('trusted', 'alice@example.org')
+    assert bb.worklog_signatures(worklog)[0] == ('trusted', 'alice@example.org')
+    assert bb.worklog_message_signatures(worklog_id, 'eng', original)[0] == ('trusted', 'alice@example.org')
 
     _become(monkeypatch, tmp_path, 'bob')
     french = bb.worklog_save_message(worklog_id, 'fra', 'Exploré')
-    assert bb.worklog_signature_status(worklog)[0] == 'untrusted'
-    assert bb.worklog_message_signature_status(worklog_id, 'eng', original) == ('untrusted', '')
-    assert bb.worklog_message_signature_status(worklog_id, 'fra', french) == ('trusted', 'bob@example.org')
+    assert bb.worklog_signatures(worklog)[0][0] == 'untrusted'
+    assert bb.worklog_message_signatures(worklog_id, 'eng', original)[0] == ('untrusted', '')
+    assert bb.worklog_message_signatures(worklog_id, 'fra', french)[0] == ('trusted', 'bob@example.org')
     bb.command_worklog_show(f"{worklog_id}@fra")
     out = capsys.readouterr().out
     assert "Signed: untrusted" in out and "Message signed: trusted (bob@example.org)" in out
@@ -1799,7 +1799,7 @@ def test_worklog_and_its_messages_are_signed(mock_bb_dir, monkeypatch, tmp_path,
 
     path = bb.worklog_message_path(worklog_id, 'eng', original)
     path.write_text(path.read_text(encoding='utf-8').replace('Explored', 'Ignored'), encoding='utf-8')
-    assert bb.worklog_message_signature_status(worklog_id, 'eng', original)[0] == 'invalid'
+    assert bb.worklog_message_signatures(worklog_id, 'eng', original)[0][0] == 'invalid'
     signatures = [p for p in bb.anchor_list_files() if p.suffix == '.sig']
     assert len(signatures) == 3  # the worklog and its two messages
 
@@ -2285,7 +2285,7 @@ def test_a_signing_error_saves_unsigned_never_half_a_save(mock_bb_dir, monkeypat
     assert 'could not sign what you save' in capsys.readouterr().err
     step = _only_step(func)
     assert 'public_key' not in bb.lineage_index()['steps'][step]
-    assert bb.lineage_signature_status(step) == 'unsigned'
+    assert bb.lineage_signatures(step)[0][0] == 'unsigned'
     assert not list(bb.storage_get_bb_directory().rglob('*.sig'))
 
 

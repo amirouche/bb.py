@@ -1415,11 +1415,6 @@ def mapping_signatures(func_hash: str, lang: str, mapping_hash: str) -> List[Tup
     return signature_statuses(path, MAPPING_SIGNATURE_NAMESPACE, named=False)
 
 
-def mapping_signature_status(func_hash: str, lang: str, mapping_hash: str) -> Tuple[str, str]:
-    """The best signature of a mapping (see mapping_signatures)."""
-    return mapping_signatures(func_hash, lang, mapping_hash)[0]
-
-
 GLOSSARY_SIGNATURE_NAMESPACE = 'bb-glossary'
 
 
@@ -4465,11 +4460,6 @@ def worklog_signatures(worklog: Dict[str, Any]) -> List[Tuple[str, str]]:
                               (worklog.get('metadata') or {}).get('email') or '')
 
 
-def worklog_signature_status(worklog: Dict[str, Any]) -> Tuple[str, str]:
-    """The best signature of a worklog (see worklog_signatures)."""
-    return worklog_signatures(worklog)[0]
-
-
 def worklog_message_signatures(worklog_id: str, lang: str, message_hash: str) -> List[Tuple[str, str]]:
     """
     Whether a worklog message is signed, and by which key (see signature_status).
@@ -4486,11 +4476,6 @@ def worklog_message_signatures(worklog_id: str, lang: str, message_hash: str) ->
     if actual != message_hash or data['language'] != lang:
         return [('invalid', '')]
     return signature_statuses(path, MESSAGE_SIGNATURE_NAMESPACE, named=False)
-
-
-def worklog_message_signature_status(worklog_id: str, lang: str, message_hash: str) -> Tuple[str, str]:
-    """The best signature of a worklog message (see worklog_message_signatures)."""
-    return worklog_message_signatures(worklog_id, lang, message_hash)[0]
 
 
 def worklog_save(lang: str, message: str, references: List[str]) -> Tuple[str, str]:
@@ -4923,11 +4908,6 @@ def lineage_signatures(step_id: str) -> List[Tuple[str, str]]:
         return [('invalid', '')]
     return signature_statuses(storage_step_path(step_id), LINEAGE_SIGNATURE_NAMESPACE, record.get('public_key'),
                               (record.get('metadata') or {}).get('email') or '')
-
-
-def lineage_signature_status(step_id: str) -> str:
-    """The best signature of a lineage step (see lineage_signatures)."""
-    return lineage_signatures(step_id)[0][0]
 
 
 def lineage_index() -> Dict[str, Any]:

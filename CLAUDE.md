@@ -253,7 +253,7 @@ CRITICAL: Hash excludes docstrings to enable multilingual support
    translates?, follows?, public_key?} in pool/lineage/, id = hash of the
    record. With a signing key the step you save names it ('public_key')
    and is signed next to it (FILE.<id>.sig, namespace bb-lineage):
-   lineage_signature_status says unsigned, trusted (your key or a peer of
+   lineage_signatures says unsigned, trusted (your key or a peer of
    your private list under the author's email), untrusted or invalid (a
    named key without a valid signature, or content that is not what the
    id names); bb history shows it as Signed:. A step given its metadata is
