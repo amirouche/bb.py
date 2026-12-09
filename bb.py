@@ -493,53 +493,6 @@ class ASTNormalizer(ast.NodeTransformer):
         return node
 
 
-def code_collect_names(tree: ast.Module) -> Set[str]:
-    """Collect all names (variables, functions) used in the AST"""
-    names = set()
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name):
-            names.add(node.id)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            names.add(node.name)
-            for arg in node.args.args:
-                names.add(arg.arg)
-
-    return names
-
-
-def code_get_import_names(tree: ast.Module) -> Set[str]:
-    """Get all names that are imported"""
-    imported = set()
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                # `import a.b` binds `a`
-                imported.add(alias.asname if alias.asname else alias.name.split('.')[0])
-        elif isinstance(node, ast.ImportFrom):
-            for alias in node.names:
-                imported.add(alias.asname if alias.asname else alias.name)
-
-    return imported
-
-
-def code_check_unused_imports(tree: ast.Module, imported_names: Set[str], all_names: Set[str]) -> bool:
-    """Check if all imports are used"""
-    for name in imported_names:
-        # Check if the imported name is used anywhere besides the import statement
-        used = False
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
-                continue
-            if isinstance(node, ast.Name) and node.id == name:
-                used = True
-                break
-        if not used:
-            return False
-    return True
-
-
 def code_sort_imports(tree: ast.Module) -> ast.Module:
     """Sort imports lexicographically"""
     imports = []
