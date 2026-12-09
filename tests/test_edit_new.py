@@ -29,14 +29,14 @@ def test_a_new_function_then_a_change_keep_one_current_version(tmp_path):
     write = editor_env(tmp_path, f'cp {draft}')
     first = bb(write, 'edit', 'slugify@eng', '--comment=first version')
     assert first.returncode == 0, first.stderr
-    first_hash = first.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
+    first_hash = first.stdout.split('Hash:')[1].split()[0]
     assert 'Parent:' not in first.stdout
 
     bb(read, 'edit', 'slugify@eng')
     draft.write_text(draft.read_text().replace("'-'.join", "'_'.join"))
     second = bb(write, 'edit', 'slugify@eng', '--comment=underscores')
     assert second.returncode == 0, second.stderr
-    assert f'Parent: 0x{first_hash}' in second.stdout
+    assert f'Parent: {first_hash}' in second.stdout
 
     latest = bb(read, 'search', 'resolve', 'slugify@eng')
     assert "Current versions of 'slugify@eng': 1" in latest.stdout  # no ambiguity
@@ -58,13 +58,13 @@ def test_saving_runs_nothing_without_checks_and_checks_need_reviewed_imports(tmp
     draft.write_text(draft.read_text().replace(
         'def double():\n    """Say what double does."""\n    raise NotImplementedError',
         'def double(n):\n    """Twice n."""\n    return 2 * n'))
-    helper = bb(write, 'edit', 'double@eng', '--comment=new').stdout.split('Hash:')[1].split()[0].removeprefix('0x')
+    helper = bb(write, 'edit', 'double@eng', '--comment=new').stdout.split('Hash:')[1].split()[0]
 
     # No checks: saved without running it, though double was never reviewed
     bb(read, 'edit', 'quadruple@eng')
     draft.write_text(draft.read_text().replace(
         'def quadruple():\n    """Say what quadruple does."""\n    raise NotImplementedError',
-        f'import bb\ndouble = bb.ref("0x{helper}")\n\n\ndef quadruple(n):\n    """Four times n."""\n'
+        f'import bb\ndouble = bb.ref("{helper}")\n\n\ndef quadruple(n):\n    """Four times n."""\n'
         '    return double(double(n))'))
     saved = bb(write, 'edit', 'quadruple@eng', '--comment=new')
     assert saved.returncode == 0 and 'Hash:' in saved.stdout and 'reviewed' not in saved.stderr
@@ -102,10 +102,10 @@ def test_search_alone_lists_functions_log_names_them_latest_hash_prints_hashes(t
     bb(read, 'edit', 'slugify@eng')
     draft.write_text(draft.read_text().replace('raise NotImplementedError', 'return 1'))
     saved = bb(editor_env(tmp_path, f'cp {draft}'), 'edit', 'slugify@eng', '--comment=new')
-    func_hash = saved.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
+    func_hash = saved.stdout.split('Hash:')[1].split()[0]
 
     listed = bb(read, 'search', 'query')
     assert listed.returncode == 0 and 'Functions (1 current versions)' in listed.stdout
     assert 'Name: slugify (eng)' in listed.stdout
     assert 'Names: slugify@eng' in bb(read, 'history').stdout
-    assert bb(read, 'search', 'resolve', 'slugify@eng', '--hash').stdout == '0x' + func_hash + '\n'
+    assert bb(read, 'search', 'resolve', 'slugify@eng', '--hash').stdout == func_hash + '\n'

@@ -21,11 +21,11 @@ def add(pool, tmp_path, code, lang='eng'):
 
 
 def object_path(tmp_path, func):
-    return tmp_path / 'bb' / 'pool' / 'functions' / func[:2] / func[2:] / 'object.json'
+    return tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(func) / 'object.json'
 
 
 def mapping_paths(tmp_path, func, lang='eng'):
-    return sorted((tmp_path / 'bb' / 'pool' / 'mappings' / func[:2] / func[2:] / lang).glob('*.json'))
+    return sorted((tmp_path / 'bb' / 'pool' / 'mappings' / bb.hash_path(func) / lang).glob('*.json'))
 
 
 def counts(output):
@@ -47,7 +47,7 @@ def test_a_valid_directory_is_counted_function_by_function_and_language_by_langu
     assert counts(validated.stdout) == {'Functions total': '3', 'Functions valid': '3', 'Functions invalid': '0',
                                         'Languages found': '2', 'Missing deps': '0'}
     assert '✓ BB directory is valid' in validated.stdout
-    assert f'✓ Function 0x{double} is valid' in pool.bb('validate', f'0x{double}').stdout
+    assert f'✓ Function {double} is valid' in pool.bb('validate', f'{double}').stdout
 
 
 def test_an_altered_function_is_invalid_and_its_languages_are_not_counted(tmp_path):
@@ -66,7 +66,7 @@ def test_an_altered_function_is_invalid_and_its_languages_are_not_counted(tmp_pa
     assert counts(validated.stdout) == {'Functions total': '2', 'Functions valid': '1', 'Functions invalid': '1',
                                         'Languages found': '1', 'Missing deps': '0'}
     assert '✗ Validation errors found:' in validated.stderr
-    assert f'  - [0x{double[:12]}...] Stored code does not match its hash (the object was altered)' in validated.stderr
+    assert f'  - [{bb.hash_short(double, 12)}...] Stored code does not match its hash (the object was altered)' in validated.stderr
     assert validated.stderr.count('  - ') == 1
 
 
@@ -80,7 +80,7 @@ def test_a_dependency_missing_from_the_pool_is_reported_with_the_function_that_n
 
     assert validated.returncode == 1, validated.stdout
     assert counts(validated.stdout)['Missing deps'] == '1'
-    assert f'  - [0x{quadruple[:12]}...] Missing dependency: 0x{double[:12]}...' in validated.stderr
+    assert f'  - [{bb.hash_short(quadruple, 12)}...] Missing dependency: {bb.hash_short(double, 12)}...' in validated.stderr
 
 
 def test_a_step_whose_mapping_or_predecessor_is_gone_is_reported(tmp_path):
@@ -98,7 +98,7 @@ def test_a_step_whose_mapping_or_predecessor_is_gone_is_reported(tmp_path):
     after_a_step_is_lost = pool.bb('validate')
 
     assert after_a_step_is_lost.returncode == 1
-    assert (f'[step 0x{second_id[:12]}...] comes after a step not in the pool: 0x{first_id[:12]}...'
+    assert (f'[step {bb.hash_short(second_id, 12)}...] comes after a step not in the pool: {bb.hash_short(first_id, 12)}...'
             in after_a_step_is_lost.stderr)
     assert 'its mapping is not in the pool' not in after_a_step_is_lost.stderr
 
@@ -107,7 +107,7 @@ def test_a_step_whose_mapping_or_predecessor_is_gone_is_reported(tmp_path):
 
     after_a_mapping_is_lost = pool.bb('validate')
 
-    assert f'[step 0x{second_id[:12]}...] its mapping is not in the pool' in after_a_mapping_is_lost.stderr
+    assert f'[step {bb.hash_short(second_id, 12)}...] its mapping is not in the pool' in after_a_mapping_is_lost.stderr
     assert double != hash_of(edited)
 
 
@@ -149,11 +149,11 @@ def test_one_function_is_invalid_when_its_object_is_wrong(tmp_path):
 
     def invalid(text):
         path.write_text(text, encoding='utf-8')
-        return pool.bb('validate', f'0x{func}')
+        return pool.bb('validate', f'{func}')
 
     wrong_version = invalid(json.dumps(dict(json.loads(original), schema_version=2)))
     assert wrong_version.returncode == 1 and wrong_version.stderr.splitlines() == [
-        f'✗ Function 0x{func} is invalid:', '  - Invalid schema version: 2']
+        f'✗ Function {func} is invalid:', '  - Invalid schema version: 2']
 
     no_hash = invalid(json.dumps({k: v for k, v in json.loads(original).items() if k != 'hash'}))
     assert '  - Missing required field in object.json: hash' in no_hash.stderr and no_hash.returncode == 1
@@ -162,11 +162,11 @@ def test_one_function_is_invalid_when_its_object_is_wrong(tmp_path):
     assert not_json.returncode == 1 and '  - Failed to parse object.json:' in not_json.stderr
 
     path.unlink()
-    gone = pool.bb('validate', f'0x{func}')
+    gone = pool.bb('validate', f'{func}')
     assert gone.returncode == 1 and 'Traceback' not in gone.stderr
 
     path.write_text(original, encoding='utf-8')
-    assert pool.bb('validate', f'0x{func}').returncode == 0
+    assert pool.bb('validate', f'{func}').returncode == 0
 
 
 def test_every_damaged_mapping_of_a_function_is_reported_not_only_the_first(tmp_path):
@@ -177,7 +177,7 @@ def test_every_damaged_mapping_of_a_function_is_reported_not_only_the_first(tmp_
     first.write_text('{not json', encoding='utf-8')
     rewrite(second, lambda data: dict(data, name_mapping=['x']))
 
-    validated = pool.bb('validate', f'0x{func}')
+    validated = pool.bb('validate', f'{func}')
 
     assert validated.returncode == 1 and 'Traceback' not in validated.stderr, validated.stderr
     errors = [line for line in validated.stderr.splitlines() if line.startswith('  - ')]
@@ -192,7 +192,7 @@ def test_a_mapping_that_names_another_function_or_language_is_reported(tmp_path)
     [path] = mapping_paths(tmp_path, func)
     rewrite(path, lambda data: dict(data, lang='fra'))
 
-    validated = pool.bb('validate', f'0x{func}')
+    validated = pool.bb('validate', f'{func}')
 
     assert validated.returncode == 1
     assert f'  - Mapping eng/{path.name} names another function or language' in validated.stderr
@@ -203,7 +203,7 @@ def test_a_function_without_any_mapping_is_reported(tmp_path):
     func = hash_of(pool.add('double', DOUBLE))
     shutil.rmtree(tmp_path / 'bb' / 'pool' / 'mappings')
 
-    validated = pool.bb('validate', f'0x{func}')
+    validated = pool.bb('validate', f'{func}')
 
     assert validated.returncode == 1
     assert '  - No language mappings found (no language directories)' in validated.stderr
@@ -214,23 +214,24 @@ def test_a_term_may_be_on_a_name_the_function_calls_a_pool_function_by(tmp_path)
     assert pool.add('double', DOUBLE).returncode == 0
     sense = pool.bb('glossary', 'new', 'double@eng', 'Twice a number.')
     assert sense.returncode == 0, sense.stderr
-    sense_hash = sense.stdout.split('Sense: 0x')[1].split()[0]
+    sense_hash = sense.stdout.split('Sense: ')[1].split()[0]
     saved = pool.add('quadruple', CALLER)
     assert saved.returncode == 0, saved.stderr
     func = hash_of(saved)
     [path] = mapping_paths(tmp_path, func)
     # `double` is an alias: a name the mapping shows, so a term may be on it, and one that no sense of its language fits is refused
     rewrite(path, lambda data: dict(data, terms={'double': sense_hash}))
-    assert pool.bb('validate', f'0x{func}').returncode == 0, pool.bb('validate', f'0x{func}').stderr
+    assert pool.bb('validate', f'{func}').returncode == 0, pool.bb('validate', f'{func}').stderr
 
     rewrite(path, lambda data: dict(data, terms={'nothing': sense_hash}))
-    unknown = pool.bb('validate', f'0x{func}')
+    unknown = pool.bb('validate', f'{func}')
     assert unknown.returncode == 1 and f'  - Mapping eng/{path.name}: ' in unknown.stderr
 
 
 def test_a_function_whose_object_is_missing_is_reported_by_name(mock_bb_dir):
-    errors = bb.schema_validate('ab' * 32)
-    assert errors == (False, [f"object.json not found for function 0x{'ab' * 32}"])
+    missing = bb.hash_format_id('ab' * 32)
+    errors = bb.schema_validate(missing)
+    assert errors == (False, [f"object.json not found for function {missing}"])
 
 
 def test_schema_version_must_be_the_one_there_is(tmp_path):
@@ -239,10 +240,10 @@ def test_schema_version_must_be_the_one_there_is(tmp_path):
     path = object_path(tmp_path, func)
     for version, shown in ((0, '0'), (2, '2'), (None, 'None')):
         rewrite(path, lambda data, version=version: dict(data, schema_version=version))
-        validated = pool.bb('validate', f'0x{func}')
+        validated = pool.bb('validate', f'{func}')
         assert validated.returncode == 1 and f'  - Invalid schema version: {shown}' in validated.stderr, validated.stderr
     rewrite(path, lambda data: {k: v for k, v in data.items() if k != 'schema_version'})
-    missing = pool.bb('validate', f'0x{func}')
+    missing = pool.bb('validate', f'{func}')
     assert '  - Missing required field in object.json: schema_version' in missing.stderr
     assert '  - Invalid schema version: None' in missing.stderr
 
@@ -254,10 +255,10 @@ def test_a_name_that_is_not_an_identifier_is_reported_for_a_variable_and_for_an_
     [path] = mapping_paths(tmp_path, func)
     rewrite(path, lambda data: dict(data, alias_mapping={double: 'not an identifier'}))
 
-    validated = pool.bb('validate', f'0x{func}')
+    validated = pool.bb('validate', f'{func}')
 
     assert validated.returncode == 1 and 'Traceback' not in validated.stderr, validated.stderr
-    assert f"  - Mapping eng/{path.name}: Mapping altered: alias 'not an identifier' (for 0x{double[:12]})" in validated.stderr
+    assert f"  - Mapping eng/{path.name}: Mapping altered: alias 'not an identifier' (for {bb.hash_short(double, 12)})" in validated.stderr
 
 
 def test_errors_come_in_the_order_of_the_languages_and_the_functions(tmp_path):
@@ -270,7 +271,7 @@ def test_errors_come_in_the_order_of_the_languages_and_the_functions(tmp_path):
     for lang in ('eng', 'fra'):
         for path in mapping_paths(tmp_path, double, lang):
             path.write_text('{not json', encoding='utf-8')
-    validated = pool.bb('validate', f'0x{double}')
+    validated = pool.bb('validate', f'{double}')
     failed = [line.split('Failed to parse mapping ')[1].split('/')[0] for line in validated.stderr.splitlines()
               if 'Failed to parse mapping' in line]
     assert failed == ['eng', 'fra'], validated.stderr
@@ -279,8 +280,8 @@ def test_errors_come_in_the_order_of_the_languages_and_the_functions(tmp_path):
     altered = sorted(functions.values())[:3]
     for func in altered:
         rewrite(object_path(tmp_path, func), lambda data: dict(data, normalized_code=data['normalized_code'] + '\n'))
-    reported = [line.split('[0x')[1][:12] for line in pool.bb('validate').stderr.splitlines() if 'altered' in line]
-    assert reported == [func[:12] for func in altered]
+    reported = [line.split('[')[1][:21] for line in pool.bb('validate').stderr.splitlines() if 'altered' in line]
+    assert reported == [bb.hash_short(func, 12) for func in altered]
 
 
 def test_missing_dependencies_and_lost_steps_are_reported_in_the_order_they_come(tmp_path):
@@ -298,14 +299,14 @@ def test_missing_dependencies_and_lost_steps_are_reported_in_the_order_they_come
 
     errors = pool.bb('validate').stderr.splitlines()
 
-    missing = [line.split('Missing dependency: 0x')[1][:12] for line in errors if 'Missing dependency' in line]
-    assert missing == [used[name][:12] for name in by_hash]
-    assert all(f'[0x{caller[:12]}...]' in line for line in errors if 'Missing' in line)
+    missing = [line.split('Missing dependency: ')[1][:21] for line in errors if 'Missing dependency' in line]
+    assert missing == [bb.hash_short(used[name], 12) for name in by_hash]
+    assert all(f'[{bb.hash_short(caller, 12)}...]' in line for line in errors if 'Missing' in line)
 
     for func in used.values():
         for path in mapping_paths(tmp_path, func):
             path.unlink()
-    lost = [line.split('[step 0x')[1][:12] for line in pool.bb('validate').stderr.splitlines()
+    lost = [line.split('[step ')[1][:21] for line in pool.bb('validate').stderr.splitlines()
             if 'its mapping is not in the pool' in line]
     steps = sorted(p.parent.name + p.stem for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*.json'))
-    assert len(lost) == 4 and lost == sorted(lost) and set(lost) <= {step[:12] for step in steps}
+    assert len(lost) == 4 and lost == sorted(lost) and set(lost) <= {bb.hash_short(step, 12) for step in steps}

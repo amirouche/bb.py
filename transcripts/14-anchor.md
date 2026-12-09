@@ -76,8 +76,8 @@ Set name: Alice
 $ bb whoami language eng
 Set language: eng
 $ bb add greet_eng.py@eng
-Hash: 0x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1
-Mapping hash: 0x0df0d09f8c9769983af92b4762bb81879d3c17e7ef3b08181073f6b43fc21fe2
+Hash: 0xsha256x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1
+Mapping hash: 0xsha256xf9d840a7820b7cb41ac56e1743b8d54fc1e323031b1c9bb37e3f319d5a98d033
 $ bb anchor status
 Complete: 0
 Pending: 0
@@ -91,10 +91,10 @@ to it (hashes left out here). The last line is the snapshot: the list of
 these four files and their hashes, anchored with them.
 
 ```bash
-$ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
+$ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | sed -E 's/0xsha256x[0-9a-f]{12}\.\.\./<id>/'
 Anchored: 4 files, pending until a Bitcoin block holds them (in a few hours: bb anchor upgrade)
 Snapshot: <id> of 4 files (+4 -0), pending (bb anchor upgrade)
-$ (cd $BB_DIRECTORY/pool && find . -name '*.ots' | sed -E 's/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/[0-9a-f]{64}/<hash>/; s/[0-9a-f]{16}\./<proof>./' | sort)
+$ (cd $BB_DIRECTORY/pool && find . -name '*.ots' | sed -E 's/0xsha256x[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/0xsha256x[0-9a-f]{64}/<hash>/; s/[0-9a-f]{16}\./<proof>./' | sort)
 ./created/<hash>/<hash>.json.<proof>.pending.ots
 ./functions/<hash>/object.json.<proof>.pending.ots
 ./lineage/<hash>.json.<proof>.pending.ots
@@ -110,7 +110,7 @@ $ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | head -1
 Nothing to anchor.
 $ bb worklog new greet@eng --message="Wrote a first greeting" | grep -c '^Worklog:'
 1
-$ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
+$ env BB_OTS="python3 ots_stand_in.py" bb anchor stamp | sed -E 's/0xsha256x[0-9a-f]{12}\.\.\./<id>/'
 Anchored: 3 files, pending until a Bitcoin block holds them (in a few hours: bb anchor upgrade)
 Snapshot: <id> of 7 files (+3 -0), pending (bb anchor upgrade)
 ```
@@ -142,7 +142,7 @@ $ bb history greet | grep -c '^Anchored: pending'
 
 ### Step 5: Complete the proofs
 ```bash
-$ env BB_OTS="python3 ots_stand_in.py" bb anchor upgrade | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
+$ env BB_OTS="python3 ots_stand_in.py" bb anchor upgrade | sed -E 's/0xsha256x[0-9a-f]{12}\.\.\./<id>/'
 Completed: 7
 Still pending: 0
 Snapshot: <id> of 7 files (+3 -0), Bitcoin block 870000
@@ -150,7 +150,7 @@ $ bb anchor status | head -3
 Complete: 7 (Bitcoin block 870000)
 Pending: 0
 Not anchored: 0
-$ (cd $BB_DIRECTORY/pool/functions && find . -name '*.ots' | sed -E 's/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/[0-9a-f]{16}\./<proof>./' | sort)
+$ (cd $BB_DIRECTORY/pool/functions && find . -name '*.ots' | sed -E 's/0xsha256x[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/[0-9a-f]{16}\./<proof>./' | sort)
 ./<hash>/object.json.<proof>.anchored.ots
 ./<hash>/object.json.<proof>.pending.ots
 $ bb history greet | grep '^Anchored' | sort -u
@@ -162,7 +162,7 @@ function, of the mapping shown and of the step that made it current (the
 leading `# ` is cut here).
 
 ```bash
-$ bb show greet@eng | head -3 | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/; s/^# //'
+$ bb show greet@eng | head -3 | sed -E 's/0xsha256x[0-9a-f]{12}\.\.\./<id>/; s/^# //'
 bb: function <id> anchored: Bitcoin block 870000
 bb: mapping <id> anchored: Bitcoin block 870000
 bb: step <id> anchored: Bitcoin block 870000
@@ -213,9 +213,9 @@ no trace of the worklog, but the last snapshot listed it.
 
 ```bash
 $ rm -r $BB_DIRECTORY/worklog/*
-$ (bb anchor status 2>/dev/null || true) | grep -A3 '^Since then' | sed -E 's/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/worklog\/[0-9a-f-]{36}/worklog\/<uuid>/'
+$ (bb anchor status 2>/dev/null || true) | grep -A3 '^Since then' | sed -E 's/0xsha256x[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/worklog\/[0-9a-f-]{36}/worklog\/<uuid>/'
 Since then: 0 added, 1 changed, 2 removed
-  changed: pool/mappings/<hash>/eng/0df0d09f8c9769983af92b4762bb81879d3c17e7ef3b08181073f6b43fc21fe2.json
+  changed: pool/mappings/<hash>/eng/0xsha256xf9d840a7820b7cb41ac56e1743b8d54fc1e323031b1c9bb37e3f319d5a98d033.json
   removed: worklog/<uuid>/eng/<hash>/message.json
   removed: worklog/<uuid>/worklog.json
 ```
@@ -227,9 +227,9 @@ Every snapshot names the one before it, so the removal is now part of
 what later snapshots are anchored with.
 
 ```bash
-$ (env BB_OTS="python3 ots_stand_in.py" bb anchor stamp 2>/dev/null || true) | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/'
+$ (env BB_OTS="python3 ots_stand_in.py" bb anchor stamp 2>/dev/null || true) | sed -E 's/0xsha256x[0-9a-f]{12}\.\.\./<id>/'
 Snapshot: <id> of 5 files (+1 -2), pending (bb anchor upgrade)
-$ (bb anchor snapshots 2>/dev/null || true) | grep -v 'Date:' | sed -E 's/0x[0-9a-f]{12}\.\.\./<id>/; s/[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/worklog\/[0-9a-f-]{36}/worklog\/<uuid>/'
+$ (bb anchor snapshots 2>/dev/null || true) | grep -v 'Date:' | sed -E 's/0xsha256x[0-9a-f]{12}\.\.\./<id>/; s/0xsha256x[0-9a-f]{2}\/[0-9a-f]{62}/<hash>/; s/worklog\/[0-9a-f-]{36}/worklog\/<uuid>/'
 Snapshot: <id> of 4 files (+4 -0), Bitcoin block 870000
 Snapshot: <id> of 7 files (+3 -0), Bitcoin block 870000
 Snapshot: <id> of 5 files (+1 -2), pending (bb anchor upgrade)

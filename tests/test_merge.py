@@ -105,9 +105,9 @@ def test_a_removal_and_an_edit_of_one_name_merge_and_the_name_lives_on_at_the_ed
     merged = merge(tmp_path, alice, bob)
 
     validate(merged)
-    assert merged.bb('search', 'resolve', 'double@eng', '--hash').stdout.strip() == f'0x{edited}'
+    assert merged.bb('search', 'resolve', 'double@eng', '--hash').stdout.strip() == f'{edited}'
     history = merged.bb('history', 'double@eng').stdout
-    assert f'Remove: double@eng 0x{double}\n' in history and 'not needed' in history
+    assert f'Remove: double@eng {double}\n' in history and 'not needed' in history
     assert 'removed' not in merged.bb('show', 'double@eng').stdout
 
 
@@ -122,7 +122,7 @@ def test_two_people_removing_one_name_merge_and_the_name_has_no_version(tmp_path
     resolved = merged.bb('search', 'resolve', 'double@eng')
     assert resolved.returncode == 1 and 'double@eng was removed by ' in resolved.stderr
     history = merged.bb('history', 'double@eng').stdout
-    assert history.count(f'Remove: double@eng 0x{double}\n') == 2
+    assert history.count(f'Remove: double@eng {double}\n') == 2
     listed = merged.bb('search', 'query', '--all').stdout
     assert listed.count('Removed: double@eng was removed by ') == 1  # reports name the earliest removal
 
@@ -141,11 +141,11 @@ def test_a_removal_and_a_new_follower_of_the_name_merge_and_the_follower_is_told
     shown = merged.bb('show', 'app@eng')
     assert shown.returncode == 0, shown.stderr
     assert '# bb: double@eng was removed by alice <alice@example.org> on ' in shown.stdout
-    assert f"double = bb.ref('0x{double}')\n" in shown.stdout  # the version it uses, by hash: no name means it now
+    assert f"double = bb.ref('{double}')\n" in shown.stdout  # the version it uses, by hash: no name means it now
     assert merged.bb('tree', 'app@eng').stdout == 'app — App.\n└── double — Twice n.  [removed]\n'
     assert merged.run(app, 3) == '7'
     for args in (['edit', 'app@eng', '--preview'], ['update', 'app@eng', '--comment=x'],
-                 ['search', 'query', '--outdated'], ['caller', f'0x{double}']):
+                 ['search', 'query', '--outdated'], ['caller', f'{double}']):
         result = merged.bb(*args)
         assert result.returncode == 0 and 'Traceback' not in result.stderr, (args, result.stderr)
 

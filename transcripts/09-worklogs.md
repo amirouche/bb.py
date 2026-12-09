@@ -43,8 +43,8 @@ Set language: eng
 ### Step 2: Add the greeting
 ```bash
 $ bb add greet_eng.py@eng
-Hash: 0x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1
-Mapping hash: 0x0df0d09f8c9769983af92b4762bb81879d3c17e7ef3b08181073f6b43fc21fe2
+Hash: 0xsha256x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1
+Mapping hash: 0xsha256xf9d840a7820b7cb41ac56e1743b8d54fc1e323031b1c9bb37e3f319d5a98d033
 ```
 
 ### Step 3: Write a worklog attached to the English translation
@@ -59,7 +59,7 @@ $ WORKLOG=$(bb worklog new greet@eng --message="Wrote a first greeting" | grep '
 ```bash
 $ bb worklog show $WORKLOG
 Worklog: $WORKLOG@eng
-Attached: 0x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1@eng@0x0df0d09f8c9769983af92b4762bb81879d3c17e7ef3b08181073f6b43fc21fe2
+Attached: 0xsha256x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1@eng@0xsha256xf9d840a7820b7cb41ac56e1743b8d54fc1e323031b1c9bb37e3f319d5a98d033
 
 Wrote a first greeting
 ```
@@ -77,7 +77,7 @@ with the original message shown as comments.
 ### Step 5: Add a French translation
 ```bash
 $ bb worklog translate $WORKLOG fra --message="Écrit une première salutation"
-Message hash: 0xfdfaaa247ddd17ebd751cb88f9c99b968b3921059f1b35717675b7420755c50f
+Message hash: 0xsha256xfdfaaa247ddd17ebd751cb88f9c99b968b3921059f1b35717675b7420755c50f
 ```
 
 ### Step 6: A French reader sees the French message
@@ -86,7 +86,7 @@ $ bb whoami language fra eng
 Set language: fra eng
 $ bb worklog show $WORKLOG
 Worklog: $WORKLOG@fra
-Attached: 0x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1@eng@0x0df0d09f8c9769983af92b4762bb81879d3c17e7ef3b08181073f6b43fc21fe2
+Attached: 0xsha256x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1@eng@0xsha256xf9d840a7820b7cb41ac56e1743b8d54fc1e323031b1c9bb37e3f319d5a98d033
 
 Écrit une première salutation
 ```
@@ -112,7 +112,7 @@ first. `bb history` shows functions and worklogs together.
 ### Step 8: A note attached to nothing
 ```bash
 $ bb worklog new --message="Une note sans fonction" | grep '^Message hash:'
-Message hash: 0xfdb7cf48f4bf8b65e62f6df320bb8056e4a0c6a720af27963d342924fb241425
+Message hash: 0xsha256xfdb7cf48f4bf8b65e62f6df320bb8056e4a0c6a720af27963d342924fb241425
 ```
 
 ### Step 9: List all worklogs (ids and dates left out here)
@@ -125,7 +125,7 @@ Languages: fra
 
 Author: Alice
 Languages: eng, fra
-Attached: 0x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1@eng@0x0df0d09f8c9769983af92b4762bb81879d3c17e7ef3b08181073f6b43fc21fe2
+Attached: 0xsha256x5de04055d51c70e8e499adcbebf43621e39a43c6579fe7175639f56e5752e1e1@eng@0xsha256xf9d840a7820b7cb41ac56e1743b8d54fc1e323031b1c9bb37e3f319d5a98d033
 
     Écrit une première salutation
 ```

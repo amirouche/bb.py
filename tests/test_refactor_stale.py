@@ -1,4 +1,5 @@
 """bb refactor over a function edited since the root last saw it."""
+import bb
 from tests.test_edit_file import fork, set_code
 from tests.test_import_by_name import Pool, hash_of
 from tests.test_translate_file import fill
@@ -16,7 +17,7 @@ def translate(pool, tmp_path, identifier, filename, names):
 
 def latest(pool, identifier):
     out = pool.bb('search', 'resolve', identifier).stdout
-    return out.split('Hash:')[1].split()[0].removeprefix('0x')
+    return out.split('Hash:')[1].split()[0]
 
 
 def french_tree(pool, tmp_path):
@@ -48,14 +49,14 @@ def refused_without_saving(pool, tmp_path, *args):
 def test_bb_refactor_saves_nothing_while_a_translation_is_missing(tmp_path):
     pool = Pool(tmp_path)
     leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
-    said = refused_without_saving(pool, tmp_path, f'0x{main}', f'0x{leaf}', f'0x{other}')
+    said = refused_without_saving(pool, tmp_path, f'{main}', f'{leaf}', f'{other}')
     assert 'not yet translated to fra' in said, said
     # Translated: every name moves
     translate(pool, tmp_path, 'other@eng', 'other.fra.md', {'other': 'autre', 'n': 'nombre'})
-    translate(pool, tmp_path, f'0x{mid2}@eng', 'mid2.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'feuille'})
-    done = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '--comment=other leaf')
+    translate(pool, tmp_path, f'{mid2}@eng', 'mid2.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'feuille'})
+    done = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=other leaf')
     assert done.returncode == 0, done.stderr
-    new_main = done.stdout.split('new hash:')[1].split()[0].removeprefix('0x')
+    new_main = done.stdout.split('new hash:')[1].split()[0]
     assert latest(pool, 'main@eng') == latest(pool, 'principal@fra') == new_main
 
 
@@ -64,12 +65,12 @@ def test_bb_refactor_refuses_to_rewrite_a_pin_that_moved_on(tmp_path):
     leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
     other = hash_of(pool.edit('other', 'def other(n):\n    """Other."""\n    return n + 10\n'))
     mid1 = hash_of(pool.edit('mid', MID.format(k=2)))
-    main = hash_of(pool.edit('main', f'import bb\nmid = bb.ref("0x{mid1}")\n\n\ndef main(n):\n    """Main."""\n'
+    main = hash_of(pool.edit('main', f'import bb\nmid = bb.ref("{mid1}")\n\n\ndef main(n):\n    """Main."""\n'
                              '    return mid(n)\n'))
     pool.edit('mid', MID.format(k=3))
-    said = refused_without_saving(pool, tmp_path, f'0x{main}', f'0x{leaf}', f'0x{other}')
+    said = refused_without_saving(pool, tmp_path, f'{main}', f'{leaf}', f'{other}')
     assert 'pinned and has moved on' in said, said
-    asked = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '--comment=x', '--rewrite-pins')
+    asked = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=x', '--rewrite-pins')
     assert asked.returncode == 0, asked.stderr
 
 
@@ -80,9 +81,9 @@ def test_bb_refactor_needs_review(tmp_path):
     main = hash_of(pool.edit('main', 'import bb\nleaf = bb.resolve("leaf")\n\n\ndef main(n):\n    """Main."""\n'
                              '    return leaf(n)\n'))
     pool.env = {**pool.env, 'BB_STATE_DIRECTORY': str(tmp_path / 'someone-else')}
-    said = refused_without_saving(pool, tmp_path, f'0x{main}', f'0x{leaf}', f'0x{other}')
+    said = refused_without_saving(pool, tmp_path, f'{main}', f'{leaf}', f'{other}')
     assert 'review first' in said, said
-    forced = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '--comment=x', '--dangerously-unreviewed')
+    forced = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=x', '--dangerously-unreviewed')
     assert forced.returncode == 0, forced.stderr
 
 
@@ -104,7 +105,7 @@ def test_bb_refactor_saves_nothing_when_each_language_waits(tmp_path):
     pool.bb('edit', 'autrement@fra', str(draft))
     set_code(draft, 'def autrement(nombre):\n    """Fr."""\n    return nombre + 1\n')
     assert pool.bb('edit', 'autrement@fra', str(draft), '--comment=plus un').returncode == 0
-    refused = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '--comment=other leaf')
+    refused = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=other leaf')
     assert refused.returncode == 1, refused.stdout
     assert 'Nothing saved' in refused.stderr, refused.stderr
     assert latest(pool, 'main@eng') == main and latest(pool, 'principal@fra') == main
@@ -113,7 +114,7 @@ def test_bb_refactor_saves_nothing_when_each_language_waits(tmp_path):
 def current(pool, name):
     out = pool.bb('search', 'resolve', f'{name}@eng').stdout
     assert f"Current versions of '{name}@eng': 1" in out, out
-    return out.split('Hash:')[1].split()[0].removeprefix('0x')
+    return out.split('Hash:')[1].split()[0]
 
 
 def test_a_refactor_composes_with_an_edit_the_root_does_not_use_yet(tmp_path):
@@ -133,7 +134,7 @@ def test_a_refactor_composes_with_an_edit_the_root_does_not_use_yet(tmp_path):
     set_code(leaf, 'def leaf(n):\n    """Leaf."""\n    return n + 10\n')
     old = current(pool, 'leaf')
     new = hash_of(pool.bb('edit', 'leaf@eng', str(leaf), '--comment=plus ten'))
-    saved = pool.bb('refactor', f"0x{current(pool, 'main')}", f'0x{old}', f'0x{new}', '--comment=plus ten')
+    saved = pool.bb('refactor', f"{current(pool, 'main')}", f'{old}', f'{new}', '--comment=plus ten')
     assert saved.returncode == 0, saved.stderr
     mid3 = current(pool, 'mid')  # one current mid...
     assert mid3 != mid2
@@ -146,11 +147,11 @@ def test_rm_refuses_a_function_still_followed(tmp_path):
     pool = Pool(tmp_path)
     leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
     user = hash_of(pool.edit('user', 'import bb\nleaf = bb.latest("leaf")\n\n\ndef user(n):\n    """User."""\n    return leaf(n)\n'))
-    refused = pool.bb('remove', f'0x{leaf}', '--comment=x')
-    assert refused.returncode == 1 and f'used by user@eng 0x{user}' in refused.stderr
+    refused = pool.bb('remove', f'{leaf}', '--comment=x')
+    assert refused.returncode == 1 and f'used by user@eng {user}' in refused.stderr
     assert pool.bb('search', 'resolve', 'leaf@eng').returncode == 0  # still there
-    assert pool.bb('remove', f'0x{user}', '--comment=x').returncode == 0  # nothing uses user
-    assert pool.bb('remove', f'0x{leaf}', '--comment=x').returncode == 0  # and now nothing current follows leaf
+    assert pool.bb('remove', f'{user}', '--comment=x').returncode == 0  # nothing uses user
+    assert pool.bb('remove', f'{leaf}', '--comment=x').returncode == 0  # and now nothing current follows leaf
     assert pool.bb('remove', 'x' * 64, '--comment=x').returncode == 1  # a missing function is still an error
 
 
@@ -164,12 +165,12 @@ def test_bb_refactor_builds_on_the_lineage_the_root_follows_not_on_a_fork_with_t
                              '    return mid(n)\n'))
     mid2 = hash_of(pool.edit('mid', mid_code.format(k=3)))
     # A fork of the new mid goes back to the first mid's code: that code is current again, in another lineage
-    back = fork(pool, tmp_path, f'0x{mid2}@eng', mid_code.format(k=2), 'times two after all')
+    back = fork(pool, tmp_path, f'{mid2}@eng', mid_code.format(k=2), 'times two after all')
     assert back.returncode == 0 and hash_of(back) == mid1
-    done = pool.bb('refactor', f'0x{main}', f'0x{leaf}', f'0x{other}', '--comment=other leaf')
+    done = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=other leaf')
     assert done.returncode == 0, done.stderr
     # main followed mid's own lineage, which is at mid2: the rewrite builds on it
-    assert f'using its current version 0x{mid2[:12]}' in done.stdout
-    new_main = done.stdout.split('new hash:')[1].split()[0].removeprefix('0x') if 'new hash:' in done.stdout else hash_of(done)
+    assert f'using its current version {bb.hash_short(mid2, 12)}' in done.stdout
+    new_main = done.stdout.split('new hash:')[1].split()[0] if 'new hash:' in done.stdout else hash_of(done)
     assert pool.run(new_main, 1) == '33'  # (1 + 10) * 3
     assert 'No matches found' in pool.bb('search', 'query', '--diverged').stdout

@@ -101,7 +101,7 @@ def test_a_printed_pick_works_when_pasted_back(tmp_path):
         pool.add('helper', f'def helper(n):\n    """{body}."""\n    {body}\n')
     code = 'import bb\nhelper = bb.resolve("helper")\n\n\ndef user(n):\n    """Use."""\n    return helper(n)\n'
     refused = pool.add('user', code)
-    hint = re.search(r'--pick=helper=0x[0-9a-f]+', refused.stderr).group()
+    hint = re.search(r'--pick=helper=0xsha256x[0-9a-f]+', refused.stderr).group()
     assert refused.returncode == 1 and pool.bb('add', f'{tmp_path}/user_eng.py@eng', hint).returncode == 0
 
 
@@ -110,7 +110,7 @@ def test_a_printed_term_works_when_pasted_back(tmp_path):
     for definition in ('money owed by a customer', 'number of people in a room'):
         assert pool.bb('glossary', 'new', 'total@eng', definition, '--force').returncode == 0
     warned = pool.add('echo', 'def echo(total):\n    """Echo."""\n    return total\n')
-    hint = re.search(r'--term=total=0x[0-9a-f]+', warned.stdout + warned.stderr).group()
+    hint = re.search(r'--term=total=0xsha256x[0-9a-f]+', warned.stdout + warned.stderr).group()
     saved = pool.bb('add', f'{tmp_path}/echo_eng.py@eng', hint)
     assert saved.returncode == 0, saved.stderr
 
@@ -123,6 +123,7 @@ def test_skills_is_written_for_users_not_from_the_code():
         assert leaked not in out, leaked
     # A hash is always written 0x, in examples too
     assert not re.search(r'(?<![0-9a-zA-Z_x])[0-9a-f]{6,}\.\.\.@', out)
+    assert not re.search(r'(?<!0x)sha256x[0-9a-f]', out)
     for variable in ('BB_DIRECTORY', 'BB_STATE_DIRECTORY', 'BB_OTS'):
         assert variable in out and variable in bb.__doc__
 

@@ -41,7 +41,7 @@ def format_name(first, last):
 ### Greeting `greet_eng.py`
 ```python
 import bb
-format_name = bb.ref("0x4e66d6c3a6a9c634af0611c545711a35a02e924498f413d78251d95dd63d8fd1")
+format_name = bb.ref("0xsha256x4e66d6c3a6a9c634af0611c545711a35a02e924498f413d78251d95dd63d8fd1")
 
 
 def greet(first, last):
@@ -53,7 +53,7 @@ def greet(first, last):
 ### Farewell `farewell_eng.py`
 ```python
 import bb
-format_name = bb.ref("0x4e66d6c3a6a9c634af0611c545711a35a02e924498f413d78251d95dd63d8fd1")
+format_name = bb.ref("0xsha256x4e66d6c3a6a9c634af0611c545711a35a02e924498f413d78251d95dd63d8fd1")
 
 
 def farewell(first, last):
@@ -65,8 +65,8 @@ def farewell(first, last):
 ### Ceremony `ceremony_eng.py`
 ```python
 import bb
-greet = bb.ref("0x57c4d8c52692de48354d1eb4392e9a9e48b4dd94f0e70d6be144eec2ff087bf0")
-farewell = bb.ref("0x1723d13a149f75a0e40f9299ca76cdbb2438fb766f4461a7cea6d06802adc307")
+greet = bb.ref("0xsha256x2c3e4bc50d31eb3c025ec9864bc2459056c3963e018d9762f75a3b8f6bb20e9e")
+farewell = bb.ref("0xsha256xb7a33afe0ee2d89376668f62248240b3225b3df3a4e6d5da5eee608e8fbc1a74")
 
 
 def ceremony(first, last):

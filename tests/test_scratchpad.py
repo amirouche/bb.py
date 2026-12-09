@@ -1,4 +1,5 @@
 """bb scratchpad: several functions in one file, written when missing, saved when present."""
+import bb
 from tests.test_import_by_name import Pool
 
 MONEY = 'def money(cents):\n    """Cents as dollars."""\n    return f"${cents / 100:.2f}"\n'
@@ -7,7 +8,7 @@ BADGE = 'def badge(text):\n    """A badge."""\n    return "[" + text + "]"\n'
 
 
 def latest(pool, name):
-    return pool.bb('search', 'resolve', f'{name}@eng', '--hash').stdout.replace('0x', '').split()
+    return pool.bb('search', 'resolve', f'{name}@eng', '--hash').stdout.split()
 
 
 def test_write_then_save_unchanged_then_edit_two_of_three(tmp_path):
@@ -28,7 +29,7 @@ def test_write_then_save_unchanged_then_edit_two_of_three(tmp_path):
     assert 'saved money, label; unchanged badge' in saved.stdout
     assert latest(pool, 'badge') == before
     # label was saved after money and uses its new version
-    assert f"Imports: money -> 0x{latest(pool, 'money')[0][:12]}" in saved.stdout
+    assert f"Imports: money -> {bb.hash_short(latest(pool, 'money')[0], 12)}" in saved.stdout
     assert 'No checks.' not in saved.stdout
 
 

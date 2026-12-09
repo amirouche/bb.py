@@ -20,7 +20,7 @@ def steps(func):
 def test_the_mapping_hash_is_returned_and_the_comment_is_on_the_mapping_and_the_step(mock_bb_dir):
     func, mapping = save(ONE, comment='first')
 
-    assert len(mapping) == 64 and bb.mapping_load_json(func, 'eng', mapping)['docstring'] == 'One.'
+    assert bb.hash_is_id(mapping) and bb.mapping_load_json(func, 'eng', mapping)['docstring'] == 'One.'
     [step] = steps(func)
     assert (step['relation'], step['mapping'], step['comment'], step['name']) == ('add', mapping, 'first', 'one')
     assert bb.mapping_load_json(func, 'eng', mapping)['comment'] == 'first'

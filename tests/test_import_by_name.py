@@ -1,4 +1,5 @@
 """Pool imports by name resolve by lineage to one current version, at save time."""
+import bb
 import os
 import subprocess
 import sys
@@ -39,7 +40,7 @@ class Pool:
 
 
 def hash_of(result):
-    return result.stdout.split('Hash:')[1].split()[0].removeprefix('0x')
+    return result.stdout.split('Hash:')[1].split()[0]
 
 
 def test_a_name_resolves_to_its_one_current_version_and_follows_edits(tmp_path):
@@ -49,21 +50,21 @@ def test_a_name_resolves_to_its_one_current_version_and_follows_edits(tmp_path):
     saved = pool.edit('quadruple', 'import bb\ndouble = bb.latest("double")\n\n\ndef quadruple(n):\n    """Four times n."""\n'
                       '    return double(double(n))\n')
     assert saved.returncode == 0, saved.stderr
-    assert f'Import: double -> 0x{first}' in saved.stdout
+    assert f'Import: double -> {first}' in saved.stdout
     four_times = hash_of(saved)
     assert pool.run(four_times, 3) == '12'
-    stored = (tmp_path / 'bb' / 'pool' / 'functions' / four_times[:2] / four_times[2:] / 'object.json').read_text()
-    assert f"bb.ref('0x{first}')" in stored  # stored by hash
+    stored = (tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(four_times) / 'object.json').read_text()
+    assert f"bb.ref('{first}')" in stored  # stored by hash
     assert "double = bb.resolve('double')" in pool.bb('show', 'quadruple@eng').stdout  # shown by name
 
     # A new version of double: the name now resolves to it; quadruple keeps the version it was saved with
     second = hash_of(pool.edit('double', 'def double(n):\n    """Twice n."""\n    return n + n + 0\n'))
     again = pool.edit('octuple', 'import bb\ntwice = bb.latest("double")\n\n\ndef octuple(n):\n    """Eight times n."""\n'
                       '    return twice(twice(twice(n)))\n')
-    assert f'Import: double -> 0x{second}' in again.stdout and pool.run(hash_of(again), 1) == '8'
+    assert f'Import: double -> {second}' in again.stdout and pool.run(hash_of(again), 1) == '8'
     # double now names another version: quadruple still uses the first, shown as debt
     shown = pool.bb('show', 'quadruple@eng').stdout
-    assert f"# bb: out of date: uses 0x{first[:12]}..., saving picks 0x{second[:12]}..." in shown
+    assert f"# bb: out of date: uses {bb.hash_short(first, 12)}..., saving picks {bb.hash_short(second, 12)}..." in shown
     assert "double = bb.resolve('double')" in shown
 
 
@@ -75,8 +76,8 @@ def test_two_unrelated_functions_with_one_name_are_refused_with_both_listed(tmp_
                         '    return helper(n)\n')
     assert refused.returncode == 1
     assert "2 functions answer to 'helper'" in refused.stderr
-    assert f'--pick=helper=0x{one[:12]}' in refused.stderr and f'--pick=helper=0x{two[:12]}' in refused.stderr
-    chosen = pool.edit('user', f'import bb\nhelper = bb.ref("0x{two}")\n\n\ndef user(n):\n    """Use helper."""\n'
+    assert f'--pick=helper={bb.hash_short(one, 12)}' in refused.stderr and f'--pick=helper={bb.hash_short(two, 12)}' in refused.stderr
+    chosen = pool.edit('user', f'import bb\nhelper = bb.ref("{two}")\n\n\ndef user(n):\n    """Use helper."""\n'
                        '    return helper(n)\n')
     assert chosen.returncode == 0 and pool.run(hash_of(chosen), 4) == '40'
 

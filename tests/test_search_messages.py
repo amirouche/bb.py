@@ -1,4 +1,5 @@
 """bb search query: the header, each field of a result, and what it says about relatives, pins and waits."""
+import bb
 import json
 import re
 import shutil
@@ -25,13 +26,13 @@ def blocks(text):
 
 
 def result(name, func, status, *, lang='eng', languages='eng', description=None, extra=(), match=None):
-    lines = [f'Name: {name} ({lang})', f'Hash: 0x{func}', 'Created: DATE', f'Languages: {languages}', f'Status: {status}',
+    lines = [f'Name: {name} ({lang})', f'Hash: {func}', 'Created: DATE', f'Languages: {languages}', f'Status: {status}',
              *extra]
     if match:
         lines.append(f'Match: {match}')
     if description:
         lines.append(f'Description: {description}')
-    return [*lines, f'View: bb show 0x{func}@{lang}']
+    return [*lines, f'View: bb show {func}@{lang}']
 
 
 def test_the_header_counts_the_matches_and_repeats_what_was_asked_in_order(tmp_path):
@@ -39,11 +40,11 @@ def test_the_header_counts_the_matches_and_repeats_what_was_asked_in_order(tmp_p
     leaf = hash_of(pool.edit('leaf', LEAF))
     pool.edit('app', user('app', 'leaf', 'leaf(n)'))
     everything = ['leaf', '--untested', '--unreviewed', '--diverged', '--unused', '--outdated', '--pinned', '--compare',
-                  f'--uses=0x{leaf[:8]}']
+                  f'--uses={bb.hash_short(leaf, 8)}']
 
     assert query(pool, *everything) == (
         'Search Results (0 matches for: leaf --untested --unreviewed --diverged --unused --outdated --pinned '
-        f'--compare --uses=0x{leaf[:8]})\n{RULE}\n\nNo matches found\n')
+        f'--compare --uses={bb.hash_short(leaf, 8)})\n{RULE}\n\nNo matches found\n')
     assert query(pool, 'nothing') == f'Search Results (0 matches for: nothing)\n{RULE}\n\nNo matches found\n'
     assert query(pool, '--outdated') == (
         f'Search Results (0 matches for: --outdated)\n{RULE}\n\nNo matches found: nothing outdated\n')
@@ -97,7 +98,7 @@ def test_an_out_of_date_use_and_a_pin_that_moved_on_are_told_and_the_command_to_
     pool = Pool(tmp_path)
     one = hash_of(pool.edit('leaf', LEAF))
     app = hash_of(pool.edit('app', user('app', 'leaf', 'leaf(n)')))
-    pinned = f'import bb\nleaf = bb.ref("0x{one}")\n\n\ndef pinner(n):\n    """P."""\n    return leaf(n) + 1\n'
+    pinned = f'import bb\nleaf = bb.ref("{one}")\n\n\ndef pinner(n):\n    """P."""\n    return leaf(n) + 1\n'
     pinner = hash_of(pool.edit('pinner', pinned))
     two = hash_of(pool.edit('leaf', LEAF2))
 
@@ -112,14 +113,14 @@ def test_an_out_of_date_use_and_a_pin_that_moved_on_are_told_and_the_command_to_
     assert pins.startswith('Search Results (1 matches for: --pinned)\n')
     [block] = blocks(pins)
     assert block == result('pinner', pinner, 'no checks, not reviewed, 1 pinned', description='P.', extra=[
-        f'Pinned: leaf 0x{one}, its lineage went on to 0x{two[:12]}...'])
+        f'Pinned: leaf {one}, its lineage went on to {bb.hash_short(two, 12)}...'])
 
 
 def test_two_names_of_one_code_are_told_apart_by_the_name_each_uses_it_as(tmp_path):
     pool = Pool(tmp_path)
     one = hash_of(pool.edit('leaf', LEAF))
     same = hash_of(pool.edit('app', user('app', 'leaf', 'leaf(n)')))
-    pinned = f'import bb\nleaf = bb.ref("0x{one}")\n\n\ndef pinner(n):\n    """P."""\n    return leaf(n)\n'
+    pinned = f'import bb\nleaf = bb.ref("{one}")\n\n\ndef pinner(n):\n    """P."""\n    return leaf(n)\n'
     assert hash_of(pool.edit('pinner', pinned)) == same
     two = hash_of(pool.edit('leaf', LEAF2))
 
@@ -127,35 +128,35 @@ def test_two_names_of_one_code_are_told_apart_by_the_name_each_uses_it_as(tmp_pa
 
     assert block == result('app', same, 'no checks, not reviewed, uses 1 out-of-date version(s): leaf (as app@eng), 1 pinned',
                            description='APP.', extra=[
-        f'Pinned: leaf 0x{one}, its lineage went on to 0x{two[:12]}..., as pinner@eng'])
+        f'Pinned: leaf {one}, its lineage went on to {bb.hash_short(two, 12)}..., as pinner@eng'])
 
 
 def test_a_pin_still_current_says_so(tmp_path):
     pool = Pool(tmp_path)
     one = hash_of(pool.edit('leaf', LEAF))
-    pinned = f'import bb\nleaf = bb.ref("0x{one}")\n\n\ndef pinner(n):\n    """P."""\n    return leaf(n) + 1\n'
+    pinned = f'import bb\nleaf = bb.ref("{one}")\n\n\ndef pinner(n):\n    """P."""\n    return leaf(n) + 1\n'
     pinner = hash_of(pool.edit('pinner', pinned))
 
     [block] = blocks(query(pool, '--pinned'))
 
     assert block == result('pinner', pinner, 'no checks, not reviewed, 1 pinned', description='P.',
-                           extra=[f'Pinned: leaf 0x{one}, still current'])
+                           extra=[f'Pinned: leaf {one}, still current'])
 
 
 def test_functions_with_one_name_are_each_told_about_the_others(tmp_path):
     pool = Pool(tmp_path)
     pool.edit('leaf', LEAF)
     two = hash_of(pool.edit('leaf', LEAF2))
-    three = hash_of(fork(pool, tmp_path, f'0x{two}@eng', 'def leaf(n):\n    """Leaf."""\n    return n + 3\n', 'plus three'))
+    three = hash_of(fork(pool, tmp_path, f'{two}@eng', 'def leaf(n):\n    """Leaf."""\n    return n + 3\n', 'plus three'))
 
     shown = {b[1]: b for b in blocks(query(pool, 'leaf'))}
 
-    assert shown[f'Hash: 0x{three}'][4] == 'Status: no checks, not reviewed, one of 2 called leaf'
-    assert shown[f'Hash: 0x{three}'][5] == (
-        f'Also leaf: 0x{two}, this one forked from it (plus three), code 75% alike')
-    assert shown[f'Hash: 0x{two}'][5] == f'Also leaf: 0x{three}, forked from this one (plus three), code 75% alike'
+    assert shown[f'Hash: {three}'][4] == 'Status: no checks, not reviewed, one of 2 called leaf'
+    assert shown[f'Hash: {three}'][5] == (
+        f'Also leaf: {two}, this one forked from it (plus three), code 75% alike')
+    assert shown[f'Hash: {two}'][5] == f'Also leaf: {three}, forked from this one (plus three), code 75% alike'
     compared = {b[1]: b for b in blocks(query(pool, 'leaf', '--compare'))}
-    assert compared[f'Hash: 0x{two}'][5].endswith(', code 75% alike, not compared (2 to approve)')
+    assert compared[f'Hash: {two}'][5].endswith(', code 75% alike, not compared (2 to approve)')
     listed = query(pool, '--all')
     assert listed.startswith('Functions (3 versions, 2 current)\n')
     assert 'Status: no checks, not reviewed, superseded' in listed
@@ -188,7 +189,7 @@ def test_the_listing_as_json_has_every_field_of_a_result(tmp_path):
 
     [first] = [r for r in found if r['name'] == 'leaf']
     assert first | {'created': 'DATE'} == {
-        'hash': f'0x{leaf}', 'name': 'leaf', 'lang': 'eng', 'languages': ['eng'], 'created': 'DATE', 'author': 'unknown',
+        'hash': f'{leaf}', 'name': 'leaf', 'lang': 'eng', 'languages': ['eng'], 'created': 'DATE', 'author': 'unknown',
         'parent': None, 'current': True, 'removed': [], 'diverged': False, 'outdated': [], 'outdated_as': {}, 'aliases': {}, 'behind': [],
         'untranslated': [], 'waits': [], 'pinned': [], 'pins': [], 'forks': 1, 'relatives': [], 'checks': 0,
         'is_check': False, 'reviewed': False, 'callers': 0, 'description': 'Leaf.', 'match': []}
@@ -204,15 +205,15 @@ def test_a_result_says_who_saved_it_where_it_came_from_and_what_it_waits_for(tmp
 
     mid = found[('mid', 'eng')]
     assert (mid['hash'], mid['parent'], mid['author'], mid['callers'], mid['languages']) == (
-        f'0x{mid2}', f'0x{mid1}', 'Ada <ada@example.org>', 0, ['eng'])
-    assert mid['aliases'] == {f'0x{leaf}': 'leaf'}
+        f'{mid2}', f'{mid1}', 'Ada <ada@example.org>', 0, ['eng'])
+    assert mid['aliases'] == {f'{leaf}': 'leaf'}
     milieu = found[('milieu', 'fra')]
-    assert (milieu['hash'], milieu['parent'], milieu['callers'], milieu['languages']) == (f'0x{mid1}', None, 1, ['eng', 'fra'])
-    assert milieu['untranslated'] == [['eng', 'fra']] and milieu['aliases'] == {f'0x{leaf}': 'feuille'}
+    assert (milieu['hash'], milieu['parent'], milieu['callers'], milieu['languages']) == (f'{mid1}', None, 1, ['eng', 'fra'])
+    assert milieu['untranslated'] == [['eng', 'fra']] and milieu['aliases'] == {f'{leaf}': 'feuille'}
     top = found[('main', 'eng')]
-    assert top['outdated'] == [f'0x{mid1}'] and top['outdated_as'] == {f'0x{mid1}': ['main@eng']}
-    assert top['aliases'] == {f'0x{mid1}': 'mid'} and top['untranslated'] == []
-    assert [(w['hash'], w['name'], w['newer'], w['lang']) for w in top['waits']] == [(f'0x{mid1}', 'milieu', 'eng', 'fra')]
+    assert top['outdated'] == [f'{mid1}'] and top['outdated_as'] == {f'{mid1}': ['main@eng']}
+    assert top['aliases'] == {f'{mid1}': 'mid'} and top['untranslated'] == []
+    assert [(w['hash'], w['name'], w['newer'], w['lang']) for w in top['waits']] == [(f'{mid1}', 'milieu', 'eng', 'fra')]
     assert found[('leaf', 'eng')]['callers'] == 2 and found[('leaf', 'eng')]['forks'] == 1
 
 
@@ -239,11 +240,11 @@ def test_uses_lists_what_imports_the_function_under_the_name_it_goes_by(tmp_path
     pool = Pool(tmp_path)
     leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
 
-    users = query(pool, f'--uses=0x{leaf[:8]}')
-    assert users.splitlines()[0] == f'Search Results (2 matches for: --uses=0x{leaf[:8]})'
+    users = query(pool, f'--uses={bb.hash_short(leaf, 8)}')
+    assert users.splitlines()[0] == f'Search Results (2 matches for: --uses={bb.hash_short(leaf, 8)})'
     assert sorted(b[0] for b in blocks(users)) == ['Name: mid (eng)', 'Name: milieu (fra)']
-    assert [b[0] for b in blocks(query(pool, f'--uses=0x{mid1[:8]}'))] == ['Name: main (eng)']
-    assert blocks(query(pool, f'--uses=0x{mid2[:8]}')) == [['No matches found']]
+    assert [b[0] for b in blocks(query(pool, f'--uses={bb.hash_short(mid1, 8)}'))] == ['Name: main (eng)']
+    assert blocks(query(pool, f'--uses={bb.hash_short(mid2, 8)}')) == [['No matches found']]
 
 
 def test_a_function_whose_mapping_files_are_lost_is_listed_without_a_name_or_a_command_to_view_it(tmp_path):
@@ -254,10 +255,10 @@ def test_a_function_whose_mapping_files_are_lost_is_listed_without_a_name_or_a_c
     listed = query(pool, '--all')
 
     assert listed == '\n'.join([
-        'Functions (1 versions, 1 current)', RULE, '', 'Name: (no name left)', f'Hash: 0x{leaf}', 'Created: DATE',
+        'Functions (1 versions, 1 current)', RULE, '', 'Name: (no name left)', f'Hash: {leaf}', 'Created: DATE',
         'Languages: ', 'Status: no checks, not reviewed', '', ''])
     [record] = json.loads(pool.bb('search', 'query', '--all', '--json').stdout)
-    assert (record['hash'], record['name'], record['lang'], record['languages']) == (f'0x{leaf}', None, None, [])
+    assert (record['hash'], record['name'], record['lang'], record['languages']) == (f'{leaf}', None, None, [])
     assert 'its mapping is not in the pool' in pool.bb('validate').stderr
 
 

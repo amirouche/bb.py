@@ -34,7 +34,7 @@ def listing():
 
 def snapshot_line(tail):
     [snapshot] = bb.snapshot_scan()[0]
-    return f'Snapshot: 0x{snapshot[:12]}... of 4 files (+4 -0), {tail}\n'
+    return f'Snapshot: {bb.hash_short(snapshot, 12)}... of 4 files (+4 -0), {tail}\n'
 
 
 def anchored_pool(tmp_path, capsys, client, upgrade=False):

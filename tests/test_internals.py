@@ -418,14 +418,15 @@ def foo(x):
     return helper(x)
 """
     tree = ast.parse(code)
-    alias_mapping = {"abc123": "helper"}
+    helper_id = bb.hash_format_id("abc123" + "0" * 58)
+    alias_mapping = {helper_id: "helper"}
     name_mapping = {}
 
     new_tree = bb.code_replace_bb_calls(tree, alias_mapping, name_mapping)
     result = ast.unparse(new_tree)
 
-    # helper(x) should become bb.ref('0xabc123')(x)
-    assert "bb.ref('0xabc123')(x)" in result
+    # helper(x) should become bb.ref('<id>')(x)
+    assert f"bb.ref('{helper_id}')(x)" in result
     assert "helper" not in result
 
 
@@ -436,7 +437,7 @@ def foo(x):
     return other(x)
 """
     tree = ast.parse(code)
-    alias_mapping = {"abc123": "helper"}
+    alias_mapping = {bb.hash_format_id("abc123" + "0" * 58): "helper"}
     name_mapping = {}
 
     new_tree = bb.code_replace_bb_calls(tree, alias_mapping, name_mapping)
@@ -570,10 +571,10 @@ def foo():
 
 def test_normalize_ast_with_bb_import():
     """Test normalizing function with bb import"""
-    helper_hash = "abc123" + "0" * 58
+    helper_hash = bb.hash_format_id("abc123" + "0" * 58)
     code = f"""
 import bb
-helper = bb.ref('0x{helper_hash}')
+helper = bb.ref('{helper_hash}')
 
 def foo(x):
     \"\"\"Process with helper\"\"\"
@@ -585,7 +586,7 @@ def foo(x):
 
     # The import goes: the pool function is referred to where it is used
     assert "bb.pool" not in code and "helper" not in code
-    assert f"return bb.ref('0x{helper_hash}')(_bb_v_1)" in code
+    assert f"return bb.ref('{helper_hash}')(_bb_v_1)" in code
 
     # Should track alias
     assert alias_mapping[helper_hash] == "helper"
@@ -593,11 +594,11 @@ def foo(x):
 
 def test_normalize_names_a_pool_function_once_in_any_form():
     """An import, a bb.ref binding and a bb.ref call of the same function hash alike"""
-    helper_hash = "abc123" + "0" * 58
+    helper_hash = bb.hash_format_id("abc123" + "0" * 58)
     forms = [
-        f"import bb\nhelper = bb.ref('0x{helper_hash}')\n\ndef foo(x):\n    return helper(x)\n",
-        f"helper = bb.ref('0x{helper_hash}')\n\ndef foo(x):\n    return helper(x)\n",
-        f"import bb\n\ndef foo(x):\n    return bb.ref('0x{helper_hash}')(x)\n",
+        f"import bb\nhelper = bb.ref('{helper_hash}')\n\ndef foo(x):\n    return helper(x)\n",
+        f"helper = bb.ref('{helper_hash}')\n\ndef foo(x):\n    return helper(x)\n",
+        f"import bb\n\ndef foo(x):\n    return bb.ref('{helper_hash}')(x)\n",
     ]
     hashes = {bb.code_compute_function_hash(bb.code_normalize(ast.parse(f), "eng")[0]) for f in forms}
     assert len(hashes) == 1
@@ -606,7 +607,7 @@ def test_normalize_names_a_pool_function_once_in_any_form():
 def test_normalize_refuses_imports_by_hash():
     """from bb.pool import object_<hash> is gone: bb.ref names an exact version"""
     with pytest.raises(ValueError, match="import bb"):
-        bb.code_normalize(ast.parse(f"from bb.pool import object_{'a' * 64} as h\n\ndef f():\n    return h()\n"), "eng")
+        bb.code_normalize(ast.parse(f"from bb.pool import object_{bb.hash_format_id('a' * 64)} as h\n\ndef f():\n    return h()\n"), "eng")
 
 
 @pytest.mark.parametrize("code, message", [
@@ -635,13 +636,14 @@ def test_compute_hash_deterministic():
 
 
 def test_compute_hash_format():
-    """Test that hash is 64 hex characters"""
+    """Test that hash is a whole id: 0xsha256x and 64 hex characters"""
     code = "def foo(): return 42"
 
     hash_value = bb.hash_compute(code)
 
-    assert len(hash_value) == 64
-    assert all(c in '0123456789abcdef' for c in hash_value)
+    assert hash_value.startswith('0xsha256x') and len(hash_value) == 9 + 64
+    assert all(c in '0123456789abcdef' for c in hash_value[9:])
+    assert bb.hash_is_id(hash_value)
 
 
 def test_compute_hash_different_code_different_hash():
@@ -664,7 +666,7 @@ def test_hash_compute_with_algorithm_parameter():
     hash_sha256 = bb.hash_compute(code, algorithm='sha256')
 
     assert hash_default == hash_sha256
-    assert len(hash_default) == 64
+    assert bb.hash_is_id(hash_default)
 
 
 def test_hash_compute_algorithm_deterministic():
@@ -763,7 +765,7 @@ def test_mapping_compute_hash_deterministic():
     """Test that mapping_compute_hash produces deterministic hashes"""
     docstring = "Calculate the average"
     name_mapping = {"_bb_v_0": "calculate_average", "_bb_v_1": "numbers"}
-    alias_mapping = {"abc123": "helper"}
+    alias_mapping = {bb.hash_format_id("abc123" + "0" * 58): "helper"}
     comment = "Formal terminology"
 
     # Compute hash twice - should be identical
@@ -771,15 +773,14 @@ def test_mapping_compute_hash_deterministic():
     hash2 = bb.code_compute_mapping_hash(docstring, name_mapping, alias_mapping, comment)
 
     assert hash1 == hash2
-    assert len(hash1) == 64  # SHA256 produces 64 hex characters
-    assert all(c in '0123456789abcdef' for c in hash1)
+    assert bb.hash_is_id(hash1)  # 0xsha256x and 64 hex characters
 
 
 def test_mapping_compute_hash_different_comments():
     """Test that different comments produce different hashes"""
     docstring = "Calculate the average"
     name_mapping = {"_bb_v_0": "calculate_average", "_bb_v_1": "numbers"}
-    alias_mapping = {"abc123": "helper"}
+    alias_mapping = {bb.hash_format_id("abc123" + "0" * 58): "helper"}
 
     hash1 = bb.code_compute_mapping_hash(docstring, name_mapping, alias_mapping, "Formal")
     hash2 = bb.code_compute_mapping_hash(docstring, name_mapping, alias_mapping, "Informal")
@@ -795,8 +796,7 @@ def test_mapping_compute_hash_empty_comment():
 
     hash_val = bb.code_compute_mapping_hash(docstring, name_mapping, alias_mapping, "")
 
-    assert len(hash_val) == 64
-    assert all(c in '0123456789abcdef' for c in hash_val)
+    assert bb.hash_is_id(hash_val)
 
 
 def test_mapping_compute_hash_canonical_json():
@@ -816,10 +816,10 @@ def test_mapping_compute_hash_canonical_json():
 def test_schema_detect_version(mock_bb_dir):
     """Test that schema_detect_version correctly identifies v1 format"""
     pool_dir = mock_bb_dir / '.bb' / 'pool'
-    test_hash = "abcd1234" + "0" * 56
+    test_hash = bb.hash_compute("abcd1234")
 
     # Storage v2: pool/functions/XX/YYYYYY.../object.json
-    func_dir = pool_dir / 'functions' / test_hash[:2] / test_hash[2:]
+    func_dir = pool_dir / 'functions' / bb.hash_path(test_hash)
     func_dir.mkdir(parents=True, exist_ok=True)
     object_json = func_dir / 'object.json'
 
@@ -839,7 +839,7 @@ def test_schema_detect_version(mock_bb_dir):
 
 def test_schema_detect_version_not_found(mock_bb_dir):
     """Test that schema_detect_version returns None for non-existent function"""
-    test_hash = "nonexistent" + "0" * 54
+    test_hash = bb.hash_format_id("e" * 64)
 
     version = bb.code_detect_schema(test_hash)
     assert version is None
@@ -927,7 +927,7 @@ def test_hash_determinism_multilingual_same_logic():
     )
 
     # Additional sanity checks
-    assert len(english_hash) == 64, "Hash should be 64 hex characters (SHA256)"
+    assert bb.hash_is_id(english_hash), "Hash should be 0xsha256x and 64 hex characters (SHA256)"
     assert eng_docstring != fra_docstring, "Docstrings should differ (different languages)"
     assert eng_name_mapping != fra_name_mapping, "Name mappings should differ (different variable names)"
 
@@ -939,13 +939,13 @@ def test_hash_determinism_multilingual_same_logic():
 EDIT_IMPLEMENTATION = {
     'source': 'def double(x: int) -> int:\n    return x + x\n',
     'markdown': 'Doubles a number.\n\n```python\n>>> double(3)\n6\n```',
-    'parent': 'a' * 64,
+    'parent': bb.hash_format_id('a' * 64),
 }
 EDIT_CHECK = {
     'title': 'check_small',
     'source': 'def check_small(double):\n    assert double(3) == 6\n',
     'markdown': 'Small integers.',
-    'parent': 'b' * 64,
+    'parent': bb.hash_format_id('b' * 64),
 }
 
 
@@ -1115,7 +1115,7 @@ def test_review_state_lives_outside_the_shared_directory(mock_bb_dir):
     """Approvals committed into BB_DIRECTORY are not trusted"""
     shared = bb.storage_get_bb_directory() / 'review_state.json'
     shared.parent.mkdir(parents=True, exist_ok=True)
-    shared.write_text(json.dumps({'reviewed': ['f' * 64]}), encoding='utf-8')
+    shared.write_text(json.dumps({'reviewed': [bb.hash_format_id('f' * 64)]}), encoding='utf-8')
 
     assert bb.storage_get_bb_directory() not in bb.review_state_path().parents
     assert bb.review_load_state() == set()
@@ -1147,7 +1147,7 @@ def test_a_stored_check_without_assert_is_an_error_when_its_checks_run(mock_bb_d
 def test_review_closure_includes_check_dependencies(mock_bb_dir):
     """A check's own imports must be approved too"""
     helper = _pool_add("def six():\n    return 6\n")
-    check = _pool_add(f"import bb\nsix = bb.ref('0x{helper}')\n\n"
+    check = _pool_add(f"import bb\nsix = bb.ref('{helper}')\n\n"
                       f"def check_double(f):\n    assert f(3) == six()\n")
     func = _pool_add("def double(x):\n    return x * 2\n", checks=[check])
     assert set(bb.review_closure(func)) == {func, helper, check}
@@ -1186,10 +1186,10 @@ def test_running_refuses_code_swapped_under_an_approved_hash(mock_bb_dir):
 
 def test_running_refuses_tampered_checks_under_an_approved_hash(mock_bb_dir):
     """Checks are part of the hash, so swapping the 'checks' list is caught too"""
-    func = _pool_add("def one():\n    return 1\n", checks=['a' * 64])
+    func = _pool_add("def one():\n    return 1\n", checks=[bb.hash_format_id('a' * 64)])
     path = bb.storage_object_path(func)
     data = json.loads(path.read_text(encoding='utf-8'))
-    data['checks'] = ['b' * 64]  # same code, different checks -> different hash
+    data['checks'] = [bb.hash_format_id('b' * 64)]  # same code, different checks -> different hash
     path.write_text(json.dumps(data, indent=2), encoding='utf-8')
     bb.storage_cache_clear()
 
@@ -1198,7 +1198,7 @@ def test_running_refuses_tampered_checks_under_an_approved_hash(mock_bb_dir):
         bb.code_load_normalized(func)
 
 
-@pytest.mark.parametrize('checks', ['a' * 64, [['a' * 64]], [{}], {'a' * 64: 1}, [1], 7, False])
+@pytest.mark.parametrize('checks', [bb.hash_format_id('a' * 64), [[bb.hash_format_id('a' * 64)]], [{}], {bb.hash_format_id('a' * 64): 1}, [1], 7, False])
 def test_checks_that_are_not_a_list_of_strings_are_a_mismatch_not_a_crash(mock_bb_dir, checks):
     """A tampered 'checks' (a string, nested lists, numbers) is reported like any altered object"""
     func = _pool_add("def one():\n    return 1\n")
@@ -1238,7 +1238,7 @@ def test_show_edit_and_compile_refuse_code_that_does_not_match_its_hash(mock_bb_
     _swap_body(func)
 
     with pytest.raises(SystemExit):
-        bb.code_show(f"0x{func}@eng")
+        bb.code_show(f"{func}@eng")
     out = capsys.readouterr()
     assert "does not match its stored code" in out.err and "swapped" not in out.out
 
@@ -1247,7 +1247,7 @@ def test_show_edit_and_compile_refuse_code_that_does_not_match_its_hash(mock_bb_
     assert "does not match its stored code" in capsys.readouterr().err
 
     with pytest.raises(SystemExit):
-        bb.command_compile(f"0x{func}@eng", output_path=str(tmp_path / 'out.py'))
+        bb.command_compile(f"{func}@eng", output_path=str(tmp_path / 'out.py'))
     assert "does not match its stored code" in capsys.readouterr().err
     assert not (tmp_path / 'out.py').exists()  # nothing was written
 
@@ -1255,13 +1255,13 @@ def test_show_edit_and_compile_refuse_code_that_does_not_match_its_hash(mock_bb_
 def test_edit_runs_nothing_without_checks_and_checks_need_reviewed_imports(mock_bb_dir):
     """bb edit runs nothing without checks; with checks, not pool functions you have not reviewed"""
     helper = _pool_add("def six():\n    return 6\n")
-    implementation = (f"## Implementation\n\n```python def\nimport bb\nsix = bb.ref('0x{helper}')\n\n"
+    implementation = (f"## Implementation\n\n```python def\nimport bb\nsix = bb.ref('{helper}')\n\n"
                       f"def twelve():\n    return six() * 2\n```\n")
     assert bb.edit_prepare(implementation, 'eng')['results'] == []  # saved without running
 
     with_check = implementation + ("\n## Checks\n\n### check_twelve\n\n```python def\n"
                                    "def check_twelve(twelve):\n    assert twelve() == 12\n```\n")
-    with pytest.raises(ValueError, match=f"bb review do 0x{helper}"):
+    with pytest.raises(ValueError, match=f"bb review do {helper}"):
         bb.edit_prepare(with_check, 'eng')
 
     bb.review_save_state({helper})
@@ -1271,10 +1271,10 @@ def test_edit_runs_nothing_without_checks_and_checks_need_reviewed_imports(mock_
 def test_review_order_puts_dependencies_and_checks_first(mock_bb_dir):
     """Levels follow the dependency order; a function's checks come before it"""
     helper = _pool_add("def six():\n    return 6\n")
-    check = _pool_add(f"import bb\nsix = bb.ref('0x{helper}')\n\n"
+    check = _pool_add(f"import bb\nsix = bb.ref('{helper}')\n\n"
                       f"def check_double(f):\n    assert f(3) == six()\n")
     leaf = _pool_add("def two():\n    return 2\n")
-    func = _pool_add(f"import bb\ntwo = bb.ref('0x{leaf}')\n\n"
+    func = _pool_add(f"import bb\ntwo = bb.ref('{leaf}')\n\n"
                      f"def double(x):\n    return x * two()\n", checks=[check])
 
     levels = bb.review_order(func)
@@ -1286,12 +1286,12 @@ def test_review_order_puts_dependencies_and_checks_first(mock_bb_dir):
 def test_review_require_refuses_unreviewed_code(mock_bb_dir, capsys):
     """bb run and bb compile stop unless the function and its dependencies are approved"""
     leaf = _pool_add("def two():\n    return 2\n")
-    func = _pool_add(f"import bb\ntwo = bb.ref('0x{leaf}')\n\ndef four():\n    return two() * 2\n")
+    func = _pool_add(f"import bb\ntwo = bb.ref('{leaf}')\n\ndef four():\n    return two() * 2\n")
 
     bb.review_save_state({func})
     with pytest.raises(SystemExit):
         bb.review_require(func, "run")
-    assert f"bb review do 0x{func}" in capsys.readouterr().err
+    assert f"bb review do {func}" in capsys.readouterr().err
 
     bb.review_save_state({func, leaf})
     bb.review_require(func, "run")  # no exit
@@ -1307,7 +1307,7 @@ def test_validate_dangerously_unreviewed_runs_everything(mock_bb_dir, capsys):
 
     bb.command_validate_checks(unreviewed=True)
     out = capsys.readouterr()
-    assert f"one 0x{func}" in out.out and "PASS check_one" in out.out
+    assert f"one {func}" in out.out and "PASS check_one" in out.out
     assert "dangerously-unreviewed" in out.err
     assert bb.review_load_state() == set()
 
@@ -1386,15 +1386,15 @@ def test_signed_review_names_the_mapping_read(mock_bb_dir, monkeypatch, tmp_path
     answers = iter(['y', 'y', 'y'])
     monkeypatch.setattr('builtins.input', lambda *_: next(answers))
     monkeypatch.setattr(sys.stdin, 'isatty', lambda: True, raising=False)
-    bb.command_review(f'0x{func}', 'fine')
+    bb.command_review(f'{func}', 'fine')
     [review] = bb.review_list_shared(func)
     mapping = bb.mapping_select(func, 'eng')
     assert (review['lang'], review['mapping']) == ('eng', mapping)
     assert review['id'] == bb.review_compute_id({k: v for k, v in review.items()
                                                  if k not in ('id', 'status', 'current')})
     capsys.readouterr()
-    bb.command_reviews(f'0x{func}')
-    assert f"read as one@eng (mapping 0x{mapping[:12]}...)" in capsys.readouterr().out
+    bb.command_reviews(f'{func}')
+    assert f"read as one@eng (mapping {bb.hash_short(mapping, 12)}...)" in capsys.readouterr().out
 
     # The same verdict after reading it in French is another review; the approval covers both
     french = bb.mapping_select(func, 'fra')
@@ -1435,7 +1435,7 @@ def test_review_refuses_to_approve_code_that_does_not_match_its_hash(mock_bb_dir
     monkeypatch.setattr('builtins.input', lambda *_: 'y')  # a reviewer trying to approve
     monkeypatch.setattr(sys.stdin, 'isatty', lambda: True, raising=False)
     with pytest.raises(SystemExit) as exit_info:
-        bb.command_review(f'0x{func}', 'looks fine')
+        bb.command_review(f'{func}', 'looks fine')
     assert exit_info.value.code == 1
 
     captured = capsys.readouterr()
@@ -1454,7 +1454,7 @@ def test_signed_review_cannot_be_moved_to_another_function(mock_bb_dir, monkeypa
     alice_key = _become(monkeypatch, tmp_path, 'alice')
     path = bb.review_publish(good, 'approve', ack=bb.REVIEW_ACKS)
 
-    target = bb.storage_get_review_directory() / evil[:2] / evil[2:] / path.parent.name
+    target = bb.storage_get_review_directory() / bb.hash_path(evil) / path.parent.name
     target.mkdir(parents=True)
     shutil.copy(path, target / path.name)
     shutil.copy(_signature(path), target / _signature(path).name)
@@ -1484,7 +1484,7 @@ def test_review_changed_mind_is_another_review(mock_bb_dir, monkeypatch, tmp_pat
         ('approve', False), ('reject', True)]
     assert bb.review_approvals([func]) == set()
     capsys.readouterr()
-    bb.command_reviews(f'0x{func}')
+    bb.command_reviews(f'{func}')
     out = capsys.readouterr().out
     assert out.index('current') < out.index('earlier')
     assert "superseded" not in out
@@ -1551,7 +1551,7 @@ def test_review_asks_each_aspect_and_records_the_acknowledgements(mock_bb_dir, m
         asked = []
         answers = iter(answers)
         monkeypatch.setattr('builtins.input', lambda prompt='': asked.append(prompt) or next(answers))
-        bb.command_review(f'0x{func}', '')
+        bb.command_review(f'{func}', '')
         return asked
 
     # A no, then skip: nothing is saved
@@ -1574,7 +1574,7 @@ def test_review_asks_each_aspect_and_records_the_acknowledgements(mock_bb_dir, m
     assert (approval['verdict'], approval['ack']) == ('approve', sorted(bb.REVIEW_ACKS))
     assert sorted(r['verdict'] for r in bb.review_list_shared(func)) == ['approve', 'reject']
     capsys.readouterr()
-    bb.command_reviews(f'0x{func}')
+    bb.command_reviews(f'{func}')
     assert "acknowledged: correctness, readability, security" in capsys.readouterr().out
 
 
@@ -1696,7 +1696,7 @@ def test_forged_review_cannot_inject_a_second_signer_through_public_key(mock_bb_
     }
     key_id = bb.helper_key_id(record['public_key'])
     assert key_id == bb.helper_key_id(victim_pub)  # files under the victim's directory
-    directory = bb.storage_get_review_directory() / func[:2] / func[2:] / key_id
+    directory = bb.storage_get_review_directory() / bb.hash_path(func) / key_id
     directory.mkdir(parents=True)
     path = directory / f"{bb.review_compute_id(record)}.json"
     path.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
@@ -1823,7 +1823,7 @@ def test_lineage_step_is_saved_unsigned_when_signing_fails(mock_bb_dir, monkeypa
     assert capsys.readouterr().err.count("could not sign what you save") == 1  # said once, not per record
     assert not list(bb.storage_get_pool_directory().rglob('*.sig'))
     assert bb.lineage_signature_status(step) == 'unsigned'
-    assert [p.name for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file()] == [step[2:] + '.json']
+    assert [p.name for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file()] == [bb.hash_rest(step) + '.json']
 
 
 @needs_ssh_keygen
@@ -2220,7 +2220,7 @@ def test_search_compare_tells_namesakes_apart_by_their_checks(mock_bb_dir, capsy
     capsys.readouterr()
     bb.command_search(['double'], compare=True)
     shown = capsys.readouterr().out
-    assert f"Also double: 0x{added}, another origin" in shown
+    assert f"Also double: {added}, another origin" in shown
     assert "interchangeable (each passes the other's checks)" in shown
     assert "incompatible (each fails a check of the other)" in shown
 
@@ -2228,13 +2228,13 @@ def test_search_compare_tells_namesakes_apart_by_their_checks(mock_bb_dir, capsy
 @pytest.mark.parametrize('name', ["x):\n    import os\n    return (0", "x; import os", "a.b", "class", "", "1x", 7, None])
 def test_denormalize_refuses_mapping_names_that_are_not_identifiers(name):
     """ast.unparse writes names verbatim: a mapping's name must not be able to become code"""
-    code = normalize_code_for_test("def _bb_v_0(_bb_v_1):\n    return bb.ref('0x" + 'a' * 64 + "')(_bb_v_1)")
+    code = normalize_code_for_test("def _bb_v_0(_bb_v_1):\n    return bb.ref('" + bb.hash_format_id('a' * 64) + "')(_bb_v_1)")
     with pytest.raises(bb.MappingAlteredError, match="Mapping altered"):
-        bb.code_denormalize(code, {'_bb_v_0': 'double', '_bb_v_1': name}, {'a' * 64: 'helper'})
+        bb.code_denormalize(code, {'_bb_v_0': 'double', '_bb_v_1': name}, {bb.hash_format_id('a' * 64): 'helper'})
     with pytest.raises(bb.MappingAlteredError, match="Mapping altered"):
-        bb.code_denormalize(code, {'_bb_v_0': 'double', '_bb_v_1': 'x'}, {'a' * 64: name})
+        bb.code_denormalize(code, {'_bb_v_0': 'double', '_bb_v_1': 'x'}, {bb.hash_format_id('a' * 64): name})
     # Names in any script are identifiers all the same
-    assert 'def 二倍(数):' in bb.code_denormalize(code, {'_bb_v_0': '二倍', '_bb_v_1': '数'}, {'a' * 64: 'aide'})
+    assert 'def 二倍(数):' in bb.code_denormalize(code, {'_bb_v_0': '二倍', '_bb_v_1': '数'}, {bb.hash_format_id('a' * 64): 'aide'})
 
 
 def test_an_altered_mapping_is_not_shown_reviewed_or_compiled(mock_bb_dir, monkeypatch, capsys):
@@ -2248,14 +2248,14 @@ def test_an_altered_mapping_is_not_shown_reviewed_or_compiled(mock_bb_dir, monke
 
     monkeypatch.setattr('builtins.input', lambda *_: 'y')
     with pytest.raises(bb.MappingAlteredError):
-        bb.command_review(f'0x{func}', '')
+        bb.command_review(f'{func}', '')
     assert bb.review_load_state() == set()
     with pytest.raises(SystemExit):
-        bb.code_show(f'0x{func}@eng')
+        bb.code_show(f'{func}@eng')
     captured = capsys.readouterr()
     assert 'os.system' not in captured.out and 'Mapping altered' in captured.err
     # The command line reports it instead of a traceback
-    monkeypatch.setattr(sys, 'argv', ['bb', 'edit', f'0x{func}@eng', str(path.parent / 'draft.md')])
+    monkeypatch.setattr(sys, 'argv', ['bb', 'edit', f'{func}@eng', str(path.parent / 'draft.md')])
     with pytest.raises(SystemExit) as exit_info:
         bb.main()
     assert exit_info.value.code == 1
@@ -2307,7 +2307,7 @@ def test_review_checks_every_hash_before_it_tells_or_asks_anything(mock_bb_dir, 
     genuine = bb.storage_object_path(func).read_text(encoding='utf-8')
     _swap_body(func, "def _bb_v_0():\n    return 'swapped'")
     with pytest.raises(SystemExit) as exit_info:
-        bb.command_review(f'0x{func}', '')
+        bb.command_review(f'{func}', '')
     captured = capsys.readouterr()
     assert exit_info.value.code == 1 and 'already reviewed' not in captured.out
     assert 'does not match its stored code' in captured.err and 'Nothing reviewed' in captured.err
@@ -2318,7 +2318,7 @@ def test_review_checks_every_hash_before_it_tells_or_asks_anything(mock_bb_dir, 
     bb.review_save_state({check})
     _swap_body(check, "def _bb_v_0(_bb_v_1):\n    assert True, 'swapped'")
     with pytest.raises(SystemExit) as exit_info:
-        bb.command_review(f'0x{func}', '')
+        bb.command_review(f'{func}', '')
     captured = capsys.readouterr()
     assert exit_info.value.code == 1 and 'swapped' not in captured.out
     assert bb.review_load_state() == {check}
@@ -2354,7 +2354,7 @@ def test_a_review_whose_email_ends_with_a_newline_is_invalid(mock_bb_dir, monkey
         'public_key': bb.helper_signing_identity()[1],
         'created': '2026-11-24T00:00:00Z', 'comment': '', 'supersedes': [],
     }
-    directory = bb.storage_get_review_directory() / func[:2] / func[2:] / bb.helper_key_id(record['public_key'])
+    directory = bb.storage_get_review_directory() / bb.hash_path(func) / bb.helper_key_id(record['public_key'])
     directory.mkdir(parents=True)
     path = directory / f"{bb.review_compute_id(record)}.json"
     path.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
@@ -2368,10 +2368,10 @@ def test_a_lineage_step_whose_from_loops_back_does_not_hang(mock_bb_dir):
     step = _only_step(func)
     record = dict(bb.lineage_index()['steps'][step])
     directory = bb.storage_get_bb_directory() / 'pool' / 'lineage'
-    first, second, end = 'a' * 64, 'b' * 64, 'c' * 64
+    first, second, end = bb.hash_format_id('a' * 64), bb.hash_format_id('b' * 64), bb.hash_format_id('c' * 64)
     # The end of the name's lineage comes from a step that comes from a step that comes from it
     for step_id, previous in ((first, second), (second, first), (end, first)):
-        path = directory / step_id[:2] / f"{step_id[2:]}.json"
+        path = directory / f"{bb.hash_path(step_id)}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(dict(record, **{'from': previous, 'relation': 'document'})), encoding='utf-8')
     bb.storage_cache_clear()
@@ -2417,7 +2417,7 @@ def test_a_signing_error_saves_unsigned_never_half_a_save(mock_bb_dir, monkeypat
 def test_search_describe_asks_how_a_function_uses_the_pool_once(mock_bb_dir, monkeypatch, capsys):
     """search_uses reads the mapping of every name: once per function, not per field and per dependency"""
     first, second = _pool_add("def one():\n    return 1\n"), _pool_add("def two():\n    return 2\n")
-    caller = _pool_add(f"import bb\none = bb.ref('0x{first}')\ntwo = bb.ref('0x{second}')\n\n\n"
+    caller = _pool_add(f"import bb\none = bb.ref('{first}')\ntwo = bb.ref('{second}')\n\n\n"
                        "def both():\n    return one() + two()\n")
     calls = []
     real = bb.search_uses

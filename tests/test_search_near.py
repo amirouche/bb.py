@@ -25,11 +25,11 @@ def test_rank_fuses_signals_and_drops_unrelated():
     def profile(name, dependencies=()):
         return bb.search_near_profile(code, [{'name_mapping': {'_bb_v_0': name}}], dependencies)
 
-    query = profile('単語を数える', ['a' * 64])
-    corpus = {'1' * 64: profile('単語を数', ['a' * 64]), '2' * 64: profile('単語を数'),
-              '3' * 64: bb.search_near_profile("def _bb_v_0():\n    return 7", [{}], [])}
+    query = profile('単語を数える', [bb.hash_format_id('a' * 64)])
+    corpus = {bb.hash_format_id('1' * 64): profile('単語を数', [bb.hash_format_id('a' * 64)]), bb.hash_format_id('2' * 64): profile('単語を数'),
+              bb.hash_format_id('3' * 64): bb.search_near_profile("def _bb_v_0():\n    return 7", [{}], [])}
     ranked = bb.search_near_rank(query, corpus)
-    assert [r['hash'][0] for r in ranked] == ['1', '2']
+    assert [r['hash'] for r in ranked] == [bb.hash_format_id('1' * 64), bb.hash_format_id('2' * 64)]
     assert ranked[0]['shared_dependencies'] == 1
     assert ranked[0]['structure'] is None  # too small to compare
 
@@ -69,7 +69,7 @@ def test_near_by_name_finds_the_french_twin_first(tmp_path):
     assert 'Name: order_total' not in out.stdout
     assert 'structure ' in out.stdout and 'words ' in out.stdout
     [first] = json.loads(pool.bb('search', 'near', 'order_total@eng', '--limit=1', '--json').stdout)
-    assert first['hash'] == f"0x{hashes['somme_commande']}" and first['structure'] > 0.5
+    assert first['hash'] == f"{hashes['somme_commande']}" and first['structure'] > 0.5
 
 
 def test_near_a_file_reads_only_and_takes_your_language(tmp_path):
@@ -106,7 +106,7 @@ def test_audit_pairs_your_functions_with_any_language(tmp_path):
     pool.bb('whoami', 'language', 'eng')
     found = json.loads(pool.bb('audit', '--json').stdout)
     [pair] = found['pairs']
-    assert {f['hash'] for f in pair['functions']} == {f"0x{hashes['order_total']}", f"0x{hashes['somme_commande']}"}
+    assert {f['hash'] for f in pair['functions']} == {f"{hashes['order_total']}", f"{hashes['somme_commande']}"}
     assert pair['structure'] >= 0.5 and found['same_code'] == []
     pool.bb('whoami', 'language', 'swh')
     assert json.loads(pool.bb('audit', '--json').stdout)['pairs'] == []
@@ -145,14 +145,14 @@ def test_near_and_audit_leave_out_a_fork_and_its_origin(tmp_path):
     fork = hash_of(forked)
     assert len(json.loads(pool.bb('search', 'query', '--json').stdout)) == 2  # both current
     for one, other in ((first, fork), (fork, first)):
-        found = json.loads(pool.bb('search', 'near', f'0x{one}', '--json').stdout)
-        assert f'0x{other}' not in [r['hash'] for r in found]
+        found = json.loads(pool.bb('search', 'near', f'{one}', '--json').stdout)
+        assert f'{other}' not in [r['hash'] for r in found]
     assert json.loads(pool.bb('audit', '--json').stdout)['pairs'] == []
 
 
 def test_near_a_file_counts_every_function_an_ambiguous_name_means(tmp_path):
     pool = Pool(tmp_path)
-    caller_of = 'import bb\nrate = bb.ref("0x{}")\n\n\ndef {}(x):\n    """{}."""\n    return rate(x)\n'
+    caller_of = 'import bb\nrate = bb.ref("{}")\n\n\ndef {}(x):\n    """{}."""\n    return rate(x)\n'
     one = add(pool, tmp_path, 'rate', 'def rate(x):\n    """One."""\n    return x * 2\n')
     other_source = tmp_path / 'other' / 'rate.py'
     other_source.parent.mkdir()

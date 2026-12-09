@@ -6,7 +6,7 @@ DEP = 'def dep(n):\n    return n\n'
 
 
 def user_of(dep_hash, k=1, name='user'):
-    return f'import bb\ndep = bb.ref("0x{dep_hash}")\n\n\ndef {name}(n):\n    """U."""\n    return dep(n) + {k}\n'
+    return f'import bb\ndep = bb.ref("{dep_hash}")\n\n\ndef {name}(n):\n    """U."""\n    return dep(n) + {k}\n'
 
 
 def plain(k, name='one'):

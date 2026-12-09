@@ -47,8 +47,8 @@ Her approval is saved privately, and published as a signed review.
 
 ```bash
 $ env BB_STATE_DIRECTORY=alice bb add show_double_eng.py@eng
-Hash: 0x622a6c87530d8dac589db37c98dc6608cff82ae935ef0805d5d354ac4b731ee8
-Mapping hash: 0x53a63e33c5dfc91d5f7a1d4bc3bb10f0a9dec54b021510ee8ccb453e9481f92f
+Hash: 0xsha256x622a6c87530d8dac589db37c98dc6608cff82ae935ef0805d5d354ac4b731ee8
+Mapping hash: 0xsha256xe4a7d7fc4518a5be3416d1909fd59a624c85f3f5a8a06cf854210c463cfa3d2d
 $ yes | env BB_STATE_DIRECTORY=alice bb review do show_double@eng --comment="Read it" | grep "✓"
 Security: is it safe to run (no unexpected files, network, subprocess, eval)? [y/n/q]: Correctness: does it do what its name and documentation say? [y/n/q]: Readability: can the next reader understand and maintain it? [y/n/q]: ✓ Function approved and signed review published.
 ```
@@ -74,7 +74,7 @@ verdict is on the logic, whatever the language, but what she saw was one
 mapping of it.
 
 ```bash
-$ env BB_STATE_DIRECTORY=bob bb review list show_double@eng | tail -4 | grep -v ' id: 0x' | awk 'NR==1 {print $2, $3, $4} NR>1 {print $1, $2, $3}'
+$ env BB_STATE_DIRECTORY=bob bb review list show_double@eng | tail -4 | grep -v ' id: 0xsha256x' | awk 'NR==1 {print $2, $3, $4} NR>1 {print $1, $2, $3}'
 untrusted approve Alice
 acknowledged: correctness, readability,
 read as show_double@eng
@@ -142,7 +142,7 @@ Error: Refusing to run code you have not reviewed (1 function(s) to approve).
 |---------|---------|
 | `bb whoami signing-key PATH` | Sign your reviews with this SSH key (PATH.pub next to it) |
 | `bb review do X --comment=COMMENT` | Answer for security, correctness and readability: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
-| `bb review list X` | Every review of X, newest first, each with its id (`bb history 0x...` shows one): `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
+| `bb review list X` | Every review of X, newest first, each with its id (`bb history 0xsha256x...` shows one): `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
 | `bb trust publish` | Add yourself to the shared list of peers |
 | `bb trust import` | Copy peers from the shared list into yours, one by one |
 | `bb trust add/remove/list` | Manage your trusted peers directly |

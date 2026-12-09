@@ -91,9 +91,9 @@ def test_a_function_that_is_current_nowhere_continues_from_the_latest_step_of_ea
 def test_what_a_new_step_follows_is_asked_of_the_caller_or_built_from_the_code(mock_bb_dir):
     dep, _, dep_step = make(code(1))
     newer_dep, _, newer_step = make(code(3), previous=dep_step, relation='edit', day=2)
-    caller_code = f"import bb\nhelper = bb.ref('0x{dep}')\n\n\ndef caller(n):\n    return helper(n)\n"
+    caller_code = f"import bb\nhelper = bb.ref('{dep}')\n\n\ndef caller(n):\n    return helper(n)\n"
     old, _, _ = make(caller_code)
-    new_code = f"import bb\nhelper = bb.ref('0x{newer_dep}')\n\n\ndef caller(n):\n    return helper(n) + 1\n"
+    new_code = f"import bb\nhelper = bb.ref('{newer_dep}')\n\n\ndef caller(n):\n    return helper(n) + 1\n"
     new, _, _ = make(new_code)
 
     bb.lineage_continue(old, new, 'c', {dep: newer_dep})
@@ -111,7 +111,7 @@ def test_a_pinned_use_follows_nothing_and_each_other_use_follows_a_step_in_the_l
     free, free_mapping, free_step = make(code(2))
     french = bb.mapping_save(free, 'fra', 'Fr.', {'_bb_v_0': 'un', '_bb_v_1': 'n'}, {})
     free_french = bb.lineage_save(None, free, 'fra', french, 'add', metadata=dated(2))
-    text = (f"import bb\nfirst = bb.ref('0x{pinned}')\nsecond = bb.ref('0x{free}')\n\n\n"
+    text = (f"import bb\nfirst = bb.ref('{pinned}')\nsecond = bb.ref('{free}')\n\n\n"
             "def caller(n):\n    return first(n) + second(n)\n")
     prepared = bb.code_prepare_source(text, 'eng')
     caller = bb.code_compute_function_hash(prepared['normalized_code'])
@@ -120,4 +120,4 @@ def test_a_pinned_use_follows_nothing_and_each_other_use_follows_a_step_in_the_l
 
     assert bb.lineage_follows_build(caller, 'fra', mapping, None) == {free: free_french}
     assert bb.lineage_follows_build(caller, 'fra', mapping, None) != {free: free_step}
-    assert bb.lineage_follows_build('f' * 64, 'fra', mapping, None) == {}
+    assert bb.lineage_follows_build(bb.hash_format_id('f' * 64), 'fra', mapping, None) == {}

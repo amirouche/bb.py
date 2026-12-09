@@ -1,4 +1,5 @@
 """bb translate NAME@lang TARGET FILE: write a translation file, fill it in, save it."""
+import bb
 from tests.test_edit_file import set_code
 from tests.test_import_by_name import Pool, hash_of
 
@@ -33,7 +34,7 @@ def test_a_function_is_translated_through_a_file(tmp_path):
     assert 'Name: prix_total@fra' in saved.stdout
     shown = pool.bb('show', 'prix_total@fra').stdout
     assert 'def prix_total(articles, taux):' in shown and 'Additionne les prix' in shown
-    assert pool.bb('search', 'resolve', 'prix_total@fra').stdout.split('Hash:')[1].split()[0].removeprefix('0x') == func  # same code, same hash
+    assert pool.bb('search', 'resolve', 'prix_total@fra').stdout.split('Hash:')[1].split()[0] == func  # same code, same hash
 
 
 def test_pool_functions_are_named_in_the_target_language(tmp_path):
@@ -66,7 +67,7 @@ def test_callers_go_by_the_names_of_their_own_language(tmp_path):
                       "    \"\"\"L'annee, depuis une date.\"\"\"\n    return parse_date(texte)[0]\n")
     added = pool.bb('add', f'{source}@fra')
     assert added.returncode == 0, added.stderr
-    assert f'Import: parse_date -> 0x{parse}' in added.stdout
+    assert f'Import: parse_date -> {parse}' in added.stdout
 
     # Translated: the French draft names it in French, before any edit of the caller
     leaf = tmp_path / 'parse.fra.md'
@@ -89,7 +90,7 @@ def test_callers_go_by_the_names_of_their_own_language(tmp_path):
     outdated = pool.bb('search', 'query', '--outdated').stdout
     assert 'annee (fra)' in outdated, outdated  # behind in French, not invisible
     shown = pool.bb('show', 'annee@fra').stdout
-    assert f'# bb: out of date: uses 0x{parse[:12]}..., saving picks 0x{newer[:12]}...' in shown
+    assert f'# bb: out of date: uses {bb.hash_short(parse, 12)}..., saving picks {bb.hash_short(newer, 12)}...' in shown
     assert "parse_date = bb.resolve('analyser_date')" in shown
 
     # Updated: paid in French, its draft still in French

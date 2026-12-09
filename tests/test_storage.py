@@ -19,13 +19,13 @@ from tests.conftest import load_bb_json
 
 def test_object_save_creates_object_json(mock_bb_dir):
     """Test that object_save creates proper object.json"""
-    test_hash = "abcd1234" + "0" * 56
+    test_hash = bb.hash_compute("abcd1234")
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
     bb.object_save(test_hash, normalized_code)
 
     # Check that object.json was created: pool/functions/XX/YYYY.../object.json
     pool_dir = mock_bb_dir / '.bb' / 'pool'
-    func_dir = pool_dir / 'functions' / test_hash[:2] / test_hash[2:]
+    func_dir = pool_dir / 'functions' / bb.hash_path(test_hash)
     object_json = func_dir / 'object.json'
 
     assert object_json.exists()
@@ -41,12 +41,12 @@ def test_object_save_creates_object_json(mock_bb_dir):
 
 def test_object_save_no_language_data(mock_bb_dir):
     """Test that object_save does NOT include language-specific data"""
-    test_hash = "abcd1234" + "0" * 56
+    test_hash = bb.hash_compute("abcd1234")
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
 
     bb.object_save(test_hash, normalized_code)
 
-    object_json = mock_bb_dir / '.bb' / 'pool' / 'functions' / test_hash[:2] / test_hash[2:] / 'object.json'
+    object_json = mock_bb_dir / '.bb' / 'pool' / 'functions' / bb.hash_path(test_hash) / 'object.json'
 
     with open(object_json, 'r', encoding='utf-8') as f:
         data = json.load(f)
@@ -59,7 +59,7 @@ def test_object_save_no_language_data(mock_bb_dir):
 
 def test_mapping_save_creates_mapping_json(mock_bb_dir):
     """Test that mapping_save creates proper mapping.json"""
-    func_hash = "abcd1234" + "0" * 56
+    func_hash = bb.hash_compute("abcd1234")
     lang = "eng"
     docstring = "Test function"
     name_mapping = {"_bb_v_0": "test_func"}
@@ -75,7 +75,7 @@ def test_mapping_save_creates_mapping_json(mock_bb_dir):
 
     # Check that the mapping was created: pool/mappings/XX/YYYY.../<lang>/<mapping hash>.json
     pool_dir = mock_bb_dir / '.bb' / 'pool'
-    mapping_json = pool_dir / 'mappings' / func_hash[:2] / func_hash[2:] / lang / f'{mapping_hash}.json'
+    mapping_json = pool_dir / 'mappings' / bb.hash_path(func_hash) / lang / f'{mapping_hash}.json'
 
     assert mapping_json.exists()
 
@@ -94,7 +94,7 @@ def test_mapping_save_creates_mapping_json(mock_bb_dir):
 
 def test_mapping_save_returns_hash(mock_bb_dir):
     """Test that mapping_save returns the mapping hash"""
-    func_hash = "abcd1234" + "0" * 56
+    func_hash = bb.hash_compute("abcd1234")
     lang = "eng"
     docstring = "Test"
     name_mapping = {"_bb_v_0": "test"}
@@ -108,8 +108,8 @@ def test_mapping_save_returns_hash(mock_bb_dir):
     mapping_hash = bb.mapping_save(func_hash, lang, docstring, name_mapping, alias_mapping, comment)
 
     # Verify it's a valid hash
-    assert len(mapping_hash) == 64
-    assert all(c in '0123456789abcdef' for c in mapping_hash)
+    assert len(bb.hash_parse_id(mapping_hash)[1]) == 64
+    assert all(c in '0123456789abcdef' for c in mapping_hash.removeprefix('0xsha256x'))
 
     # Verify it matches computed hash
     expected_hash = bb.code_compute_mapping_hash(docstring, name_mapping, alias_mapping, comment,
@@ -119,8 +119,8 @@ def test_mapping_save_returns_hash(mock_bb_dir):
 
 def test_mapping_save_deduplication(mock_bb_dir):
     """Identical mappings of one function share one file; another function's mapping is its own"""
-    func_hash1 = "aaaa" + "0" * 60
-    func_hash2 = "bbbb" + "0" * 60
+    func_hash1 = bb.hash_format_id("aaaa" + "0" * 60)
+    func_hash2 = bb.hash_format_id("bbbb" + "0" * 60)
     lang = "eng"
     docstring = "Identical docstring"
     name_mapping = {"_bb_v_0": "identical"}
@@ -144,7 +144,7 @@ def test_mapping_save_deduplication(mock_bb_dir):
 
 def test_mapping_save_different_comments_different_hashes(mock_bb_dir):
     """Test that different comments produce different mapping hashes"""
-    func_hash = "abcd1234" + "0" * 56
+    func_hash = bb.hash_compute("abcd1234")
     lang = "eng"
     docstring = "Test"
     name_mapping = {"_bb_v_0": "test"}
@@ -163,7 +163,7 @@ def test_mapping_save_different_comments_different_hashes(mock_bb_dir):
 
 def test_write_integration_full_structure(mock_bb_dir):
     """Integration test: verify complete directory structure"""
-    func_hash = "test1234" + "0" * 56
+    func_hash = bb.hash_compute("test1234")
     normalized_code = normalize_code_for_test("def _bb_v_0(_bb_v_1): return _bb_v_1 * 2")
     # Save function
     bb.object_save(func_hash, normalized_code)
@@ -187,8 +187,8 @@ def test_write_integration_full_structure(mock_bb_dir):
 
     # Verify directory structure
     pool_dir = mock_bb_dir / '.bb' / 'pool'
-    func_dir = pool_dir / 'functions' / func_hash[:2] / func_hash[2:]
-    mapping_dir = pool_dir / 'mappings' / func_hash[:2] / func_hash[2:]
+    func_dir = pool_dir / 'functions' / bb.hash_path(func_hash)
+    mapping_dir = pool_dir / 'mappings' / bb.hash_path(func_hash)
 
     # Check object.json exists
     assert (func_dir / 'object.json').exists()
@@ -208,7 +208,7 @@ def test_write_integration_full_structure(mock_bb_dir):
 
 def test_object_load_loads_object_json(mock_bb_dir):
     """Test that object_load loads object.json correctly"""
-    func_hash = "test5678" + "0" * 56
+    func_hash = bb.hash_compute("test5678")
     normalized_code = normalize_code_for_test("def _bb_v_0(_bb_v_1): return _bb_v_1 * 2")
     # Save function first
     bb.object_save(func_hash, normalized_code)
@@ -225,7 +225,7 @@ def test_object_load_loads_object_json(mock_bb_dir):
 
 def test_mappings_list_single_mapping(mock_bb_dir):
     """Test that mappings_list returns single mapping correctly"""
-    func_hash = "list1234" + "0" * 56
+    func_hash = bb.hash_compute("list1234")
     lang = "eng"
     docstring = "Test function"
     name_mapping = {"_bb_v_0": "test_func"}
@@ -242,13 +242,13 @@ def test_mappings_list_single_mapping(mock_bb_dir):
     # Should have exactly one mapping
     assert len(mappings) == 1
     mapping_hash, mapping_comment = mappings[0]
-    assert len(mapping_hash) == 64
+    assert bb.hash_is_id(mapping_hash)
     assert mapping_comment == comment
 
 
 def test_mappings_list_multiple_mappings(mock_bb_dir):
     """Test that mappings_list returns multiple mappings"""
-    func_hash = "list5678" + "0" * 56
+    func_hash = bb.hash_compute("list5678")
     lang = "eng"
 
     # Create function
@@ -272,7 +272,7 @@ def test_mappings_list_multiple_mappings(mock_bb_dir):
 
 def test_mappings_list_no_mappings(mock_bb_dir):
     """Test that mappings_list returns empty list when no mappings exist"""
-    func_hash = "nomaps12" + "0" * 56
+    func_hash = bb.hash_compute("nomaps12")
 
     # Create function without any mappings
     bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
@@ -286,7 +286,7 @@ def test_mappings_list_no_mappings(mock_bb_dir):
 
 def test_mapping_load_loads_correctly(mock_bb_dir):
     """Test that mapping_load loads a specific mapping"""
-    func_hash = "load1234" + "0" * 56
+    func_hash = bb.hash_compute("load1234")
     lang = "eng"
     docstring = "Test docstring"
     name_mapping = {"_bb_v_0": "test_func", "_bb_v_1": "param"}
@@ -309,7 +309,7 @@ def test_mapping_load_loads_correctly(mock_bb_dir):
 
 def test_function_load_integration(mock_bb_dir):
     """Integration test: write, read, verify correctness"""
-    func_hash = "integ123" + "0" * 56
+    func_hash = bb.hash_compute("integ123")
     lang = "eng"
     normalized_code = normalize_code_for_test("def _bb_v_0(_bb_v_1): return _bb_v_1 + 1")
     docstring = "Increment by one"
@@ -332,7 +332,7 @@ def test_function_load_integration(mock_bb_dir):
 
 def test_function_load_dispatch_multiple_mappings(mock_bb_dir):
     """Test that dispatch with multiple mappings defaults to first one"""
-    func_hash = "multi123" + "0" * 56
+    func_hash = bb.hash_compute("multi123")
     lang = "eng"
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
 
@@ -352,7 +352,7 @@ def test_function_load_dispatch_multiple_mappings(mock_bb_dir):
 
 def test_function_load_dispatch_explicit_mapping(mock_bb_dir):
     """Test that dispatch can load specific mapping by hash"""
-    func_hash = "explicit1" + "0" * 56
+    func_hash = bb.hash_compute("explicit1")
     lang = "eng"
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
 
@@ -388,7 +388,7 @@ def test_mapping_hash_includes_markdown():
 
 def test_mapping_save_markdown_key(mock_bb_dir):
     """mapping_save writes 'markdown' only when there is documentation"""
-    func_hash = "abcd" + "0" * 60
+    func_hash = bb.hash_format_id("abcd" + "0" * 60)
     bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
 
     plain = bb.mapping_save(func_hash, "eng", "", {"_bb_v_0": "f"}, {}, "")
@@ -402,7 +402,7 @@ def test_mapping_save_markdown_key(mock_bb_dir):
 
 def test_mapping_select(mock_bb_dir):
     """mapping_select returns None without mappings, else the first alphabetically"""
-    func_hash = "abcd" + "0" * 60
+    func_hash = bb.hash_format_id("abcd" + "0" * 60)
     bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
     assert bb.mapping_select(func_hash, "eng") is None
 
@@ -434,7 +434,7 @@ def _save_version(func_hash, names, parent=None, created='2026-01-01T00:00:00Z')
 
 def test_resolve_name_prefers_fork_over_parent(mock_bb_dir):
     """A fork wins over its parent even when both share the same creation time"""
-    child_hash, parent_hash = "aaaa" + "0" * 60, "bbbb" + "0" * 60
+    child_hash, parent_hash = bb.hash_format_id("aaaa" + "0" * 60), bb.hash_format_id("bbbb" + "0" * 60)
     # The fork sorts first, so hash order cannot explain the result
     _save_version(parent_hash, {"eng": "f"})
     _save_version(child_hash, {"eng": "f"}, parent=parent_hash)
@@ -443,7 +443,7 @@ def test_resolve_name_prefers_fork_over_parent(mock_bb_dir):
 
 def test_resolve_name_refuses_diverged_forks(mock_bb_dir, capsys):
     """Two edits of one version both answer to the name: no guessing by time"""
-    root, one, two = "aaaa" + "0" * 60, "bbbb" + "0" * 60, "cccc" + "0" * 60
+    root, one, two = bb.hash_format_id("aaaa" + "0" * 60), bb.hash_format_id("bbbb" + "0" * 60), bb.hash_format_id("cccc" + "0" * 60)
     _save_version(root, {"eng": "f"})
     _save_version(one, {"eng": "f"}, parent=root, created='2026-01-02T00:00:00Z')
     _save_version(two, {"eng": "f"}, parent=root, created='2026-01-03T00:00:00Z')
@@ -455,7 +455,7 @@ def test_resolve_name_refuses_diverged_forks(mock_bb_dir, capsys):
 
 def test_resolve_name_waits_for_translation_in_other_languages(mock_bb_dir, capsys):
     """An English edit moves the English name only: the French name waits for a translation"""
-    root, fork = "aaaa" + "0" * 60, "bbbb" + "0" * 60
+    root, fork = bb.hash_format_id("aaaa" + "0" * 60), bb.hash_format_id("bbbb" + "0" * 60)
     _save_version(root, {"eng": "double", "fra": "doubler"})
     _save_version(fork, {"eng": "double"}, parent=root)
 
@@ -470,7 +470,7 @@ def test_resolve_name_waits_for_translation_in_other_languages(mock_bb_dir, caps
 
 def test_resolve_name_rename_supersedes(mock_bb_dir, capsys):
     """A rename ends the old name's lineage: only the new name is current"""
-    root, renamed = "aaaa" + "0" * 60, "bbbb" + "0" * 60
+    root, renamed = bb.hash_format_id("aaaa" + "0" * 60), bb.hash_format_id("bbbb" + "0" * 60)
     _save_version(root, {"eng": "old_name"})
     _save_version(renamed, {"eng": "new_name"}, parent=root)
     assert bb.helper_resolve_name("new_name", "eng") == (renamed, "eng")
@@ -511,7 +511,7 @@ def test_worklog_message_hash_is_canonical():
 def test_worklog_save_and_translate(mock_bb_dir, monkeypatch):
     """A worklog keeps its original language, references, and every translation"""
     monkeypatch.setattr(bb, 'storage_get_worklog_directory', lambda: mock_bb_dir / '.bb' / 'worklog')
-    ref = "a" * 64 + "@eng@" + "b" * 64
+    ref = bb.hash_format_id("a" * 64) + "@eng@" + bb.hash_format_id("b" * 64)
     worklog_id, original_hash = bb.worklog_save("eng", "Explored", [ref])
     french_hash = bb.worklog_save_message(worklog_id, "fra", "Exploré")
 
@@ -540,14 +540,14 @@ def test_worklog_pick_message_prefers_requested_then_config():
 def test_mapping_hash_includes_function_and_language():
     """A mapping names what it maps: the same names for another function or language hash apart"""
     args = ("Doc", {"_bb_v_0": "f"}, {}, "", "")
-    one = bb.code_compute_mapping_hash(*args, function="a" * 64, lang="eng")
-    assert one != bb.code_compute_mapping_hash(*args, function="b" * 64, lang="eng")
-    assert one != bb.code_compute_mapping_hash(*args, function="a" * 64, lang="fra")
+    one = bb.code_compute_mapping_hash(*args, function=bb.hash_format_id("a" * 64), lang="eng")
+    assert one != bb.code_compute_mapping_hash(*args, function=bb.hash_format_id("b" * 64), lang="eng")
+    assert one != bb.code_compute_mapping_hash(*args, function=bb.hash_format_id("a" * 64), lang="fra")
 
 
 def test_mapping_select_prefers_documented_over_previous(mock_bb_dir):
     """A 'document' step supersedes the mapping it comes after"""
-    func_hash = "abcd" + "0" * 60
+    func_hash = bb.hash_format_id("abcd" + "0" * 60)
     bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
 
     # Find an original/child pair where the child sorts after the original,
@@ -567,7 +567,7 @@ def test_mapping_select_prefers_documented_over_previous(mock_bb_dir):
 
 def test_translation_in_other_language_does_not_supersede(mock_bb_dir):
     """A translation is a step in another language, so both stay current"""
-    func_hash = "abcd" + "0" * 60
+    func_hash = bb.hash_format_id("abcd" + "0" * 60)
     bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
     english = bb.mapping_save(func_hash, "eng", "", {"_bb_v_0": "f"}, {}, "")
     french = bb.mapping_save(func_hash, "fra", "", {"_bb_v_0": "f"}, {}, "")
@@ -591,7 +591,7 @@ def test_function_hash_without_checks_is_code_hash():
 def test_function_hash_covers_checks_in_any_order():
     """Checks change the hash; their order and duplicates do not"""
     code = normalize_code_for_test("def _bb_v_0(): return 1")
-    one, two = "a" * 64, "b" * 64
+    one, two = bb.hash_format_id("a" * 64), bb.hash_format_id("b" * 64)
     with_checks = bb.code_compute_function_hash(code, [one, two])
     assert with_checks != bb.code_compute_function_hash(code)
     assert with_checks == bb.code_compute_function_hash(code, [two, one, two])
@@ -601,12 +601,12 @@ def test_function_hash_covers_checks_in_any_order():
 def test_object_save_writes_once(mock_bb_dir):
     """Saving an existing object keeps it and its checks"""
     code = normalize_code_for_test("def _bb_v_0(): return 1")
-    func_hash = bb.code_compute_function_hash(code, ["a" * 64])
-    assert bb.object_save(func_hash, code, checks=["a" * 64]) is True
+    func_hash = bb.code_compute_function_hash(code, [bb.hash_format_id("a" * 64)])
+    assert bb.object_save(func_hash, code, checks=[bb.hash_format_id("a" * 64)]) is True
     assert bb.object_save(func_hash, code) is False
 
     data = bb.object_load(func_hash)
-    assert data['checks'] == ["a" * 64]
+    assert data['checks'] == [bb.hash_format_id("a" * 64)]
 
 
 # ============================================================================
@@ -621,7 +621,7 @@ def _search(capsys, *query, **flags):
 
 def test_search_lists_current_versions_unless_all(mock_bb_dir, capsys):
     """A superseded version is hidden by default and marked with --all"""
-    root, fork = "aaaa" + "0" * 60, "bbbb" + "0" * 60
+    root, fork = bb.hash_format_id("aaaa" + "0" * 60), bb.hash_format_id("bbbb" + "0" * 60)
     _save_version(root, {"eng": "double"})
     _save_version(fork, {"eng": "double"}, parent=root)
     assert [r['hash'] for r in _search(capsys, "double")] == [fork]
@@ -631,7 +631,7 @@ def test_search_lists_current_versions_unless_all(mock_bb_dir, capsys):
 
 def test_search_crosses_languages_and_shows_yours(mock_bb_dir, capsys):
     """A French word finds the function; the result is shown in your language"""
-    func = "aaaa" + "0" * 60
+    func = bb.hash_format_id("aaaa" + "0" * 60)
     _save_version(func, {"eng": "double", "fra": "doubler"})
     bb.storage_write_config({'user': {'name': '', 'email': '', 'languages': ['eng']}})
     [result] = _search(capsys, "doubler")
@@ -640,18 +640,18 @@ def test_search_crosses_languages_and_shows_yours(mock_bb_dir, capsys):
 
 def test_search_terms_are_and(mock_bb_dir, capsys):
     """Every term must appear"""
-    _save_version("aaaa" + "0" * 60, {"eng": "count_words"})
-    _save_version("bbbb" + "0" * 60, {"eng": "tokenize_words"})
+    _save_version(bb.hash_format_id("aaaa" + "0" * 60), {"eng": "count_words"})
+    _save_version(bb.hash_format_id("bbbb" + "0" * 60), {"eng": "tokenize_words"})
     assert [r['name'] for r in _search(capsys, "words", "count")] == ['count_words']
 
 
 def test_search_diverged_filter(mock_bb_dir, capsys):
     """Two forks of one function make its name diverged"""
-    root, one, two = "aaaa" + "0" * 60, "bbbb" + "0" * 60, "cccc" + "0" * 60
+    root, one, two = bb.hash_format_id("aaaa" + "0" * 60), bb.hash_format_id("bbbb" + "0" * 60), bb.hash_format_id("cccc" + "0" * 60)
     _save_version(root, {"eng": "f"})
     _save_version(one, {"eng": "f"}, parent=root)
     _save_version(two, {"eng": "f"}, parent=root)
-    _save_version("dddd" + "0" * 60, {"eng": "g"})
+    _save_version(bb.hash_format_id("dddd" + "0" * 60), {"eng": "g"})
     assert sorted(r['hash'] for r in _search(capsys, diverged=True)) == [one, two]
 
 

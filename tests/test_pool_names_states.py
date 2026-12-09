@@ -15,7 +15,7 @@ def other_name(func, lang, name, day=2):
 
 
 def used(func):
-    return f"import bb\nleaf = bb.ref('0x{func}')\n\n\ndef app(n):\n    return leaf(n)\n"
+    return f"import bb\nleaf = bb.ref('{func}')\n\n\ndef app(n):\n    return leaf(n)\n"
 
 
 def test_a_lineage_with_two_ends_lists_them_and_is_written_by_name(mock_bb_dir):
@@ -28,9 +28,9 @@ def test_a_lineage_with_two_ends_lists_them_and_is_written_by_name(mock_bb_dir):
 
     lines = text.splitlines()
     assert lines[0] == 'import bb'
-    assert lines[1] == f'# bb: the lineage of 0x{first[:12]}... has 2 ends: saving asks which (or --pick)'
-    assert [line.split()[2] for line in lines[2:4]] == [f'0x{h[:12]}...' for h in ends]
-    assert all(line.startswith('# bb:   0x') for line in lines[2:4])
+    assert lines[1] == f'# bb: the lineage of {bb.hash_short(first, 12)}... has 2 ends: saving asks which (or --pick)'
+    assert [line.split()[2] for line in lines[2:4]] == [f'{bb.hash_short(h, 12)}...' for h in ends]
+    assert all(line.startswith('# bb:   0xsha256x') for line in lines[2:4])
     assert lines[4] == "leaf = bb.resolve('one')"
     assert text.endswith("\n\n\ndef app(n):\n    return leaf(n)\n")
 
@@ -61,7 +61,7 @@ def test_ends_that_have_no_name_in_the_draft_language_are_written_with_the_one_y
 def test_a_single_end_with_no_name_in_the_draft_language_takes_the_language_you_know_first(mock_bb_dir):
     func, _, _ = make(code(1), lang='fra', names={'_bb_v_0': 'feuille', '_bb_v_1': 'n'})
     other_name(func, 'spa', 'hoja')
-    source = f"leaf = bb.ref('0x{func}')\n\n\ndef app(n):\n    return leaf(n)\n"
+    source = f"leaf = bb.ref('{func}')\n\n\ndef app(n):\n    return leaf(n)\n"
     bb.storage_write_config({'user': {'name': 'x', 'email': 'x@example.org', 'signing_key': '', 'languages': ['spa']}})
 
     assert bb.code_show_pool_names(source, 'eng') == "import bb\nleaf = bb.resolve('hoja@spa')\n\n\ndef app(n):\n    return leaf(n)\n"
@@ -73,11 +73,11 @@ def test_a_single_end_with_no_name_in_the_draft_language_takes_the_language_you_
 def test_a_pinned_reference_is_a_hash_the_name_in_another_language_is_the_one_said(mock_bb_dir):
     old, _, step = make(code(1), lang='fra', names={'_bb_v_0': 'feuille', '_bb_v_1': 'n'})
     new, _, _ = make(code(2), lang='fra', names={'_bb_v_0': 'feuille', '_bb_v_1': 'n'}, previous=step, relation='edit', day=2)
-    source = f"import bb\nleaf = bb.ref('0x{old}')\n\n\ndef app(n):\n    return leaf(n)\n"
+    source = f"import bb\nleaf = bb.ref('{old}')\n\n\ndef app(n):\n    return leaf(n)\n"
 
     pinned = bb.code_show_pool_names(source, 'eng', pinned=[old])
-    assert pinned == (f"import bb\n# bb: pinned; the current feuille is 0x{new[:12]}...\n"
-                      f"leaf = bb.ref('0x{old}')\n\n\ndef app(n):\n    return leaf(n)\n")
+    assert pinned == (f"import bb\n# bb: pinned; the current feuille is {bb.hash_short(new, 12)}...\n"
+                      f"leaf = bb.ref('{old}')\n\n\ndef app(n):\n    return leaf(n)\n")
     assert bb.code_show_pool_names(source, 'eng', pinned=set()).splitlines()[1].startswith('# bb: out of date')
     assert bb.code_show_pool_names(source, 'eng', pinned=iter([old])).splitlines()[1].startswith('# bb: pinned')
 
@@ -85,19 +85,19 @@ def test_a_pinned_reference_is_a_hash_the_name_in_another_language_is_the_one_sa
 def test_a_reference_with_no_current_version_says_so_and_a_draft_without_import_gets_one(mock_bb_dir):
     gone, _, _ = make(code(1))
     bb.lineage_index()  # a function that is no step's current version: nothing follows it
-    text = bb.code_show_pool_names(f"leaf = bb.ref('0x{'e' * 64}')\n\n\ndef app(n):\n    return leaf(n)\n", 'eng')
-    assert text == (f"import bb\n# bb: 0x{'e' * 12}... has no name and no current version\n"
-                    f"leaf = bb.ref('0x{'e' * 64}')\n\n\ndef app(n):\n    return leaf(n)\n")
+    text = bb.code_show_pool_names(f"leaf = bb.ref('{bb.hash_format_id('e' * 64)}')\n\n\ndef app(n):\n    return leaf(n)\n", 'eng')
+    assert text == (f"import bb\n# bb: {bb.hash_short(bb.hash_format_id('e' * 64), 12)}... has no name and no current version\n"
+                    f"leaf = bb.ref('{bb.hash_format_id('e' * 64)}')\n\n\ndef app(n):\n    return leaf(n)\n")
 
 
 def test_without_a_binding_the_import_stands_alone_above_the_note(mock_bb_dir):
     func, _, _ = make(code(1))
-    source = f"def app(n):\n    return bb.ref('0x{func}')(n)\n"
+    source = f"def app(n):\n    return bb.ref('{func}')(n)\n"
 
     assert bb.code_show_pool_names(source, 'eng') == (
         "import bb\n\n# bb: a reference inside the function stays on its version: to follow it, bind it here "
-        f"(NAME = bb.resolve(\"NAME\")) and use NAME\ndef app(n):\n    return bb.ref('0x{func}')(n)\n")
-    decorated = f"@decorator\ndef app(n):\n    return bb.ref('0x{func}')(n)\n"
+        f"(NAME = bb.resolve(\"NAME\")) and use NAME\ndef app(n):\n    return bb.ref('{func}')(n)\n")
+    decorated = f"@decorator\ndef app(n):\n    return bb.ref('{func}')(n)\n"
     assert bb.code_show_pool_names(decorated, 'eng').splitlines()[2:4] == [
         '# bb: a reference inside the function stays on its version: to follow it, bind it here '
         '(NAME = bb.resolve("NAME")) and use NAME', '@decorator']
@@ -124,9 +124,9 @@ def test_two_functions_answering_to_a_name_are_asked_at_the_terminal_and_the_ans
     assert question == "draft.py, line 2: 2 functions answer to 'one' (bb search query one tells them apart):"
     chosen = resolved['one']
     [other] = {one, two} - {chosen}
-    assert [option.split()[0] for option in options] == [f'0x{other[:12]}...', f'0x{chosen[:12]}...']  # the second was answered
+    assert [option.split()[0] for option in options] == [f'{bb.hash_short(other, 12)}...', f'{bb.hash_short(chosen, 12)}...']  # the second was answered
     assert picks == {'one': chosen}
-    assert resolved_text.splitlines()[1] == f"leaf = bb.ref('0x{chosen}')"
+    assert resolved_text.splitlines()[1] == f"leaf = bb.ref('{chosen}')"
     # An answer given is kept: the same text is not asked about again
     bb.code_resolve_pool_names(text, 'eng', 'draft.py', picks=picks)
     assert len(asked) == 1
@@ -141,17 +141,19 @@ def test_two_functions_answering_to_a_name_are_asked_at_the_terminal_and_the_ans
     assert len(asked) == 1
 
 
-def test_a_pick_that_matches_several_functions_says_several_and_every_problem_is_listed(mock_bb_dir):
+def test_a_pick_that_matches_several_functions_says_several_and_every_problem_is_listed(mock_bb_dir, monkeypatch):
     make(code(1))
     make(code(2))
+    # a typed prefix has six digits at least, which two functions never share: let this one match them all
+    monkeypatch.setattr(bb, 'hash_match', lambda typed, ids: sorted(ids))
     text = ('import bb\nfirst = bb.resolve("one")\nsecond = bb.resolve("nothing")\nthird = bb.resolve("none@fra")\n\n\n'
             'def app(n):\n    return first(n) + second(n) + third(n)\n')
 
     with pytest.raises(ValueError) as refused:
-        bb.code_resolve_pool_names(text, 'eng', 'draft.py', picks={'one': ''})
+        bb.code_resolve_pool_names(text, 'eng', 'draft.py', picks={'one': '0xsha256xabcdef'})
 
     lines = str(refused.value).splitlines()
-    assert lines[1].startswith("  line 2: --pick=one=0x names several of the functions called 'one':")
+    assert lines[1].startswith("  line 2: --pick=one=0xsha256xabcdef names several of the functions called 'one':")
     assert "  line 3: no function called 'nothing' in eng (nor in your other languages)" in lines
     assert "  line 4: no function called 'none' in fra" in lines
     assert lines.index("  line 3: no function called 'nothing' in eng (nor in your other languages)") > 2
@@ -166,13 +168,13 @@ def test_a_name_resolved_differently_in_two_languages_is_kept_with_its_language(
     resolved_text, resolved = bb.code_resolve_pool_names(text, 'eng')
 
     assert resolved == {'one': english, 'one@fra': french}
-    assert resolved_text.splitlines()[1:3] == [f"first = bb.ref('0x{english}')", f"second = bb.ref('0x{french}')"]
+    assert resolved_text.splitlines()[1:3] == [f"first = bb.ref('{english}')", f"second = bb.ref('{french}')"]
 
 
 def test_pinned_may_be_any_iterable_read_once_for_every_binding(mock_bb_dir):
     a, _, _ = make(code(1))
     b, _, _ = make(code(2))
-    source = f"import bb\nfirst = bb.ref('0x{a}')\nsecond = bb.ref('0x{b}')\n\n\ndef app(n):\n    return first(n) + second(n)\n"
+    source = f"import bb\nfirst = bb.ref('{a}')\nsecond = bb.ref('{b}')\n\n\ndef app(n):\n    return first(n) + second(n)\n"
 
     text = bb.code_show_pool_names(source, 'eng', pinned=iter([b, a]))
 

@@ -83,8 +83,8 @@ def markdown_to_html(text):
 ### Post Renderer `render_post_eng.py`
 ```python
 import bb
-parse_frontmatter = bb.ref("0x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_to_html = bb.ref("0x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+parse_frontmatter = bb.ref("0xsha256x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
+markdown_to_html = bb.ref("0xsha256x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
 
 
 def render_post(file_content, site_title):
@@ -109,9 +109,9 @@ def render_post(file_content, site_title):
 ```python
 import os
 import bb
-parse_frontmatter = bb.ref("0x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_to_html = bb.ref("0x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
-render_post = bb.ref("0xb093fede1744103edf98484415b8f7c0a5dc95c951d6890d503dc97f447063da")
+parse_frontmatter = bb.ref("0xsha256x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
+markdown_to_html = bb.ref("0xsha256x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+render_post = bb.ref("0xsha256x42bba967983e83fa03c181bed67f99b6b4545f32deb433e54c6992554ce0c0da")
 
 
 def build_blog(source_dir, output_dir, site_title, site_url):
@@ -287,11 +287,11 @@ def render_tag_page(tag, posts, site_title):
 ```python
 import os
 import bb
-parse_frontmatter = bb.ref("0x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_to_html = bb.ref("0x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
-render_post = bb.ref("0xb093fede1744103edf98484415b8f7c0a5dc95c951d6890d503dc97f447063da")
-collect_tags = bb.ref("0x7be41b434e25f5904709f0c6c3b907bc0768c45259c3de49928346e6debfdc99")
-render_tag_page = bb.ref("0xda4b01118cdbdc7bab7dabf52630f6db1ca25a259e7457e2fd7daeae6e269e40")
+parse_frontmatter = bb.ref("0xsha256x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
+markdown_to_html = bb.ref("0xsha256x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+render_post = bb.ref("0xsha256x42bba967983e83fa03c181bed67f99b6b4545f32deb433e54c6992554ce0c0da")
+collect_tags = bb.ref("0xsha256x7be41b434e25f5904709f0c6c3b907bc0768c45259c3de49928346e6debfdc99")
+render_tag_page = bb.ref("0xsha256xda4b01118cdbdc7bab7dabf52630f6db1ca25a259e7457e2fd7daeae6e269e40")
 
 
 def build_blog(source_dir, output_dir, site_title, site_url):
@@ -508,8 +508,8 @@ def markdown_vers_html(texte):
 ### Post Renderer `render_post_fra.py`
 ```python
 import bb
-analyser_entete = bb.ref("0x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_vers_html = bb.ref("0x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+analyser_entete = bb.ref("0xsha256x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
+markdown_vers_html = bb.ref("0xsha256x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
 
 
 def generer_page_article(contenu_fichier, titre_site):
@@ -569,11 +569,11 @@ def generer_page_etiquette(etiquette, articles, titre_site):
 ```python
 import os
 import bb
-analyser_entete = bb.ref("0x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_vers_html = bb.ref("0x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
-generer_page_article = bb.ref("0xb093fede1744103edf98484415b8f7c0a5dc95c951d6890d503dc97f447063da")
-regrouper_etiquettes = bb.ref("0x7be41b434e25f5904709f0c6c3b907bc0768c45259c3de49928346e6debfdc99")
-generer_page_etiquette = bb.ref("0xda4b01118cdbdc7bab7dabf52630f6db1ca25a259e7457e2fd7daeae6e269e40")
+analyser_entete = bb.ref("0xsha256x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
+markdown_vers_html = bb.ref("0xsha256x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+generer_page_article = bb.ref("0xsha256x42bba967983e83fa03c181bed67f99b6b4545f32deb433e54c6992554ce0c0da")
+regrouper_etiquettes = bb.ref("0xsha256x7be41b434e25f5904709f0c6c3b907bc0768c45259c3de49928346e6debfdc99")
+generer_page_etiquette = bb.ref("0xsha256xda4b01118cdbdc7bab7dabf52630f6db1ca25a259e7457e2fd7daeae6e269e40")
 
 
 def construire_blog(repertoire_source, repertoire_sortie, titre_site, url_site):
@@ -769,6 +769,6 @@ No differences. The logic is the same - only the source code names differ.
 
 3. **Translation is metadata, not logic**: Adding French versions with `bb add` stores the French names as an additional mapping. The hash doesn't change because the hash captures logic, not presentation.
 
-4. **Multilingual collaboration**: A French developer can `bb show 0xHASH@fra` to read the blog engine in French, modify it with French variable names, and `bb add modified.py@fra` to contribute back. An English developer sees none of the French names unless they ask for them.
+4. **Multilingual collaboration**: A French developer can `bb show 0xsha256xHASH@fra` to read the blog engine in French, modify it with French variable names, and `bb add modified.py@fra` to contribute back. An English developer sees none of the French names unless they ask for them.
 
-5. **Identical output guarantee**: Since both language versions compile from the same normalized logic, `bb compile 0xHASH@eng` and `bb compile 0xHASH@fra` produce functionally identical programs. The only difference is identifier names in the source code - the runtime behavior is the same.
+5. **Identical output guarantee**: Since both language versions compile from the same normalized logic, `bb compile 0xsha256xHASH@eng` and `bb compile 0xsha256xHASH@fra` produce functionally identical programs. The only difference is identifier names in the source code - the runtime behavior is the same.

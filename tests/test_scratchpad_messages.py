@@ -1,5 +1,6 @@
 """bb scratchpad: what it writes, says and refuses, section by section."""
 
+import bb
 from tests.test_import_by_name import Pool, hash_of
 from tests.conftest import LEAF, user
 
@@ -33,7 +34,7 @@ def test_a_new_scratchpad_holds_each_function_as_a_section_in_the_order_given(tm
                               'Change it, then run the same command again to save it.\n')
     assert pad.read_text() == preview.stdout  # the same text, as the preview showed it
     text = pad.read_text()
-    assert text.startswith('# app\n\n## Implementation\n\n<!-- bb:parent 0x')
+    assert text.startswith('# app\n\n## Implementation\n\n<!-- bb:parent 0xsha256x')
     assert f'\n```\n\n## Checks\n\n{NOTE}\n\n# leaf\n\n## Implementation\n' in text
     assert text.endswith(f'## Checks\n\n{NOTE}\n') and not text.endswith('\n\n')
 
@@ -85,10 +86,10 @@ def test_a_section_is_saved_after_what_it_uses_and_the_report_says_what_each_one
     assert saved.returncode == 0 and saved.stderr == ''
     lines = saved.stdout.splitlines()
     assert lines[:3] == ['── leaf', 'No changes.', '── app']
-    assert lines[3] == f'Parent: 0x{app}' and lines[4] == f'Imports: leaf -> 0x{leaf[:12]}'
-    assert lines[5].startswith('Hash: 0x') and len(lines) == 7
+    assert lines[3] == f'Parent: {app}' and lines[4] == f'Imports: leaf -> {bb.hash_short(leaf, 12)}'
+    assert lines[5].startswith('Hash: 0xsha256x') and len(lines) == 7
     assert lines[6] == f'Scratchpad {pad}: saved app; unchanged leaf'
-    assert 'bb:parent 0x' in pad.read_text()  # rewritten as the next edit starts from
+    assert 'bb:parent 0xsha256x' in pad.read_text()  # rewritten as the next edit starts from
     assert '    plus one\n' in pool.bb('history', 'app@eng').stdout
 
     without = tmp_path / 'again.md'
@@ -111,7 +112,7 @@ def test_a_stale_section_stops_the_save_naming_the_section_and_the_command_to_st
 
     assert refused.returncode == 1 and refused.stdout == '── leaf\n'
     error, stopped = refused.stderr.rstrip('\n').split('\n')
-    assert error.startswith(f'Error: {pad} (section leaf) was drafted from 0x{leaf} (step 0x')
+    assert error.startswith(f'Error: {pad} (section leaf) was drafted from {leaf} (step 0xsha256x')
     assert error.endswith('...). Nothing saved: write a new draft with bb scratchpad app@eng leaf@eng NEW_FILE and '
                           'make your change there.')
     assert stopped == f'Stopped at leaf: saved nothing; not tried: app. {pad} keeps your text for leaf and those.'
@@ -119,7 +120,7 @@ def test_a_stale_section_stops_the_save_naming_the_section_and_the_command_to_st
 
     shown = pool.bb('scratchpad', 'app@eng', 'leaf@eng', str(pad), '--preview')
     assert shown.returncode == 0
-    assert f'Stale: {pad} (section leaf) was drafted from 0x{leaf} (step 0x' in shown.stderr
+    assert f'Stale: {pad} (section leaf) was drafted from {leaf} (step 0xsha256x' in shown.stderr
     assert shown.stderr.endswith('Saving is refused: write a new draft and make the change there.\n')
 
 
@@ -245,7 +246,7 @@ def test_a_preview_with_nothing_to_choose_says_the_scratchpad_by_name(tmp_path):
     assert shown.returncode == 0
     assert shown.stderr == (f'Nothing saved (--preview).\nEvery name in {pad} means one function: '
                             'saving it as shown asks nothing.\n')
-    assert f'# bb: leaf: saved on 0x{leaf[:12]}... (the one it follows)\n' in shown.stdout
+    assert f'# bb: leaf: saved on {bb.hash_short(leaf, 12)}... (the one it follows)\n' in shown.stdout
 
 
 def test_a_pick_or_a_term_that_nothing_in_the_file_uses_is_refused_by_file(tmp_path):

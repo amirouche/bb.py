@@ -83,7 +83,7 @@ def tokenize(text):
 ### Word Counter `count_words_eng.py`
 ```python
 import bb
-tokenize = bb.ref("0x67f88649d753226ec9c0b70159e1aca85a63ec971139cb58bf966b0ec0f7a1c2")
+tokenize = bb.ref("0xsha256x67f88649d753226ec9c0b70159e1aca85a63ec971139cb58bf966b0ec0f7a1c2")
 
 def count_words(text):
     """Count word frequency in text."""
@@ -97,7 +97,7 @@ def count_words(text):
 ### Text Summarizer `summarize_text_eng.py`
 ```python
 import bb
-count_words = bb.ref("0x680c7eeb7bbec2929f8047ea89350db8c61a0bc73f5b6d71ec9be5388ccc0919")
+count_words = bb.ref("0xsha256x5573993939975483b4fef747bca8b9634395b1cb529becd4888467ee115fcfcc")
 
 def summarize_text(text):
     """Generate text statistics: total words, unique words, top word."""
@@ -313,7 +313,7 @@ Note: split_words looks like these other functions:
 | `bb whoami language <langs>` | Set language preferences | Affects display in other commands |
 | `bb search query <terms>` | Find functions by content | Found 2 "text" functions, 1 "frequency" function |
 | `bb search resolve <name>[@lang]` | Get most recent version | Found latest `tokenize`, `count_words` |
-| `bb caller 0x<hash>` | Find reverse dependencies | `tokenize` → 1 caller, `count_words` → 1 caller, `summarize_text` → 0 callers |
+| `bb caller 0xsha256x<hash>` | Find reverse dependencies | `tokenize` → 1 caller, `count_words` → 1 caller, `summarize_text` → 0 callers |
 | `bb search query --untested/--unreviewed/--unused/--uses=X/--diverged` | Architecture questions | 3 untested, `summarize_text` unused, `count_words` uses `tokenize` |
 | `... --json` | Output for agents | Names and dependency trees as JSON |
 | `bb add` near-copy note | Reuse before rewriting | `split_words` is 55% `tokenize` |

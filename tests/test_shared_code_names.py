@@ -71,7 +71,7 @@ def test_translating_again_still_renames_and_follows(tmp_path):
     pool.bb('edit', 'year@eng', str(draft))
     set_code(draft, 'def year(t):\n    """year."""\n    return t[1]\n')
     new = hash_of(pool.bb('edit', 'year@eng', str(draft), '--comment=second'))
-    translate(pool, tmp_path, f'0x{new}@eng', 'annee')
+    translate(pool, tmp_path, f'{new}@eng', 'annee')
     assert 't[1]' in pool.bb('show', 'annee@fra').stdout
     assert 'not yet translated' not in pool.bb('search', 'query', 'annee').stdout
 

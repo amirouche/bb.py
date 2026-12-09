@@ -10,7 +10,6 @@ Test Philosophy:
 - Assert: Check CLI output and/or files directly
 - Unit tests only for complex low-level aspects (AST, hashing, schema, migration)
 """
-import re
 import json
 import ast
 import subprocess
@@ -31,17 +30,8 @@ __all__ = ['normalize_code_for_test', 'mock_bb_dir', 'sample_function_code',
 
 
 def load_bb_json(text):
-    """--json output parsed, its 0x hashes made bare so they compare with the pool's."""
-    def bare(value):
-        if isinstance(value, dict):
-            return {bare(k): bare(v) for k, v in value.items()}
-        if isinstance(value, list):
-            return [bare(v) for v in value]
-        if isinstance(value, str) and re.fullmatch(r'0x[0-9a-f]{64}', value):
-            return value[2:]
-        return value
-
-    return bare(json.loads(text))
+    """--json output parsed (its hashes are whole ids, 0xsha256x<hex>, as stored in the pool)."""
+    return json.loads(text)
 
 
 def normalize_code_for_test(code: str) -> str:
@@ -136,7 +126,7 @@ class CLIRunner:
         # Extract hash from output
         for line in result.stdout.split('\n'):
             if 'Hash:' in line:
-                return line.split('Hash:')[1].strip().removeprefix('0x')
+                return line.split('Hash:')[1].strip()
         raise RuntimeError(f"Could not find hash in output: {result.stdout}")
 
     def show(self, hash_lang: str) -> str:
@@ -251,7 +241,7 @@ def user(name, dep, body):
     return f'import bb\n{dep} = bb.resolve("{dep}")\n\n\ndef {name}(n):\n    """{name.upper()}."""\n    return {body}\n'
 
 
-DEP_A, DEP_B, DEP_C = ('a' * 64, 'b' * 64, 'c' * 64)
+DEP_A, DEP_B, DEP_C = ('a' * 64, bb.hash_format_id('b' * 64), bb.hash_format_id('c' * 64))
 
 
 def dated(day):

@@ -61,7 +61,7 @@ entry-point function prints the result.
 ### Print Pi `print_pi_eng.py`
 ```python
 import bb
-compute_pi = bb.ref("0xddda76213f839382c1f0df754b73d47214cf05859da05a14fe690eff32c24015")
+compute_pi = bb.ref("0xsha256xddda76213f839382c1f0df754b73d47214cf05859da05a14fe690eff32c24015")
 
 
 def print_pi(n):
@@ -111,6 +111,6 @@ $ bb run compute_pi@eng 3 | wc -c
 
 ## Key Insights
 
-1. **`bb run` accepts hash or name**: Both `bb run print_pi@eng 3` and `bb run 0xHASH@eng 3` work. String arguments pass through to the function unchanged, and the return value is not printed.
+1. **`bb run` accepts hash or name**: Both `bb run print_pi@eng 3` and `bb run 0xsha256xHASH@eng 3` work. String arguments pass through to the function unchanged, and the return value is not printed.
 
 2. **Output is the function's job**: Keep computations returning values so they stay easy to test, and add a small entry point when you want to print.

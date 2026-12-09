@@ -1,6 +1,7 @@
 """
 Unit tests for transcript runner.
 """
+import re
 from pathlib import Path
 
 from .parser import Transcript, Step
@@ -96,8 +97,7 @@ def test_runner_captures_variable_from_output(tmp_path):
 
     # Verify variable was captured
     assert "HASH" in runner.variables
-    assert len(runner.variables["HASH"]) == 66  # 0x and the SHA256 hex digest
-    assert all(c in '0123456789abcdef' for c in runner.variables["HASH"][2:])
+    assert re.fullmatch(r'0xsha256x[0-9a-f]{64}', runner.variables["HASH"]), runner.variables["HASH"]
 
 
 def test_runner_verifies_output_match(tmp_path):

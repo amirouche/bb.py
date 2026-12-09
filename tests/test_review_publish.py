@@ -10,7 +10,7 @@ ONE = 'def one(n):\n    """One."""\n    return n + 1\n'
 
 
 def files(func):
-    return sorted((bb.storage_get_review_directory() / func[:2] / func[2:]).rglob('*.json'))
+    return sorted((bb.storage_get_review_directory() / bb.hash_path(func)).rglob('*.json'))
 
 
 def test_without_a_signing_key_nothing_is_written(mock_bb_dir):

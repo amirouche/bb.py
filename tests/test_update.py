@@ -1,4 +1,5 @@
 """bb update brings a function and everything it uses up to date in one step; --outdated lists the whole way up."""
+import bb
 import subprocess
 import sys
 
@@ -39,7 +40,7 @@ def test_update_rewrites_the_chain_deepest_first_in_one_step(tmp_path):
     assert 'Updated 2 function(s)' in updated.stdout
     assert updated.stdout.index('mid:') < updated.stdout.index('top:')
     assert 'nothing outdated' in pool.bb('search', 'query', '--outdated').stdout
-    assert f"bb.ref('0x{v2}')" in pool.bb('show', current(pool, 'mid') + '@eng').stdout or \
+    assert f"bb.ref('{v2}')" in pool.bb('show', current(pool, 'mid') + '@eng').stdout or \
         "qux = bb.resolve('qux')" in pool.bb('show', 'mid@eng').stdout
     assert current(pool, 'top') == hash_of(updated)
     assert 'is up to date' in pool.bb('update', 'top@eng', '--comment=again').stdout
@@ -47,10 +48,10 @@ def test_update_rewrites_the_chain_deepest_first_in_one_step(tmp_path):
 
 def test_update_keeps_pins(tmp_path):
     pool, v1, _ = chain(tmp_path)
-    pinned = 'import bb\nqux = bb.ref("0x{}")\n\n\ndef keep(n):\n    """Keep."""\n    return qux(n) + 0\n'.format(v1)
+    pinned = 'import bb\nqux = bb.ref("{}")\n\n\ndef keep(n):\n    """Keep."""\n    return qux(n) + 0\n'.format(v1)
     pool.edit('keep', pinned)
     assert 'is up to date' in pool.bb('update', 'keep@eng', '--comment=no').stdout
-    assert f"qux = bb.ref('0x{v1}')" in pool.bb('show', 'keep@eng').stdout
+    assert f"qux = bb.ref('{v1}')" in pool.bb('show', 'keep@eng').stdout
 
 
 def test_rm_name_without_lang_removes_the_whole_function(tmp_path):
@@ -69,7 +70,7 @@ def test_refactor_lists_the_functions_it_rewrote(tmp_path):
     set_code(draft, QUX.format(3))
     old = current(pool, 'qux')
     new = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v3'))
-    out = pool.bb('refactor', f"0x{current(pool, 'top')}", f'0x{old}', f'0x{new}', '--comment=v3').stdout
+    out = pool.bb('refactor', f"{current(pool, 'top')}", f'{old}', f'{new}', '--comment=v3').stdout
     assert 'Rewrote 1 function(s) on the way' in out and 'mid:' in out and 'stale' in out
 
 
@@ -102,7 +103,7 @@ def test_rm_name_ends_the_name_and_its_previous_version_is_not_current_again(tmp
     assert 'Functions (0 current versions)' in pool.bb('search', 'query').stdout
     assert pool.bb('search', 'resolve', 'card@eng').returncode == 1
     assert pool.bb('remove', 'card@eng', '--comment=x').returncode == 1  # nothing called card is left to remove
-    assert pool.bb('show', f'0x{first}@eng').returncode == 0  # the earlier version is still in the pool
+    assert pool.bb('show', f'{first}@eng').returncode == 0  # the earlier version is still in the pool
 
 
 TWO_STRINGS = ('import bb\nqux = bb.latest("qux")\n\n\ndef noted(n):\n    """Noted."""\n'
@@ -128,7 +129,7 @@ def test_update_and_refactor_hash_the_code_they_store(tmp_path):
     save_before_the_refusal(pool, tmp_path, 'noted', TWO_STRINGS)
 
     def stored_matches(func_hash):
-        path = tmp_path / 'bb' / 'pool' / 'functions' / func_hash[:2] / func_hash[2:] / 'object.json'
+        path = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(func_hash) / 'object.json'
         data = json.loads(path.read_text())
         assert 'not the docstring' in data['normalized_code']
         # What bb run checks before executing: the stored code hashes to its name
@@ -146,7 +147,7 @@ def test_update_and_refactor_hash_the_code_they_store(tmp_path):
     old = current(pool, 'qux')
     set_code(draft, QUX.format(4))
     new = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v4'))
-    saved = pool.bb('refactor', f"0x{current(pool, 'noted')}", f'0x{old}', f'0x{new}', '--comment=v4')
+    saved = pool.bb('refactor', f"{current(pool, 'noted')}", f'{old}', f'{new}', '--comment=v4')
     assert saved.returncode == 0, saved.stderr
     assert stored_matches(current(pool, 'noted'))
 
@@ -180,7 +181,7 @@ def test_update_runs_no_check_on_a_body_nobody_approved(tmp_path):
         subprocess.run([sys.executable, str(BB), 'review', 'do', f'{name}@eng'], input='y\n' * 9, text=True,
                        capture_output=True, env=other.env, check=True)
     refused = other.bb('update', 'spy@eng', '--comment=catch up')
-    assert refused.returncode == 1 and f'not run, review first: bb review do 0x{spy}' in refused.stderr, refused.stderr
+    assert refused.returncode == 1 and f'not run, review first: bb review do {spy}' in refused.stderr, refused.stderr
     assert not marker.exists()
     assert current(other, 'spy') == spy
 
@@ -204,7 +205,7 @@ def test_update_without_checks_needs_review_too(tmp_path):
     assert current(other, 'top') == top
 
     for name in ('qux', 'mid', 'top'):  # top reaches the older qux and mid it was saved with
-        for identifier in [f'{name}@eng'] + [f'0x{h}' for h in older(pool, name)]:
+        for identifier in [f'{name}@eng'] + [f'{h}' for h in older(pool, name)]:
             subprocess.run([sys.executable, str(BB), 'review', 'do', identifier], input='y\n' * 9, text=True,
                            capture_output=True, env=other.env, check=True)
     updated = other.bb('update', 'top@eng', '--comment=catch up')
@@ -216,7 +217,7 @@ def older(pool, name):
     """The superseded versions of name."""
     import json
     found = json.loads(pool.bb('search', 'query', name, '--all', '--json').stdout)
-    return [r['hash'].removeprefix('0x') for r in found if r['name'] == name and not r['current']]
+    return [r['hash'] for r in found if r['name'] == name and not r['current']]
 
 
 def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_path):
@@ -224,7 +225,7 @@ def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_p
     import json
     pool, v1, v2 = chain(tmp_path)
     mid = current(pool, 'mid')
-    path = tmp_path / 'bb' / 'pool' / 'functions' / mid[:2] / mid[2:] / 'object.json'
+    path = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(mid) / 'object.json'
     data = json.loads(path.read_text())
     genuine = path.read_text()
     data['normalized_code'] = data['normalized_code'].replace('* 2', '* 666')
@@ -237,7 +238,7 @@ def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_p
     refused = pool.bb('update', 'mid@eng', '--comment=catch up')
     assert refused.returncode == 1, refused.stdout
     assert 'does not match its stored code' in refused.stderr and 'refusing to update it' in refused.stderr
-    refused = pool.bb('refactor', f'0x{mid}', f'0x{v1}', f'0x{v2}', '--comment=by hand')
+    refused = pool.bb('refactor', f'{mid}', f'{v1}', f'{v2}', '--comment=by hand')
     assert refused.returncode == 1, refused.stdout
     assert 'refusing to refactor it' in refused.stderr
     # ... also when it is on the way up to the function asked for
@@ -246,7 +247,7 @@ def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_p
     assert functions() == before and current(pool, 'mid') == mid
 
     # Code not saved yet is loaded like the version it rewrites: that one is checked too
-    code = ('import bb, sys\ntry:\n    bb.code_load_normalized("0" * 64, source=sys.argv[2], like=sys.argv[1])\n'
+    code = ('import bb, sys\ntry:\n    bb.code_load_normalized(bb.hash_format_id("0" * 64), source=sys.argv[2], like=sys.argv[1])\n'
             'except ValueError as e:\n    print(e)\n')
     import subprocess
     import sys

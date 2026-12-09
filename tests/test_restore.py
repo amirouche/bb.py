@@ -1,4 +1,5 @@
 """Going back to an older version: a restore step makes it current again."""
+import bb
 from tests.test_edit_file import set_code
 from tests.test_import_by_name import Pool, hash_of
 
@@ -9,7 +10,7 @@ APP = 'import bb\nqux = bb.latest("qux")\n\n\ndef app(n):\n    """App."""\n    r
 def current(pool, name):
     out = pool.bb('search', 'resolve', f'{name}@eng').stdout
     assert f"Current versions of '{name}@eng': 1" in out, out
-    return out.split('Hash:')[1].split()[0].removeprefix('0x')
+    return out.split('Hash:')[1].split()[0]
 
 
 def test_editing_back_to_old_code_restores_it(tmp_path):
@@ -23,7 +24,7 @@ def test_editing_back_to_old_code_restores_it(tmp_path):
     set_code(draft, QUX.format(1))
     back = pool.bb('edit', 'qux@eng', str(draft), '--comment=back')
     assert back.returncode == 0, back.stderr
-    assert f'Restored: 0x{v1}' in back.stdout
+    assert f'Restored: {v1}' in back.stdout
     assert current(pool, 'qux') == v1
     # Editing goes on from the restore: one current version, the new one
     set_code(draft, QUX.format(3))
@@ -37,7 +38,7 @@ def edit_then_refactor(pool, name, draft, comment, root):
     old = current(pool, name)
     assert pool.bb('edit', f'{name}@eng', str(draft), f'--comment={comment}').returncode == 0
     new = current(pool, name)  # a restore prints no 'Hash:'
-    return pool.bb('refactor', f'0x{current(pool, root)}', f'0x{old}', f'0x{new}', f'--comment={comment}')
+    return pool.bb('refactor', f'{current(pool, root)}', f'{old}', f'{new}', f'--comment={comment}')
 
 
 def test_refactor_back_restores_the_app_too(tmp_path):
@@ -53,7 +54,7 @@ def test_refactor_back_restores_the_app_too(tmp_path):
     set_code(draft, QUX.format(1))
     back = edit_then_refactor(pool, 'qux', draft, 'back', 'app')
     assert back.returncode == 0, back.stderr
-    assert f'restored: 0x{app1}' in back.stdout
+    assert f'restored: {app1}' in back.stdout
     assert current(pool, 'app') == app1
     assert pool.run(app1, 1) == '2'
 
@@ -69,11 +70,11 @@ def test_refactoring_to_an_older_dependency_restores_the_caller(tmp_path):
     assert edit_then_refactor(pool, 'qux', draft, 'v2', 'app').returncode == 0
     v2 = current(pool, 'qux')
     app2 = current(pool, 'app')
-    back = pool.bb('refactor', f'0x{app2}', f'0x{v2}', f'0x{v1}', '--comment=use v1 again')
-    assert f'restored: 0x{app1}' in back.stdout
+    back = pool.bb('refactor', f'{app2}', f'{v2}', f'{v1}', '--comment=use v1 again')
+    assert f'restored: {app1}' in back.stdout
     assert current(pool, 'app') == app1
     assert current(pool, 'qux') == v2  # the name qux itself still picks v2
-    assert f"out of date: uses 0x{v1[:12]}..." in pool.bb('show', 'app@eng').stdout  # app's debt, shown
+    assert f"out of date: uses {bb.hash_short(v1, 12)}..." in pool.bb('show', 'app@eng').stdout  # app's debt, shown
 
 
 def test_editing_into_another_names_code_shares_it(tmp_path):
@@ -97,7 +98,7 @@ def test_a_restore_is_in_the_log_and_not_a_language(tmp_path):
     set_code(draft, QUX.format(1))
     pool.bb('edit', 'qux@eng', str(draft), '--comment=v2 broke the totals')
     log = pool.bb('history').stdout
-    assert 'lineage steps' in log and f'Restore: qux@eng 0x{v1}' in log and 'v2 broke the totals' in log
+    assert 'lineage steps' in log and f'Restore: qux@eng {v1}' in log and 'v2 broke the totals' in log
     assert 'Languages: eng\n' in log
     assert not (tmp_path / 'bb' / 'restore').exists()  # restores are lineage steps now
 
@@ -109,19 +110,19 @@ def test_names_show_debt_and_editing_pays_it_while_pins_stay(tmp_path):
     set_code(draft, QUX.format(1))
     v1 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v1'))
     pool.edit('app', APP)
-    pinned = 'import bb\nqux = bb.ref("0x{}")\n\n\ndef keep(n):\n    """Keep."""\n    return qux(n) + 0\n'.format(v1)
+    pinned = 'import bb\nqux = bb.ref("{}")\n\n\ndef keep(n):\n    """Keep."""\n    return qux(n) + 0\n'.format(v1)
     pool.edit('keep', pinned)
     set_code(draft, QUX.format(2))
     v2 = hash_of(pool.bb('edit', 'qux@eng', str(draft), '--comment=v2'))
     # app is behind: listed as debt; keep pinned v1 on purpose: not listed
     outdated = pool.bb('search', 'query', '--outdated').stdout
     assert 'app' in outdated and 'keep' not in outdated.split('Search Results')[1].split('\n', 2)[2]
-    assert f"qux = bb.ref('0x{v1}')" in pool.bb('show', 'keep@eng').stdout
+    assert f"qux = bb.ref('{v1}')" in pool.bb('show', 'keep@eng').stdout
     # Editing app (no change of its own) brings it up to date
     app_draft = tmp_path / 'app.md'
     pool.bb('edit', 'app@eng', str(app_draft))
     saved = pool.bb('edit', 'app@eng', str(app_draft), '--comment=catch up')
-    assert f'Import: qux -> 0x{v2} (was 0x{v1})' in saved.stdout
+    assert f'Import: qux -> {v2} (was {v1})' in saved.stdout
     assert 'No matches found' in pool.bb('search', 'query', '--outdated').stdout
 
 

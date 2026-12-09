@@ -74,7 +74,7 @@ def test_one_waiting_branch_keeps_the_whole_tree_from_updating(tmp_path):
     assert refused.returncode == 1, refused.stdout
     assert 'Nothing saved' in refused.stderr and 'doubler, newer in eng' in refused.stderr, refused.stderr
     assert sorted(pool_files.rglob('*.json')) == before
-    assert func in pool.bb('search', 'resolve', 'deux@fra').stdout.replace('0x', '')
+    assert func in pool.bb('search', 'resolve', 'deux@fra').stdout
 
 
 def test_callers_wait_for_a_translation(tmp_path):
@@ -84,7 +84,7 @@ def test_callers_wait_for_a_translation(tmp_path):
     caller(pool, tmp_path, 'annee', 'analyser_date')
     caller(pool, tmp_path, 'siecle', 'annee')  # two levels up
     caller(pool, tmp_path, 'year', 'parse_date', 'eng', index=1)
-    caller(pool, tmp_path, 'epingle', 'analyser_date', ref=f"bb.ref('0x{old}')", index=2)
+    caller(pool, tmp_path, 'epingle', 'analyser_date', ref=f"bb.ref('{old}')", index=2)
     before = pool.bb('show', 'annee@fra')
     assert before.returncode == 0 and 'waits' not in before.stdout, before.stderr
 
@@ -116,7 +116,7 @@ def test_callers_wait_for_a_translation(tmp_path):
     assert resaved.returncode == 0, resaved.stderr
 
     # Translated: ordinary debt, which bb update pays
-    translate(pool, tmp_path, f'0x{new}@eng', 'b.fra.md', {'parse_date': 'analyser_date', 'text': 'texte'})
+    translate(pool, tmp_path, f'{new}@eng', 'b.fra.md', {'parse_date': 'analyser_date', 'text': 'texte'})
     shown = pool.bb('show', 'annee@fra').stdout
     assert 'out of date' in shown and 'waits' not in shown
     updated = pool.bb('update', 'siecle@fra', '--comment=y')

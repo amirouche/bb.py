@@ -156,7 +156,7 @@ Name: top (eng)
 
 ### Step 5: Update, and see what could not be
 ```bash
-$ (bb update dashboard@eng --comment="follow the fix" 2>&1 || true) | sed 's/0x[0-9a-f]\{64\}/HASH/; s/0x[0-9a-f]\{12\}\.\.\./HASH.../g'
+$ (bb update dashboard@eng --comment="follow the fix" 2>&1 || true) | sed 's/0xsha256x[0-9a-f]\{64\}/HASH/; s/0xsha256x[0-9a-f]\{12\}\.\.\./HASH.../g'
 Nothing saved: bb update dashboard@eng needs all of this first.
   count_distinct: HASH... -> HASH...
     FAIL check_count_distinct: assertion failed: count_distinct([1, 1, 2]) == 2 (3 == 2)

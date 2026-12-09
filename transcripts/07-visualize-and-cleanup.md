@@ -14,8 +14,8 @@ This transcript demonstrates pool maintenance commands through a realistic scena
 The story shows:
 - Building a three-level dependency hierarchy (constants → operations → calculator)
 - Visualizing the dependency tree with `bb tree`
-- Ending the names of one language with `bb remove 0xHASH@lang`
-- Ending every name of a function with `bb remove 0xHASH`
+- Ending the names of one language with `bb remove 0xsha256xHASH@lang`
+- Ending every name of a function with `bb remove 0xsha256xHASH`
 - Removal refused while current functions follow a name
 
 ## Prerequisites
@@ -151,7 +151,7 @@ calculator_main — Perform calculations using add and multiply.
     └── get_pi — Return the value of pi.
 ```
 
-The tree shows the complete dependency graph with docstring summaries: `calculator_main` depends on `add_numbers` and `multiply_numbers`, both of which depend on `get_pi`. Each function names its helpers by name (`bb.resolve("NAME")`), so it follows them: a helper would be marked `out of date` once a newer version of its name exists. A helper named by hash (`bb.ref("0x<hash>")`) is marked `pinned`: it stays on that exact version, whatever later edits do.
+The tree shows the complete dependency graph with docstring summaries: `calculator_main` depends on `add_numbers` and `multiply_numbers`, both of which depend on `get_pi`. Each function names its helpers by name (`bb.resolve("NAME")`), so it follows them: a helper would be marked `out of date` once a newer version of its name exists. A helper named by hash (`bb.ref("0xsha256x<hash>")`) is marked `pinned`: it stays on that exact version, whatever later edits do.
 
 ### Step 10: Show tree for a mid-level function
 ```bash
@@ -174,7 +174,7 @@ Leaf functions have no dependencies, so the tree is just the function name.
 
 # Chapter 3: Removing a Name
 
-Sometimes a name should go while the others stay. `bb remove 0xHASH@lang` ends the names the function has in one language. Nothing is deleted: the name gets a `remove` step saying who removed it, when and why.
+Sometimes a name should go while the others stay. `bb remove 0xsha256xHASH@lang` ends the names the function has in one language. Nothing is deleted: the name gets a `remove` step saying who removed it, when and why.
 
 ### Step 12: Remove the French name of get_pi
 ```bash
@@ -216,7 +216,7 @@ def obtenir_pi():
 
 # Chapter 4: Removing Every Name of a Function
 
-`bb remove 0xHASH` (without the language suffix) removes every name the function has, in every language.
+`bb remove 0xsha256xHASH` (without the language suffix) removes every name the function has, in every language.
 
 ### Step 15: Try to remove get_pi while it is followed
 bb refuses to remove a name that current functions still follow, and lists them:
@@ -283,10 +283,10 @@ $ bb search query --all | grep -c "^Status: .*removed"
 
 | Command | Purpose | What We Did |
 |---------|---------|-------------|
-| `bb tree 0x<hash>` | Visualize dependency tree | Showed 3-level hierarchy |
+| `bb tree 0xsha256x<hash>` | Visualize dependency tree | Showed 3-level hierarchy |
 | `bb tree <name@lang>` | Tree by name | Alternative to hash |
-| `bb remove 0x<hash>@lang` | End the names of one language | Removed the French name, kept the English one |
-| `bb remove 0x<hash>` | End every name of a function | Removed 4 functions |
+| `bb remove 0xsha256x<hash>@lang` | End the names of one language | Removed the French name, kept the English one |
+| `bb remove 0xsha256x<hash>` | End every name of a function | Removed 4 functions |
 
 ## Key Insights
 
@@ -295,8 +295,8 @@ $ bb search query --all | grep -c "^Status: .*removed"
 2. **Tree shows full dependency depth**: Unlike `bb history` which just lists functions, `bb tree` recursively shows all dependencies, making it easy to understand the impact of changes.
 
 3. **`bb remove` has two modes**:
-   - `bb remove 0xHASH@lang` (or `NAME@lang`) - Ends the names of one language; the other languages keep theirs
-   - `bb remove 0xHASH` - Ends every name of the function
+   - `bb remove 0xsha256xHASH@lang` (or `NAME@lang`) - Ends the names of one language; the other languages keep theirs
+   - `bb remove 0xsha256xHASH` - Ends every name of the function
 
 4. **`bb remove` protects what follows a name**: A name that current functions follow is not removed; bb lists them, and you change or remove those first.
 
@@ -305,9 +305,9 @@ $ bb search query --all | grep -c "^Status: .*removed"
 ## Workflow Recommendations
 
 Before removing a function:
-1. **Remove callers first**: `bb caller 0xHASH` shows what uses it
+1. **Remove callers first**: `bb caller 0xsha256xHASH` shows what uses it
 2. **Visualize dependencies**: `bb tree <each-caller>` shows what each caller uses
-3. **Consider removing one language only**: `bb remove 0xHASH@lang`
+3. **Consider removing one language only**: `bb remove 0xsha256xHASH@lang`
 4. **Say why**: `--comment` is what the next reader of `bb history` will see
 
 ## Notes

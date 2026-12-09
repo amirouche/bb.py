@@ -3,6 +3,8 @@ import json
 
 import pytest
 
+import bb
+
 from tests.test_import_by_name import Pool
 
 DAMAGE = {
@@ -35,7 +37,7 @@ def test_a_damaged_mapping_is_skipped_with_a_warning_and_reported_by_validate(tm
 
     searched = pool.bb('search', 'query')
     assert 'triple' in searched.stdout
-    assert searched.stderr.count(f'Warning: skipping mapping 0x{path.stem[:12]}') == 1, searched.stderr
+    assert searched.stderr.count(f'Warning: skipping mapping {bb.hash_short(path.stem, 12)}') == 1, searched.stderr
     assert 'bb validate' in searched.stderr
 
     validated = pool.bb('validate')
@@ -61,7 +63,7 @@ def test_a_damaged_mapping_is_yours_to_delete_and_its_name_can_still_be_removed(
     pool = Pool(tmp_path)
     assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
     [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/eng/*.json')
-    func_hash = '0x' + path.parts[-4] + path.parts[-3]
+    func_hash = path.parts[-4] + path.parts[-3]
     damage = DAMAGE[kind]
     text = '{not json' if damage is None else json.dumps(damage(json.loads(path.read_text(encoding='utf-8'))))
     path.write_text(text, encoding='utf-8')

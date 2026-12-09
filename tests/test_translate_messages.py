@@ -8,7 +8,7 @@ from tests.test_internals import _pool_add
 from tests.test_translate_file import fill
 from tests.test_translate_tree import tree
 
-HASH = '0x' + 'a' * 64
+HASH = bb.hash_format_id('a' * 64)
 SOURCE = 'def total(items, rate):\n    """Sum, with tax."""\n    return sum(items) * rate\n'
 
 
@@ -41,17 +41,17 @@ def test_the_file_bb_writes_for_a_function_holds_its_source_names_aliases_and_tw
 
     assert wrote.stdout == f'Wrote {draft}. Fill it in, then run the same command again to save it.\n'
     label, money = hashes['label'], hashes['money']
-    mapping = re.search(r'@eng@0x([0-9a-f]{64}) fra', draft.read_text()).group(1)
+    mapping = re.search(r'@eng@(0xsha256x[0-9a-f]{64}) fra', draft.read_text()).group(1)
     assert draft.read_text() == (
         '# Translate label from eng into fra\n\n'
-        f'<!-- bb:translate 0x{label}@eng@0x{mapping} fra -->\n\n'
+        f'<!-- bb:translate {label}@eng@{mapping} fra -->\n\n'
         'Fill in each name after `->`, then the docstring and the documentation in fra,\n'
         'and run the same bb translate command again to save. The code does not change.\n\n'
         '## Source (eng)\n\n```python\nimport bb\n'
-        f"money = bb.ref('0x{money}')\n\n"
+        f"money = bb.ref('{money}')\n\n"
         'def label(cents):\n    """A price label."""\n    return \'Price: \' + money(cents)\n```\n\n'
         '## Names\n\n- label -> \n- cents -> \n\n'
-        f'## Aliases\n\n- money (0x{money[:12]}...) -> \n\n'
+        f'## Aliases\n\n- money ({bb.hash_short(money, 12)}...) -> \n\n'
         '## Docstring (fra)\n\n\n## Documentation (fra)\n\n')
     # What the dependency is already called in the target language is filled in
     leaf = tmp_path / 'money.md'
@@ -60,7 +60,7 @@ def test_the_file_bb_writes_for_a_function_holds_its_source_names_aliases_and_tw
     assert pool.bb('translate', 'money@eng', 'fra', str(leaf)).returncode == 0
     draft.unlink()
     pool.bb('translate', 'label@eng', 'fra', str(draft))
-    assert f'- money (0x{money[:12]}...) -> argent\n' in draft.read_text()
+    assert f'- money ({bb.hash_short(money, 12)}...) -> argent\n' in draft.read_text()
 
 
 def test_saving_a_translation_says_its_hash_mapping_and_name(tmp_path):
@@ -72,7 +72,7 @@ def test_saving_a_translation_says_its_hash_mapping_and_name(tmp_path):
     saved = pool.bb('translate', 'money@eng', 'fra', str(draft), '--comment=c')
 
     assert saved.returncode == 0, saved.stderr
-    assert re.fullmatch(f'Translation: 0x{hashes["money"]}@fra@0x[0-9a-f]{{64}}\nName: argent@fra\n', saved.stdout), saved.stdout
+    assert re.fullmatch(f'Translation: {hashes["money"]}@fra@0xsha256x[0-9a-f]{{64}}\nName: argent@fra\n', saved.stdout), saved.stdout
 
 
 def test_a_file_that_is_not_this_translation_is_refused_with_why(tmp_path):
@@ -84,15 +84,15 @@ def test_a_file_that_is_not_this_translation_is_refused_with_why(tmp_path):
     assert pool.bb('translate', 'money@eng', 'fra', str(draft)).stderr == (
         f"Error: {draft}: the translation is not complete:\n  'print' would hide a Python built-in or bb\nNothing saved.\n")
 
-    other = re.sub(r'bb:translate 0x[0-9a-f]{64}@', 'bb:translate 0x' + 'b' * 64 + '@', text, count=1)
+    other = re.sub(r'bb:translate 0xsha256x[0-9a-f]{64}@', 'bb:translate ' + bb.hash_format_id('b' * 64) + '@', text, count=1)
     draft.write_text(other)
     assert pool.bb('translate', 'money@eng', 'fra', str(draft)).stderr == (
-        f"Error: {draft}: the file translates 0x{'b' * 12}...@eng into fra, not this function and these languages\nNothing saved.\n")
+        f"Error: {draft}: the file translates {bb.hash_short(bb.hash_format_id('b' * 64), 12)}...@eng into fra, not this function and these languages\nNothing saved.\n")
     draft.write_text(text.replace(' fra -->', ' spa -->', 1))
     assert 'not this function and these languages' in pool.bb('translate', 'money@eng', 'fra', str(draft)).stderr
-    draft.write_text(re.sub(r'@eng@0x[0-9a-f]{64}', '@fra@0x' + 'c' * 64, text, count=1))
+    draft.write_text(re.sub(r'@eng@0xsha256x[0-9a-f]{64}', '@fra@' + bb.hash_format_id('c' * 64), text, count=1))
     assert 'not this function and these languages' in pool.bb('translate', 'money@eng', 'fra', str(draft)).stderr
-    draft.write_text(re.sub(r'@eng@0x[0-9a-f]{64}', '@eng@0x' + 'c' * 64, text, count=1))
+    draft.write_text(re.sub(r'@eng@0xsha256x[0-9a-f]{64}', '@eng@' + bb.hash_format_id('c' * 64), text, count=1))
     assert pool.bb('translate', 'money@eng', 'fra', str(draft)).stderr == (
         f'Error: {draft}: the eng translation changed since the file was written: write a new file\nNothing saved.\n')
     draft.write_text(re.sub(r'<!-- bb:translate [^>]*-->\n', '', text))
@@ -117,7 +117,7 @@ def test_a_tree_file_says_how_many_functions_it_holds_and_what_is_already_transl
         'Run the same bb translate --tree command again to save them all. The code does not change.\n\n# ')
     assert text.endswith('\n') and not text.endswith('\n\n')
     assert 'Fill in each name after' not in text and '# Translate ' not in text.split('\n\n# ', 1)[1]
-    assert text.count('## Source (eng)') == 3 and text.count('<!-- bb:translate 0x') == 3
+    assert text.count('## Source (eng)') == 3 and text.count('<!-- bb:translate 0xsha256x') == 3
 
     leaf = tmp_path / 'money.md'
     pool.bb('translate', 'money@eng', 'fra', str(leaf))
@@ -148,7 +148,7 @@ def test_a_tree_that_is_all_translated_says_so_and_a_bad_file_lists_every_proble
     assert "  'appli' is given to app, label" in shared.stderr.splitlines()
     assert sum("is given to two names" in line for line in shared.stderr.splitlines()) == 0
     # A section deleted is named; the others are still read
-    kept = filled.replace(f'<!-- bb:translate 0x{hashes["money"]}', '<!-- gone')
+    kept = filled.replace(f'<!-- bb:translate {hashes["money"]}', '<!-- gone')
     draft.write_text(kept.replace('- label -> appli', '- label -> etiquette'))
     missing = pool.bb('translate', '--tree', 'app@eng', 'fra', str(draft))
     assert '  money: no section (write a new file)\n' in missing.stderr
@@ -166,7 +166,7 @@ def test_a_tree_that_is_all_translated_says_so_and_a_bad_file_lists_every_proble
     assert not (tmp_path / 'new.md').exists()
 
 
-MARKER = f'<!-- bb:translate {HASH}@eng@0x{"b" * 64} fra -->'
+MARKER = f'<!-- bb:translate {HASH}@eng@{bb.hash_format_id("b" * 64)} fra -->'
 
 
 def split(*parts):
@@ -174,19 +174,19 @@ def split(*parts):
 
 
 def test_a_tree_file_is_split_at_its_markers_without_the_next_sections_heading_or_blank_lines():
-    one, two, three = (f'<!-- bb:translate 0x{c * 64}@eng@0x{"d" * 64} fra -->' for c in 'abc')
+    one, two, three = (f'<!-- bb:translate {bb.hash_format_id(c * 64)}@eng@{bb.hash_format_id("d" * 64)} fra -->' for c in 'abc')
 
     sections = split('intro', '', '# first', '', one, 'body one', '', '', '# second', '', two, 'body two', '', '# third',
                      three, 'body three', '')
 
     # blank lines before a heading are kept, the heading and the blank lines between it and its marker are not
-    assert sections == {'a' * 64: f'{one}\nbody one\n\n', 'b' * 64: f'{two}\nbody two\n',
-                        'c' * 64: f'{three}\nbody three\n'}
+    assert sections == {bb.hash_format_id('a' * 64): f'{one}\nbody one\n\n', bb.hash_format_id('b' * 64): f'{two}\nbody two\n',
+                        bb.hash_format_id('c' * 64): f'{three}\nbody three\n'}
     # a line that only looks like a heading is kept, and so is a section with nothing after its marker
-    assert split(one, 'text', '#notaheading', two, 'last') == {'a' * 64: f'{one}\ntext\n#notaheading', 'b' * 64: f'{two}\nlast'}
-    assert split(one, 'text', '# heading', two) == {'a' * 64: f'{one}\ntext', 'b' * 64: two}
-    assert split(one, two) == {'a' * 64: one, 'b' * 64: two}
-    assert split(one, '', two) == {'a' * 64: one, 'b' * 64: two}
+    assert split(one, 'text', '#notaheading', two, 'last') == {bb.hash_format_id('a' * 64): f'{one}\ntext\n#notaheading', bb.hash_format_id('b' * 64): f'{two}\nlast'}
+    assert split(one, 'text', '# heading', two) == {bb.hash_format_id('a' * 64): f'{one}\ntext', bb.hash_format_id('b' * 64): two}
+    assert split(one, two) == {bb.hash_format_id('a' * 64): one, bb.hash_format_id('b' * 64): two}
+    assert split(one, '', two) == {bb.hash_format_id('a' * 64): one, bb.hash_format_id('b' * 64): two}
     assert split('no marker at all') == {}
 
 
@@ -286,7 +286,7 @@ def fill_tree(path, names):
 
 def test_a_sense_picked_for_a_name_the_file_does_not_use_is_refused_naming_the_file(tmp_path):
     pool, _ = tree(tmp_path)
-    sense = re.search(r'0x([0-9a-f]{64})', pool.bb('glossary', 'new', 'inutile@fra', 'a name nobody uses').stdout).group(1)
+    sense = re.search(r'(0xsha256x[0-9a-f]{64})', pool.bb('glossary', 'new', 'inutile@fra', 'a name nobody uses').stdout).group(1)
     single, many = tmp_path / 'm.md', tmp_path / 't.md'
     pool.bb('translate', 'money@eng', 'fra', str(single))
     fill(single, {'money': 'argent', 'cents': 'centimes'})
@@ -294,7 +294,7 @@ def test_a_sense_picked_for_a_name_the_file_does_not_use_is_refused_naming_the_f
     fill_tree(many, {'app': 'appli', 'label': 'etiquette', 'money': 'argent', 'cents': 'centimes'})
 
     for file, command in ((single, ('translate', 'money@eng', 'fra')), (many, ('translate', '--tree', 'app@eng', 'fra'))):
-        done = pool.bb(*command, str(file), f'--term=inutile=0x{sense[:12]}')
+        done = pool.bb(*command, str(file), f'--term=inutile={bb.hash_short(sense, 12)}')
         assert (done.returncode, done.stdout) == (1, '')
         assert done.stderr == f'Error: --term=inutile: nothing in {file} has that name. Nothing saved.\n'
     assert pool.bb('search', 'resolve', 'argent@fra').returncode == 1  # nothing was saved

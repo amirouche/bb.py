@@ -468,18 +468,18 @@ def test_the_snapshot_line_counts_its_files_and_says_what_it_added_and_removed(m
     one = _hand_snapshot({'pool/a.json': '11' * 32}, created='2026-01-01T00:00:00Z')
     bb.snapshot_report()
     assert capsys.readouterr().out.splitlines() == [
-        f'Snapshot: 0x{one[:12]}... of 1 file (+1 -0), not anchored',
+        f'Snapshot: {bb.hash_short(one, 12)}... of 1 file (+1 -0), not anchored',
         'Since then: 0 added, 0 changed, 1 removed', '  removed: pool/a.json']
     bb.snapshot_path(one).unlink()
 
     none = _hand_snapshot({}, created='2026-01-01T00:00:00Z')
     bb.snapshot_report()
-    assert capsys.readouterr().out.splitlines() == [f'Snapshot: 0x{none[:12]}... of 0 files (+0 -0), not anchored']
+    assert capsys.readouterr().out.splitlines() == [f'Snapshot: {bb.hash_short(none, 12)}... of 0 files (+0 -0), not anchored']
     bb.snapshot_path(none).unlink()
 
     two = _hand_snapshot({'pool/a.json': '11' * 32, 'pool/b.json': '22' * 32}, created='2026-01-01T00:00:00Z')
     bb.snapshot_report()
-    assert capsys.readouterr().out.splitlines()[0] == f'Snapshot: 0x{two[:12]}... of 2 files (+2 -0), not anchored'
+    assert capsys.readouterr().out.splitlines()[0] == f'Snapshot: {bb.hash_short(two, 12)}... of 2 files (+2 -0), not anchored'
 
 
 def test_every_snapshot_is_listed_oldest_first_with_its_date_and_what_it_removed(mock_bb_dir, capsys):
@@ -502,11 +502,11 @@ def test_every_snapshot_is_listed_oldest_first_with_its_date_and_what_it_removed
     bb.snapshot_report(every=True)
 
     assert capsys.readouterr().out.splitlines() == [
-        f'Snapshot: 0x{first[:12]}... of 1 file (+1 -0), not anchored', '  Date: 2026-01-01T00:00:00Z',
-        f'Snapshot: 0x{second[:12]}... of 2 files (+1 -0), not anchored', '  Date: 2026-01-02T00:00:00Z',
-        f'Snapshot: 0x{third[:12]}... of 1 file (+0 -1), not anchored', '  Date: 2026-01-03T00:00:00Z',
+        f'Snapshot: {bb.hash_short(first, 12)}... of 1 file (+1 -0), not anchored', '  Date: 2026-01-01T00:00:00Z',
+        f'Snapshot: {bb.hash_short(second, 12)}... of 2 files (+1 -0), not anchored', '  Date: 2026-01-02T00:00:00Z',
+        f'Snapshot: {bb.hash_short(third, 12)}... of 1 file (+0 -1), not anchored', '  Date: 2026-01-03T00:00:00Z',
         '  removed: pool/a.json',
-        f'Snapshot: 0x{no_date[:12]}... of 0 files (+0 -1), not anchored', '  Date: unknown', '  removed: pool/b.json']
+        f'Snapshot: {bb.hash_short(no_date, 12)}... of 0 files (+0 -1), not anchored', '  Date: unknown', '  removed: pool/b.json']
 
 
 def test_snapshots_to_join_are_counted_and_the_first_is_the_one_continued(mock_bb_dir, capsys):
@@ -519,8 +519,8 @@ def test_snapshots_to_join_are_counted_and_the_first_is_the_one_continued(mock_b
     bb.snapshot_report()
 
     out = capsys.readouterr().out.splitlines()
-    assert out[0].startswith(f'Snapshot: 0x{heads[0][:12]}... of 1 file (+1 -0)')
-    assert out[1] == (f'Snapshots to join: 3 (the next bb anchor stamp continues 0x{heads[0][:12]}... '
+    assert out[0].startswith(f'Snapshot: {bb.hash_short(heads[0], 12)}... of 1 file (+1 -0)')
+    assert out[1] == (f'Snapshots to join: 3 (the next bb anchor stamp continues {bb.hash_short(heads[0], 12)}... '
                       f'and names them all)')
     assert out[2].startswith('Since then:')
 
@@ -532,9 +532,9 @@ def test_a_snapshot_whose_predecessor_is_missing_is_an_error_naming_it(mock_bb_d
     assert bb.snapshot_report() is False
 
     captured = capsys.readouterr()
-    assert captured.err == (f'Error: the list of files at snapshot 0x{orphan[:12]}... cannot be told: '
+    assert captured.err == (f'Error: the list of files at snapshot {bb.hash_short(orphan, 12)}... cannot be told: '
                             f'a snapshot before it is missing or was altered\n')
-    assert captured.out == f'Snapshot: 0x{orphan[:12]}... of 1 file (+1 -0), not anchored\n'
+    assert captured.out == f'Snapshot: {bb.hash_short(orphan, 12)}... of 1 file (+1 -0), not anchored\n'
 
 
 def test_what_changed_since_the_snapshot_is_listed_in_order_of_path(mock_bb_dir, tmp_path, capsys):

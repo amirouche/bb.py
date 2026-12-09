@@ -1,4 +1,5 @@
 """Tests for bb show command, including 0x hash prefix and full hash resolution."""
+import bb
 from tests.test_import_by_name import Pool, hash_of
 
 ECHO_CODE = '''import sys
@@ -16,11 +17,11 @@ def test_show_with_0x_hash_prefix_lists_languages(tmp_path):
     full_hash = hash_of(res)
 
     # 40-character prefix as in Issue #96
-    prefix = full_hash[:40]
+    prefix = bb.hash_short(full_hash, 40)
 
-    show_res = pool.bb('show', f'0x{prefix}')
+    show_res = pool.bb('show', f'{prefix}')
     assert show_res.returncode == 0, show_res.stderr
-    assert f'Available languages for 0x{full_hash}:' in show_res.stdout
+    assert f'Available languages for {full_hash}:' in show_res.stdout
     assert 'eng - 1 mapping(s)' in show_res.stdout
 
 
@@ -32,7 +33,7 @@ def test_show_with_0x_hash_prefix_and_lang_displays_code(tmp_path):
 
     prefix = full_hash[:20]
 
-    show_res = pool.bb('show', f'0x{prefix}@eng')
+    show_res = pool.bb('show', f'{prefix}@eng')
     assert show_res.returncode == 0, show_res.stderr
     assert 'def echo(args):' in show_res.stdout
     assert 'print(args)' in show_res.stdout
@@ -45,13 +46,13 @@ def test_show_with_full_0x_hash(tmp_path):
     full_hash = hash_of(res)
 
     # Full 64-char hash with 0x
-    show_res = pool.bb('show', f'0x{full_hash}')
+    show_res = pool.bb('show', f'{full_hash}')
     assert show_res.returncode == 0, show_res.stderr
-    assert f'Available languages for 0x{full_hash}:' in show_res.stdout
+    assert f'Available languages for {full_hash}:' in show_res.stdout
     assert 'eng - 1 mapping(s)' in show_res.stdout
 
     # With @eng
-    show_res_lang = pool.bb('show', f'0x{full_hash}@eng')
+    show_res_lang = pool.bb('show', f'{full_hash}@eng')
     assert show_res_lang.returncode == 0, show_res_lang.stderr
     assert 'def echo(args):' in show_res_lang.stdout
 
@@ -68,7 +69,7 @@ def test_show_by_name_or_full_hash(tmp_path):
     assert 'def echo(args):' in show_by_name.stdout
 
     # By full 64-char hash
-    show_by_hash = pool.bb('show', f'0x{full_hash}@eng')
+    show_by_hash = pool.bb('show', f'{full_hash}@eng')
     assert show_by_hash.returncode == 0, show_by_hash.stderr
     assert 'def echo(args):' in show_by_hash.stdout
 
@@ -114,10 +115,10 @@ def test_show_ambiguous_prefix_cli(tmp_path):
     pool.add('echo', ECHO_CODE)
 
     # Manually seed two functions sharing the prefix 'abcdef' in the pool
-    h1 = 'abcdef' + '1' * 58
-    h2 = 'abcdef' + '2' * 58
-    func_dir1 = tmp_path / 'bb' / 'pool' / 'functions' / h1[:2] / h1[2:]
-    func_dir2 = tmp_path / 'bb' / 'pool' / 'functions' / h2[:2] / h2[2:]
+    h1 = bb.hash_format_id('abcdef' + '1' * 58)
+    h2 = bb.hash_format_id('abcdef' + '2' * 58)
+    func_dir1 = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(h1)
+    func_dir2 = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(h2)
     func_dir1.mkdir(parents=True, exist_ok=True)
     func_dir2.mkdir(parents=True, exist_ok=True)
     (func_dir1 / 'object.json').write_text('{}', encoding='utf-8')
@@ -126,8 +127,8 @@ def test_show_ambiguous_prefix_cli(tmp_path):
     show_res = pool.bb('show', '0xabcdef')
     assert show_res.returncode != 0
     assert 'Error: Several functions match hash prefix: 0xabcdef' in show_res.stderr
-    assert f'0x{h1}' in show_res.stderr
-    assert f'0x{h2}' in show_res.stderr
+    assert f'{h1}' in show_res.stderr
+    assert f'{h2}' in show_res.stderr
 
 
 def test_log_with_0x_hash_prefix(tmp_path):
@@ -136,10 +137,10 @@ def test_log_with_0x_hash_prefix(tmp_path):
     assert res.returncode == 0, res.stderr
     full_hash = hash_of(res)
 
-    prefix = full_hash[:12]
-    log_res = pool.bb('history', f'0x{prefix}')
+    prefix = bb.hash_short(full_hash, 12)
+    log_res = pool.bb('history', f'{prefix}')
     assert log_res.returncode == 0, log_res.stderr
-    assert f'Hash: 0x{full_hash}' in log_res.stdout
+    assert f'Hash: {full_hash}' in log_res.stdout
 
 
 def test_show_triple_at_with_mapping_prefix(tmp_path):
@@ -148,13 +149,13 @@ def test_show_triple_at_with_mapping_prefix(tmp_path):
     assert res.returncode == 0, res.stderr
     full_hash = hash_of(res)
 
-    mappings_dir = tmp_path / 'bb' / 'pool' / 'mappings' / full_hash[:2] / full_hash[2:] / 'eng'
+    mappings_dir = tmp_path / 'bb' / 'pool' / 'mappings' / bb.hash_path(full_hash) / 'eng'
     mapping_files = list(mappings_dir.glob('*.json'))
     assert len(mapping_files) >= 1
     mapping_hash = mapping_files[0].stem
 
     # Test with 8-character prefix of mapping hash
-    show_res = pool.bb('show', f'0x{full_hash[:12]}@eng@0x{mapping_hash[:8]}')
+    show_res = pool.bb('show', f'{bb.hash_short(full_hash, 12)}@eng@{bb.hash_short(mapping_hash, 8)}')
     assert show_res.returncode == 0, show_res.stderr
     assert 'def echo(args):' in show_res.stdout
 
@@ -163,16 +164,16 @@ def test_show_triple_at_refuses_a_bad_mapping_prefix(tmp_path):
     pool = Pool(tmp_path)
     res = pool.add('echo', ECHO_CODE)
     full_hash = hash_of(res)
-    mapping = res.stdout.split('Mapping hash:')[1].split()[0].removeprefix('0x')
+    mapping = res.stdout.split('Mapping hash:')[1].split()[0]
 
-    for bad in ('', '0x', mapping[:1], mapping[:5], 'zzzzzz', f'../eng/{mapping}'):
-        show_res = pool.bb('show', f'0x{full_hash}@eng@{bad}')
+    for bad in ('', '0x', mapping[:1], bb.hash_short(mapping, 5), 'zzzzzz', f'../eng/{mapping}'):
+        show_res = pool.bb('show', f'{full_hash}@eng@{bad}')
         assert show_res.returncode != 0, bad
         assert 'Error: Invalid mapping hash' in show_res.stderr, bad
         assert show_res.stdout == '', bad
 
-    for good in (f'0x{mapping[:6]}', f'0X{mapping.upper()}'):
-        show_res = pool.bb('show', f'0x{full_hash}@eng@{good}')
+    for good in (f'{bb.hash_short(mapping, 6)}', mapping.upper()):
+        show_res = pool.bb('show', f'{full_hash}@eng@{good}')
         assert show_res.returncode == 0, show_res.stderr
         assert 'def echo(args):' in show_res.stdout
 
@@ -180,18 +181,18 @@ def test_show_triple_at_refuses_a_bad_mapping_prefix(tmp_path):
 def test_show_triple_at_ambiguous_and_unknown_mapping_prefix(tmp_path):
     pool = Pool(tmp_path)
     full_hash = hash_of(pool.add('echo', ECHO_CODE))
-    lang_dir = tmp_path / 'bb' / 'pool' / 'mappings' / full_hash[:2] / full_hash[2:] / 'eng'
+    lang_dir = tmp_path / 'bb' / 'pool' / 'mappings' / bb.hash_path(full_hash) / 'eng'
     existing = next(lang_dir.glob('*.json')).read_text(encoding='utf-8')
-    twins = ['abcdef' + '1' * 58, 'abcdef' + '2' * 58]
+    twins = [bb.hash_format_id('abcdef' + '1' * 58), bb.hash_format_id('abcdef' + '2' * 58)]
     for twin in twins:
         (lang_dir / f'{twin}.json').write_text(existing, encoding='utf-8')
 
-    show_res = pool.bb('show', f'0x{full_hash}@eng@0xabcdef')
+    show_res = pool.bb('show', f'{full_hash}@eng@0xabcdef')
     assert show_res.returncode != 0
     assert 'Error: Several mappings match prefix: 0xabcdef' in show_res.stderr
     assert all(twin in show_res.stderr for twin in twins)
 
-    show_res = pool.bb('show', f'0x{full_hash}@eng@0xfedcba987654')
+    show_res = pool.bb('show', f'{full_hash}@eng@0xfedcba987654')
     assert show_res.returncode != 0
     assert 'Error: Mapping not found' in show_res.stderr
 
@@ -200,7 +201,7 @@ def test_tree_and_update_of_a_function_with_no_name_left_say_it_was_removed(tmp_
     """bb remove NAME@lang can leave a function with no name: no traceback, no advice that cannot help"""
     pool = Pool(tmp_path)
     assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
-    func_hash = '0x' + pool.bb('search', 'resolve', 'double', '--hash').stdout.strip().removeprefix('0x')
+    func_hash = pool.bb('search', 'resolve', 'double', '--hash').stdout.strip()
     assert pool.bb('remove', 'double@eng', '--comment=x').returncode == 0
 
     tree = pool.bb('tree', func_hash)

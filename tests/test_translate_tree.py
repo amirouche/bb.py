@@ -16,7 +16,7 @@ def tree(tmp_path):
 
 
 def latest(pool, name):
-    return pool.bb('search', 'resolve', name, '--hash').stdout.replace('0x', '').split()
+    return pool.bb('search', 'resolve', name, '--hash').stdout.split()
 
 
 def test_a_tree_is_translated_in_one_file_with_one_name_per_function(tmp_path):

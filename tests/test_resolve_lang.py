@@ -29,9 +29,9 @@ def test_resolve_in_a_named_language(tmp_path):
     # Same name, two functions: the language says which
     added = save(pool, tmp_path, 'annee', 'parse@eng', 'fra')
     assert added.returncode == 0, added.stderr
-    assert f'-> 0x{english}' in added.stdout
+    assert f'-> {english}' in added.stdout
     added = save(pool, tmp_path, 'jour', 'parse@fra', 'fra', 2)
-    assert f'-> 0x{other}' in added.stdout, added.stderr
+    assert f'-> {other}' in added.stdout, added.stderr
 
     # No falling back to another language
     refused = save(pool, tmp_path, 'mois', 'parse@spa', 'fra', 1)
@@ -53,9 +53,9 @@ def test_resolve_in_a_named_language(tmp_path):
 
     # Translated: the suffix goes, and one typed by hand is not kept
     leaf = tmp_path / 'parse.fra.md'
-    pool.bb('translate', f'0x{english}@eng', 'fra', str(leaf))
+    pool.bb('translate', f'{english}@eng', 'fra', str(leaf))
     fill(leaf, {'parse': 'decoupe', 'text': 'texte'}, docstring='Coupe.')
-    saved = pool.bb('translate', f'0x{english}@eng', 'fra', str(leaf))
+    saved = pool.bb('translate', f'{english}@eng', 'fra', str(leaf))
     assert saved.returncode == 0, saved.stderr
     assert "dep = bb.resolve('decoupe')" in pool.bb('show', 'annee@fra').stdout
 
@@ -72,12 +72,12 @@ def test_scratchpad_reads_the_suffix(tmp_path):
     # bb add takes the same pick for a suffixed reference
     source = tmp_path / 'again.py'
     source.write_text('import bb\ndep = bb.resolve("parse@eng")\n\n\ndef again(t):\n    """A."""\n    return dep(t)[1]\n')
-    added = pool.bb('add', f'{source}@eng', f'--pick=parse=0x{english}')
+    added = pool.bb('add', f'{source}@eng', f'--pick=parse={english}')
     assert added.returncode == 0, added.stderr
 
     # A pick is given by the bare name, as the draft's notes say
     pad.write_text(pad.read_text().replace("bb.resolve('parse')", "bb.resolve('parse@eng')"))
-    picked = pool.bb('scratchpad', str(pad), '--preview', f'--pick=parse=0x{english}')
+    picked = pool.bb('scratchpad', str(pad), '--preview', f'--pick=parse={english}')
     assert picked.returncode == 0, picked.stderr
     assert '(--pick)' in picked.stdout
 

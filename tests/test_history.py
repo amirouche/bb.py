@@ -4,6 +4,8 @@ import shutil
 import subprocess
 import sys
 
+import bb
+
 from tests.test_anchor import STAND_IN
 from tests.test_import_by_name import Pool
 
@@ -109,10 +111,10 @@ def test_history_of_an_altered_mapping_says_it_is_invalid(tmp_path):
     assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
     [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/eng/*.json')
     data = json.loads(path.read_text(encoding='utf-8'))
-    data['function'] = '0' * 64
+    data['function'] = bb.hash_format_id('0' * 64)
     path.write_text(json.dumps(data), encoding='utf-8')
 
-    result = pool.bb('history', '0x' + path.stem)
+    result = pool.bb('history', path.stem)
 
     assert result.returncode == 0, result.stderr
     assert 'Signed: INVALID' in result.stdout
