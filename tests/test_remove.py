@@ -40,7 +40,7 @@ def files(tmp_path):
 def steps(tmp_path):
     """Every lineage step of the pool, {id: record}."""
     root = tmp_path / 'bb' / 'pool' / 'lineage'
-    return {path.parent.name + path.stem: json.loads(path.read_text(encoding='utf-8')) for path in root.rglob('*.json')}
+    return {bb.hash_from_path(path.parts[-3], path.parts[-2], path.stem): json.loads(path.read_text(encoding='utf-8')) for path in root.rglob('*.json')}
 
 
 def removed_on(pool, name):

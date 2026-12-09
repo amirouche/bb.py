@@ -1823,7 +1823,7 @@ def test_lineage_step_is_saved_unsigned_when_signing_fails(mock_bb_dir, monkeypa
     assert capsys.readouterr().err.count("could not sign what you save") == 1  # said once, not per record
     assert not list(bb.storage_get_pool_directory().rglob('*.sig'))
     assert bb.lineage_signature_status(step) == 'unsigned'
-    assert [p.name for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file()] == [bb.hash_rest(step) + '.json']
+    assert [p.name for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file()] == [bb.hash_path(step).name + '.json']
 
 
 @needs_ssh_keygen

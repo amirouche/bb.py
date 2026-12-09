@@ -109,7 +109,7 @@ def test_history_of_an_altered_mapping_says_it_is_invalid(tmp_path):
     """A mapping file naming another function is reported INVALID, not a traceback"""
     pool = Pool(tmp_path)
     assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
-    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/eng/*.json')
+    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/*/eng/*.json')
     data = json.loads(path.read_text(encoding='utf-8'))
     data['function'] = bb.hash_format_id('0' * 64)
     path.write_text(json.dumps(data), encoding='utf-8')

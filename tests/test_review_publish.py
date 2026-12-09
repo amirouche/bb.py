@@ -49,7 +49,7 @@ def test_a_review_holds_what_was_said_read_and_acknowledged(mock_bb_dir, monkeyp
     assert record['ack'] == ['readability', 'security'] and record['comment'] == 'fine'
     assert (record['lang'], record['mapping']) == ('eng', 'ab' * 32)
     assert record['reviewer'] == {'name': 'alice', 'email': 'alice@example.org'}
-    assert path.parent.parent.parent.parent == bb.storage_get_review_directory()
+    assert path.parent.parent.parent.parent.parent == bb.storage_get_review_directory()
     assert path.name == f'{bb.review_compute_id(record)}.json'
 
     bare = bb.review_publish(func, 'reject')  # no language: neither key is written

@@ -6,6 +6,8 @@ import sys
 
 import pytest
 
+import bb
+
 from tests.test_anchor import STAND_IN
 from tests.test_import_by_name import BB, Pool, hash_of
 
@@ -152,8 +154,8 @@ def test_a_removal_and_a_new_follower_of_the_name_merge_and_the_follower_is_told
 
 def functions_without_a_step(pool):
     root = pool.tmp / 'bb' / 'pool'
-    functions = {path.parent.parent.name + path.parent.name for path in root.glob('functions/*/*/object.json')}
-    stepped = {json.loads(path.read_text(encoding='utf-8'))['function'] for path in root.glob('lineage/*/*.json')}
+    functions = {bb.hash_from_path(*path.parts[-4:-1]) for path in root.glob('functions/*/*/*/object.json')}
+    stepped = {json.loads(path.read_text(encoding='utf-8'))['function'] for path in root.glob('lineage/*/*/*.json')}
     return functions - stepped
 
 
@@ -177,7 +179,7 @@ def test_every_function_saved_has_a_step_saying_who_and_when(tmp_path):
                      '    """Three times one."""\n    assert triple(1) == 3\n```\n')
     checked = pool.bb('edit', 'triple@eng', str(draft), '--comment=with a check')
     assert checked.returncode == 0 and 'PASS check_triple' in checked.stdout, checked.stdout + checked.stderr
-    assert len(list((pool.tmp / 'bb' / 'pool').glob('functions/*/*/object.json'))) == 6
+    assert len(list((pool.tmp / 'bb' / 'pool').glob('functions/*/*/*/object.json'))) == 6
     assert functions_without_a_step(pool) == set()
 
 
@@ -234,7 +236,7 @@ def test_two_people_signing_the_same_records_merge(tmp_path):
 def test_a_junk_signature_is_reported_and_hides_none(tmp_path):
     pool = person(tmp_path, 'alice', key=True)
     assert pool.add('double', DOUBLE).returncode == 0
-    for record in ('mappings/*/*/eng/*.json', 'lineage/*/*.json'):
+    for record in ('mappings/*/*/*/eng/*.json', 'lineage/*/*/*.json'):
         [path] = (pool.tmp / 'bb' / 'pool').glob(record)
         (path.parent / f"{path.name}.{'0' * 16}.sig").write_text('junk\n', encoding='utf-8')
     for line in pool.bb('show', 'double@eng').stdout.splitlines():

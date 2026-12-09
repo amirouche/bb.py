@@ -127,7 +127,7 @@ matches, so the review stops counting.
 
 ### Step 7: Change one word of the signed review
 ```bash
-$ sed -i 's/Read it/Never read it/' $BB_DIRECTORY/review/*/*/*/*.json
+$ sed -i 's/Read it/Never read it/' $BB_DIRECTORY/review/*/*/*/*/*.json
 $ env BB_STATE_DIRECTORY=bob bb review list show_double@eng | tail -4 | head -1 | awk '{print $2, $3, $4}'
 invalid approve Alice
 $ (env BB_STATE_DIRECTORY=bob bb run show_double@eng 3 2>&1 || true) | head -1

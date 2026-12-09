@@ -52,7 +52,7 @@ def mapping_files(tmp_path, func_hash, lang='eng'):
 
 
 def steps_of(tmp_path):
-    return [json.loads(p.read_text()) for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*.json')]
+    return [json.loads(p.read_text()) for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*/*.json')]
 
 
 def test_a_new_name_with_one_sense_is_linked_once(tmp_path):
@@ -103,7 +103,7 @@ def test_the_document_step_of_a_relink_comes_after_the_add_step_for_the_same_fun
     money = sense(pool, 'sum@eng', 'A sum of money.')
     assert add(pool, tmp_path, CHARGE, f'--term=amount={bb.hash_short(money, 12)}', '--comment=link').returncode == 0
 
-    ids = {p.parent.name + p.stem: json.loads(p.read_text()) for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*.json')}
+    ids = {bb.hash_from_path(p.parts[-3], p.parts[-2], p.stem): json.loads(p.read_text()) for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*/*.json')}
     [(first_id, first)] = [(i, s) for i, s in ids.items() if s['relation'] == 'add']
     [(_, linked)] = [(i, s) for i, s in ids.items() if s['relation'] == 'document']
     mappings = mapping_files(tmp_path, func)

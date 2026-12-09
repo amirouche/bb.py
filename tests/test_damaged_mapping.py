@@ -22,7 +22,7 @@ def test_a_damaged_mapping_is_skipped_with_a_warning_and_reported_by_validate(tm
     pool = Pool(tmp_path)
     assert pool.bb('whoami', 'language', 'eng').returncode == 0
     assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
-    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/eng/*.json')
+    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/*/eng/*.json')
     assert pool.add('triple', 'def triple(x):\n    return x * 3\n').returncode == 0
     damage = DAMAGE[kind]
     text = '{not json' if damage is None else json.dumps(damage(json.loads(path.read_text(encoding='utf-8'))))
@@ -48,7 +48,7 @@ def test_a_damaged_mapping_is_skipped_with_a_warning_and_reported_by_validate(tm
 def test_validate_reports_a_name_that_is_not_an_identifier(tmp_path):
     pool = Pool(tmp_path)
     assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
-    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/eng/*.json')
+    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/*/eng/*.json')
     data = json.loads(path.read_text(encoding='utf-8'))
     data['name_mapping']['_bb_v_1'] = 'not a name'
     path.write_text(json.dumps(data), encoding='utf-8')
@@ -62,8 +62,8 @@ def test_validate_reports_a_name_that_is_not_an_identifier(tmp_path):
 def test_a_damaged_mapping_is_yours_to_delete_and_its_name_can_still_be_removed(tmp_path, kind):
     pool = Pool(tmp_path)
     assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
-    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/eng/*.json')
-    func_hash = path.parts[-4] + path.parts[-3]
+    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/*/eng/*.json')
+    func_hash = bb.hash_from_path(*path.parts[-5:-2])
     damage = DAMAGE[kind]
     text = '{not json' if damage is None else json.dumps(damage(json.loads(path.read_text(encoding='utf-8'))))
     path.write_text(text, encoding='utf-8')

@@ -308,21 +308,16 @@ def hash_short(hash_id: str, length: int = 12) -> str:
     return f'0x{algorithm}x{digits[:length]}'
 
 
-def hash_shard(hash_id: str) -> str:
-    """The first directory of an id under a store: 0x<algorithm>x and the first two digits, so the
-    algorithm is part of the path and a path read back is shard + rest."""
-    algorithm, digits = hash_split(hash_id)
-    return f'0x{algorithm}x{digits[:2]}'
-
-
-def hash_rest(hash_id: str) -> str:
-    """What follows hash_shard in an id: the other digits."""
-    return hash_split(hash_id)[1][2:]
-
-
 def hash_path(hash_id: str) -> Path:
-    """Where the records of an id are kept under a directory: <shard>/<rest of the digits>, shard + rest being the id."""
-    return Path(hash_shard(hash_id)) / hash_rest(hash_id)
+    """Where the records of an id are kept under a directory: <algorithm>/<first two digits>/<rest of the digits>."""
+    algorithm, digits = hash_split(hash_id)
+    return Path(algorithm) / digits[:2] / digits[2:]
+
+
+def hash_from_path(algorithm: str, first: str, rest: str) -> str:
+    """The id of the records kept under <algorithm>/<first>/<rest> (see hash_path), or '' when that is not one."""
+    parsed = hash_parse_id(f'0x{algorithm}x{first}{rest}')
+    return f'0x{algorithm}x{first}{rest}' if parsed else ''
 
 
 def hash_match(typed: str, ids: Iterable[str]) -> Optional[List[str]]:
@@ -1115,7 +1110,7 @@ def storage_mapping_path(func_hash: str, lang: str, mapping_hash: str) -> Path:
 
 def storage_step_path(step_id: str) -> Path:
     """Where one lineage step lives."""
-    return storage_get_lineage_directory() / hash_shard(step_id) / f'{hash_rest(step_id)}.json'
+    return storage_get_lineage_directory() / f'{hash_path(step_id)}.json'
 
 
 # Scans of the pool are cached for the length of a command, keyed by pool
@@ -1143,12 +1138,12 @@ def storage_list_functions() -> Set[str]:
         functions_dir = storage_get_functions_directory()
         if not functions_dir.is_dir():
             return found
-        for prefix_dir in functions_dir.iterdir():
-            if not prefix_dir.is_dir():
-                continue
-            for func_dir in prefix_dir.iterdir():
-                if (func_dir / 'object.json').exists():
-                    found.add(prefix_dir.name + func_dir.name)
+        for algorithm_dir in functions_dir.iterdir():
+            for prefix_dir in algorithm_dir.iterdir() if algorithm_dir.is_dir() else []:
+                for func_dir in prefix_dir.iterdir() if prefix_dir.is_dir() else []:
+                    if (func_dir / 'object.json').exists():
+                        found.add(hash_from_path(algorithm_dir.name, prefix_dir.name, func_dir.name))
+        found.discard('')
         return found
     return storage_cached('functions', build)
 
@@ -1582,15 +1577,15 @@ def glossary_scan() -> Dict[str, Dict[str, str]]:
     """
     def build():
         found = {}
-        for path in storage_get_glossary_directory().glob('*/*/*/entry.json'):
-            sense_hash = path.parts[-3] + path.parts[-2]
+        for path in storage_get_glossary_directory().glob('*/*/*/*/entry.json'):
+            sense_hash = hash_from_path(*path.parts[-4:-1])
             try:
                 record = json.loads(path.read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 continue
             if (isinstance(record, dict) and set(record) == {'lang', 'identifier', 'definition', 'comment'}
                     and all(isinstance(v, str) for v in record.values()) and glossary_hash(record) == sense_hash
-                    and record['lang'] == path.parts[-4]):
+                    and record['lang'] == path.parts[-5]):
                 found[sense_hash] = record
         return found
     return storage_cached('glossary', build)
@@ -4153,12 +4148,12 @@ def history_resolve_hash(written: str) -> Tuple[str, str]:
 
 def log_mapping_paths() -> List[Path]:
     """Every mapping file: pool/mappings/xx/<rest>/<lang>/<mapping hash>.json."""
-    return sorted(storage_get_mappings_directory().glob('*/*/*/*.json'))
+    return sorted(storage_get_mappings_directory().glob('*/*/*/*/*.json'))
 
 
 def log_review_paths() -> List[Path]:
     """Every review file: review/xx/<rest>/<key id>/<review id>.json."""
-    return sorted(storage_get_review_directory().glob('*/*/*/*.json'))
+    return sorted(storage_get_review_directory().glob('*/*/*/*/*.json'))
 
 
 def log_show_mapping(mapping_hash: str):
@@ -4171,8 +4166,7 @@ def log_show_mapping(mapping_hash: str):
     for path in log_mapping_paths():
         if path.stem != mapping_hash:
             continue
-        prefix, rest, lang = path.parts[-4:-1]
-        func_hash = prefix + rest
+        func_hash, lang = hash_from_path(*path.parts[-5:-2]), path.parts[-2]
         data = mapping_load_json(func_hash, lang, mapping_hash)
         data = data if isinstance(data, dict) else {}
         status = mapping_signatures(func_hash, lang, mapping_hash)
@@ -4213,8 +4207,7 @@ def log_show_review(review_id: str):
     for path in log_review_paths():
         if path.stem != review_id:
             continue
-        prefix, rest = path.parts[-4:-2]
-        func_hash = prefix + rest
+        func_hash = hash_from_path(*path.parts[-5:-2])
         print(f"Review: {review_id}")
         print(f"Function: {func_hash}")
         # Two key directories of one function may hold the name: take this file's
@@ -4279,8 +4272,7 @@ def history_records(identifier: Optional[str], functions: Dict[str, Any], steps:
     named = {(r['function'], r['lang'], r.get('mapping')) for r in steps.values()}
     senses = set()
     for path in log_mapping_paths():
-        prefix, rest, lang = path.parts[-4:-1]
-        func_hash, mapping_hash = prefix + rest, path.stem
+        func_hash, lang, mapping_hash = hash_from_path(*path.parts[-5:-2]), path.parts[-2], path.stem
         if identifier and (func_hash, lang, mapping_hash) not in named:
             continue
         data = mapping_load_json(func_hash, lang, mapping_hash)
@@ -4300,7 +4292,7 @@ def history_records(identifier: Optional[str], functions: Dict[str, Any], steps:
              *signature_log_lines(glossary_signatures(sense_hash))],
             storage_sense_path(record['lang'], sense_hash))
     for path in log_review_paths():
-        func_hash = path.parts[-4] + path.parts[-3]
+        func_hash = hash_from_path(*path.parts[-5:-2])
         if identifier and func_hash not in functions:
             continue
         record = next((r for r in review_list_shared(func_hash)
@@ -4625,10 +4617,10 @@ def worklog_load(worklog_id: str) -> Dict[str, Any]:
         data = json.load(f)
 
     messages: Dict[str, List[Tuple[str, str]]] = {}
-    for message_json in sorted(worklog_dir.glob('*/*/*/message.json')):
+    for message_json in sorted(worklog_dir.glob('*/*/*/*/message.json')):
         with open(message_json, 'r', encoding='utf-8') as f:
             message = json.load(f)
-        message_hash = message_json.parent.parent.name + message_json.parent.name
+        message_hash = hash_from_path(*message_json.parts[-4:-1])
         messages.setdefault(message['language'], []).append((message_hash, message['message']))
     data['messages'] = messages
     return data
@@ -4897,15 +4889,14 @@ def storage_scan_lineage() -> Dict[str, Dict[str, Any]]:
         lineage_dir = storage_get_lineage_directory()
         if not lineage_dir.is_dir():
             return steps
-        for prefix_dir in lineage_dir.iterdir():
-            if not prefix_dir.is_dir():
+        for path in lineage_dir.glob('*/*/*.json'):
+            try:
+                with open(path, 'r', encoding='utf-8') as f:
+                    step_id = hash_from_path(path.parts[-3], path.parts[-2], path.stem)
+                    if step_id:
+                        steps[step_id] = json.load(f)
+            except (OSError, json.JSONDecodeError):
                 continue
-            for path in prefix_dir.glob('*.json'):
-                try:
-                    with open(path, 'r', encoding='utf-8') as f:
-                        steps[prefix_dir.name + path.stem] = json.load(f)
-                except (OSError, json.JSONDecodeError):
-                    continue
         return steps
     return storage_cached('lineage', build)
 

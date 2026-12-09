@@ -87,12 +87,12 @@ def test_a_step_whose_mapping_or_predecessor_is_gone_is_reported(tmp_path):
     pool = Pool(tmp_path)
     double = hash_of(pool.add('double', DOUBLE))
     steps = tmp_path / 'bb' / 'pool' / 'lineage'
-    [first] = steps.glob('*/*.json')
-    first_id = first.parent.name + first.stem
+    [first] = steps.glob('*/*/*.json')
+    first_id = bb.hash_from_path(first.parts[-3], first.parts[-2], first.stem)
     edited = pool.edit('double', DOUBLE.replace('* 2', '+ n'))
     assert edited.returncode == 0, edited.stderr
-    second = [p for p in steps.glob('*/*.json') if p != first][0]
-    second_id = second.parent.name + second.stem
+    second = [p for p in steps.glob('*/*/*.json') if p != first][0]
+    second_id = bb.hash_from_path(second.parts[-3], second.parts[-2], second.stem)
     first.unlink()
 
     after_a_step_is_lost = pool.bb('validate')
@@ -308,5 +308,5 @@ def test_missing_dependencies_and_lost_steps_are_reported_in_the_order_they_come
             path.unlink()
     lost = [line.split('[step ')[1][:21] for line in pool.bb('validate').stderr.splitlines()
             if 'its mapping is not in the pool' in line]
-    steps = sorted(p.parent.name + p.stem for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*.json'))
+    steps = sorted(bb.hash_from_path(p.parts[-3], p.parts[-2], p.stem) for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*/*.json'))
     assert len(lost) == 4 and lost == sorted(lost) and set(lost) <= {bb.hash_short(step, 12) for step in steps}

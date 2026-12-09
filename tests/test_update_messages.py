@@ -154,7 +154,7 @@ def lineage_steps(tmp_path):
     """Every lineage step of the pool, {id: record}."""
     import json
     root = tmp_path / 'bb' / 'pool' / 'lineage'
-    return {path.parent.name + path.stem: json.loads(path.read_text(encoding='utf-8')) for path in root.rglob('*.json')}
+    return {bb.hash_from_path(path.parts[-3], path.parts[-2], path.stem): json.loads(path.read_text(encoding='utf-8')) for path in root.rglob('*.json')}
 
 
 def test_a_function_reached_twice_is_rewritten_once(tmp_path):
