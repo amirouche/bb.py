@@ -131,7 +131,7 @@ VERSION
 TRUST
 
   bb review do FUNCTION                   read, then approve or reject
-    --comment=TEXT            one comment for every function, instead of asking for each
+    --message=TEXT            message stored in your signed reviews (else asked in $EDITOR)
   bb review list FUNCTION                 who reviewed it, and signatures
     --json                    machine-readable output
 
@@ -2327,9 +2327,7 @@ def review_save_state(reviewed: set):
 REVIEW_SIGNATURE_NAMESPACE = 'bb-review'
 # A signature is made for one purpose: one on a lineage step cannot pass for a review
 LINEAGE_SIGNATURE_NAMESPACE = 'bb-lineage'
-# 'comment' is a note without a verdict (a function skipped with a reason): it never
-# counts, never retires another review of its key, and is not an acknowledgement
-REVIEW_VERDICTS = ('approve', 'reject', 'comment')
+REVIEW_VERDICTS = ('approve', 'reject')
 # What a review may name as its signer: both go into one line of an allowed_signers file
 REVIEW_KEY_FORMAT = re.compile(r'[A-Za-z0-9@._+-]+ [A-Za-z0-9+/=]+')
 REVIEW_EMAIL_FORMAT = re.compile(r'[^\s#,"*?!]+')
@@ -2773,9 +2771,6 @@ def review_publish(func_hash: str, verdict: str, comment: str = "", lang: str | 
     another review, and the latest of your key is the one that counts
     (review_pick_current). Giving the verdict, comment, mapping and
     acknowledgements your current review already holds writes nothing.
-    The verdict 'comment' is a note about a function you did not judge: it
-    needs a comment, it is not a verdict, and only an earlier note of yours
-    is compared to decide that nothing is new.
 
     Args:
         lang, mapping_hash: What was read: the function is its logic, but
@@ -2811,15 +2806,11 @@ def review_publish(func_hash: str, verdict: str, comment: str = "", lang: str | 
     review_dir = storage_get_review_directory() / hash_path(func_hash) / key_id
     mine = [r for r in review_list_shared(func_hash)
             if r['status'] != 'invalid' and helper_key_id(r['public_key']) == key_id]
-    if verdict == 'comment' and not comment:
-        raise ValueError("a note needs a comment")
     latest = max(mine, key=review_order_key) if mine else None
-    same_kind = [r for r in mine if (r['verdict'] == 'comment') == (verdict == 'comment')]
-    last_of_kind = max(same_kind, key=review_order_key) if same_kind else None
-    if (last_of_kind is not None and last_of_kind['verdict'] == verdict and last_of_kind.get('comment', '') == comment
-            and (last_of_kind.get('lang'), last_of_kind.get('mapping')) == (lang, mapping_hash)
-            and last_of_kind.get('ack', []) == ack):
-        return review_dir / f"{last_of_kind['id']}.json"
+    if (latest is not None and latest['verdict'] == verdict and latest.get('comment', '') == comment
+            and (latest.get('lang'), latest.get('mapping')) == (lang, mapping_hash)
+            and latest.get('ack', []) == ack):
+        return review_dir / f"{latest['id']}.json"
 
     user = storage_read_config()['user']
     record = {
@@ -2872,12 +2863,11 @@ def review_pick_current(reviews: List[Dict[str, Any]]) -> Set[str]:
     Only trusted reviews count. A review by a key you do not trust, or an
     invalid one, is a hint: it never counts and never hides another.
     No review names another, so nothing retires a review but a later
-    review of its own key (review_order_key). A note (verdict 'comment')
-    is no verdict: it neither counts nor retires one.
+    review of its own key (review_order_key).
     """
     latest: Dict[str, Dict[str, Any]] = {}
     for record in reviews:
-        if record['status'] != 'trusted' or record.get('verdict') == 'comment':
+        if record['status'] != 'trusted':
             continue
         key_id = helper_key_id(record['public_key'])
         if key_id not in latest or review_order_key(record) > review_order_key(latest[key_id]):
@@ -3064,8 +3054,7 @@ def review_lines(func_hash: str, record: Dict[str, Any]) -> List[str]:
     """
     reviewer = record.get('reviewer')
     reviewer = reviewer if isinstance(reviewer, dict) else {}
-    mark = ('current' if record['current'] else 'note' if record['status'] == 'trusted' and record.get('verdict') == 'comment'
-            else 'earlier' if record['status'] == 'trusted' else 'hint')
+    mark = 'current' if record['current'] else ('earlier' if record['status'] == 'trusted' else 'hint')
     line = (f"{mark:<8}  {record['status']}  {record.get('verdict', '?')}  "
             f"{reviewer.get('name', '')} <{reviewer.get('email', '')}>  {record.get('created', '')}")
     lines = [line + (f"  {record['comment']}" if record.get('comment') else ""),
@@ -3269,33 +3258,27 @@ def review_require(func_hash: str, action: str):
         sys.exit(1)
 
 
-def review_ask_comment(lang: str) -> str:
+def review_ask_message(lang: str, names: List[str]) -> str:
     """
-    Ask for a comment on the function just judged: one line, or -e for $EDITOR.
+    Ask for the message of this review in the editor (helper_run_editor).
 
-    The comment is optional and no acknowledgement: it never counts toward an
-    approval. Returns '' for none, also without input (EOF), when the editor
-    fails, and when input is not a terminal (`yes | bb review do` answers the
-    four questions and is not asked for a fifth: the question is asked only
-    where it would be read).
+    One message for the whole run, written before the first function, stored
+    in each signed review it publishes (its 'comment'). Returns '' for none:
+    also when input is not a terminal (`yes | bb review do` has no one to
+    open an editor for: --message says it there), when nothing is written
+    and when the editor fails.
     """
     if not sys.stdin.isatty():
         return ''
+    context = "Functions to review:\n" + "\n".join(names)
     try:
-        response = input("Comment, optional (one line; -e for $EDITOR; Enter for none): ").strip()
-    except EOFError:
-        print()
-        return ''
-    if response != '-e':
-        return response
-    try:
-        return helper_edit_message(lang, what='comment on this function')
+        return helper_edit_message(lang, context, what='message of this review')
     except (ValueError, OSError) as e:
-        print(f"Warning: no comment: {e}", file=sys.stderr)
+        print(f"Warning: no message: {e}", file=sys.stderr)
         return ''
 
 
-def command_review(identifier: str, comment: str | None = None):
+def command_review(identifier: str, message: str | None = None):
     """
     Read and approve (or reject) a function, its dependencies and its checks.
 
@@ -3309,19 +3292,10 @@ def command_review(identifier: str, comment: str | None = None):
     (security, correctness, readability, performance). Yes to all approves
     the hash; a no asks whether to reject it or skip it. The answers are
     recorded in the signed review ('ack').
-    Then you may leave a comment on the function: one line, or -e to write
-    more in $EDITOR, as for a commit message; Enter leaves none. It is not
-    one of the acknowledgements and never counts toward an approval; it is
-    asked only at a terminal. It
-    goes into the review when you approve or reject, and a function you
-    skip with a comment gets a note: a signed review without a verdict,
-    which neither counts nor changes your earlier verdict. Skipped without
-    a comment, nothing is published. With --comment the same text goes
-    with every function and nothing is asked.
-    Your verdicts are kept in a private state directory; with a signing key
-    (bb whoami signing-key PATH) each one is also published as a signed
-    review in $BB_DIRECTORY/review/, so peers who trust you can rely on it.
-    Functions already approved by you or by peers you trust are skipped.
+    One message is asked for the review, in your editor, before the first
+    function (nothing written: none; not asked without a terminal): it is
+    stored in each signed review this run publishes, and not counted as one
+    of the acknowledgements. --message gives it instead of the editor.
     Exits with status 1 when a check fails.
     """
     hash_value = helper_resolve_to_hash(identifier)
@@ -3379,6 +3353,12 @@ def command_review(identifier: str, comment: str | None = None):
     print("Press 'y' for yes, 'n' for no, 'q' to quit; after a no, 'r' rejects, 's' skips.")
     print("=" * 80)
     print()
+
+    # --message wins over the editor; one message for the run, stored in each review it publishes
+    if message is None:
+        names = [f"  {name} ({shown_lang})" for name, shown_lang in
+                 (shown[:2] for shown in (review_render(h, preferred_langs) for h in to_review) if shown)]
+        message = review_ask_message(preferred_langs[0], names)
 
     for i, current_hash in enumerate(to_review):
         rendered = review_render(current_hash, preferred_langs)
@@ -3456,15 +3436,13 @@ def command_review(identifier: str, comment: str | None = None):
             print(f"Review paused. Progress saved ({len(reviewed)} functions reviewed).")
             print("Run the command again to continue from where you left off.")
             return
-        # Whatever the verdict, you may say why; --comment says it once for every function
-        said = comment if comment is not None else review_ask_comment(lang)
         if answer == 'y':
             reviewed.add(current_hash)
             private.add(current_hash)
             rejected.discard(current_hash)
             review_save_state(private)
             review_save_rejections(rejected)
-            published = review_publish(current_hash, 'approve', said, lang, mapping_read, ack)
+            published = review_publish(current_hash, 'approve', message, lang, mapping_read, ack)
             print("✓ Function approved" + (" and signed review published." if published else "."))
         elif answer == 'r':
             reviewed.discard(current_hash)
@@ -3472,13 +3450,10 @@ def command_review(identifier: str, comment: str | None = None):
             rejected.add(current_hash)
             review_save_state(private)
             review_save_rejections(rejected)
-            published = review_publish(current_hash, 'reject', said, lang, mapping_read, ack)
+            published = review_publish(current_hash, 'reject', message, lang, mapping_read, ack)
             print("✗ Function rejected" + (" and signed review published." if published else "."))
         else:
             print("✗ Function not approved.")
-            if said:
-                published = review_publish(current_hash, 'comment', said, lang, mapping_read, ack)
-                print("Comment kept in a signed note." if published else "Comment not kept: a note is signed, so it needs your signing key and email.")
 
         print("=" * 80)
         print()
@@ -12904,7 +12879,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('update',): (command_update, 1, 1, {'--comment': 'TEXT', '--dangerously-unreviewed': None}),
     ('refactor',): (command_refactor, 3, 4, {'--comment': 'TEXT', '--rewrite-pins': None,
                                              '--dangerously-unreviewed': None}),
-    ('review', 'do'): (command_review, 1, 1, {'--comment': 'TEXT'}),
+    ('review', 'do'): (command_review, 1, 1, {'--message': 'TEXT'}),
     ('review', 'list'): (command_reviews, 1, 1, _CLI_JSON),
     ('trust', 'add'): (command_trust_add, 2, 2, {}),
     ('trust', 'remove'): (command_trust_remove, 1, 1, {}),
@@ -13143,7 +13118,7 @@ def main_dispatch():
             command_refactor(*arguments, comment=comment, unreviewed=unreviewed,
                              rewrite_pins=option('--rewrite-pins', False))
         case ('review', 'do'):
-            command_review(first, comment=comment)
+            command_review(first, message=option('--message'))
         case ('review', 'list'):
             command_reviews(first, as_json=as_json)
         case ('trust', 'add'):

@@ -110,7 +110,7 @@ def test_a_review_that_cannot_be_signed_is_not_left_behind(mock_bb_dir, monkeypa
 
 def test_a_verdict_or_acknowledgement_that_does_not_exist_is_refused(mock_bb_dir):
     func = _pool_add(ONE)
-    with pytest.raises(ValueError, match=r"unknown verdict 'maybe': one of approve, comment, reject"):
+    with pytest.raises(ValueError, match=r"unknown verdict 'maybe': one of approve, reject"):
         bb.review_publish(func, 'maybe')
     with pytest.raises(ValueError, match=r"unknown aspect 'luck': one of correctness, performance, readability, security"):
         bb.review_publish(func, 'approve', ack=['luck'])
