@@ -66,7 +66,7 @@ def test_the_message_is_written_in_the_editor_before_the_first_function_and_goes
     assert '  one (eng)' in opened.read_text(encoding='utf-8') and '  two (eng)' in opened.read_text(encoding='utf-8')
     for func in (one, two):
         [record] = reviews(func)
-        assert record['verdict'] == 'approve' and record['comment'] == 'audit before 0.9\nread on the train'
+        assert record['verdict'] == 'approve' and record['message'] == 'audit before 0.9\nread on the train'
         assert record['ack'] == sorted(bb.REVIEW_ACKS)  # a message is no acknowledgement
 
 
@@ -80,7 +80,7 @@ def test_a_rejection_carries_the_message_too(reviewer, monkeypatch, tmp_path):
     bb.command_review(func)
 
     [record] = reviews(func)
-    assert record['verdict'] == 'reject' and record['comment'] == 'it does not do what its name says'
+    assert record['verdict'] == 'reject' and record['message'] == 'it does not do what its name says'
 
 
 @needs_ssh_keygen
@@ -94,7 +94,7 @@ def test_message_wins_over_the_editor_and_the_editor_does_not_open(reviewer, mon
 
     assert not opened.exists()
     [record] = reviews(func)
-    assert record['comment'] == 'from the command line'
+    assert record['message'] == 'from the command line'
 
 
 @needs_ssh_keygen
@@ -107,7 +107,7 @@ def test_nothing_written_in_the_editor_is_no_message(reviewer, monkeypatch, tmp_
     bb.command_review(func)
 
     [record] = reviews(func)
-    assert record['comment'] == ''
+    assert record['message'] == ''
 
 
 @needs_ssh_keygen
@@ -120,7 +120,7 @@ def test_an_editor_that_fails_leaves_no_message_and_the_review_goes_on(reviewer,
     bb.command_review(func)
 
     [record] = reviews(func)
-    assert record['verdict'] == 'approve' and record['comment'] == ''
+    assert record['verdict'] == 'approve' and record['message'] == ''
     assert 'Warning: no message: Editor exited with status 1' in capsys.readouterr().err
 
 
