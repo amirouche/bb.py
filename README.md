@@ -112,6 +112,8 @@ bb run hello@eng world         # hello world
 
 `bb run` refuses code you have not reviewed, your own included. `bb --help` lists every command by task, with the terms bb uses. A value is written `--option=VALUE`, as in `--comment="why"`.
 
+`bb tree top@eng` draws what a function uses. `bb tree top@eng --complexity` adds how much there is to understand: nodes, branches, nesting depth and direct dependencies of each function, read from its stored code, then totals over everything it uses (a shared function counts once). `--checks` includes its checks, `--json` is for programs. See `transcripts/16-complexity.md`.
+
 ### Which one do I want?
 
 | You want | Use |
