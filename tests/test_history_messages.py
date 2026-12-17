@@ -156,7 +156,7 @@ def test_a_review_is_printed_with_who_signed_it_and_one_that_is_not_readable_say
     text = DATE.sub('DATE', capsys.readouterr().out)
     assert (f'\nReview: {path.stem}\nOf: {func}\n'
             f'current   trusted  approve  alice <alice@example.org>  DATE  fine\n'
-            f'    id: {path.stem}\n    acknowledged: correctness, readability, security\nDate: DATE\n\n') in text
+            f'    id: {path.stem}\n    acknowledged: correctness, performance, readability, security\nDate: DATE\n\n') in text
     path.write_text('not json', encoding='utf-8')
     bb.storage_cache_clear()
     bb.command_history()

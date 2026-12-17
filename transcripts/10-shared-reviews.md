@@ -50,7 +50,7 @@ $ env BB_STATE_DIRECTORY=alice bb add show_double_eng.py@eng
 Hash: 0xsha256x622a6c87530d8dac589db37c98dc6608cff82ae935ef0805d5d354ac4b731ee8
 Mapping hash: 0xsha256xe4a7d7fc4518a5be3416d1909fd59a624c85f3f5a8a06cf854210c463cfa3d2d
 $ yes | env BB_STATE_DIRECTORY=alice bb review do show_double@eng --comment="Read it" | grep "✓"
-Security: is it safe to run (no unexpected files, network, subprocess, eval)? [y/n/q]: Correctness: does it do what its name and documentation say? [y/n/q]: Readability: can the next reader understand and maintain it? [y/n/q]: ✓ Function approved and signed review published.
+Security: is it safe to run (no unexpected files, network, subprocess, eval)? [y/n/q]: Correctness: does it do what its name and documentation say? [y/n/q]: Readability: can the next reader understand and maintain it? [y/n/q]: Performance: is its cost in time and memory reasonable for what it does? [y/n/q]: ✓ Function approved and signed review published.
 ```
 
 ### Step 3: Alice adds herself to the shared list of peers
@@ -76,7 +76,7 @@ mapping of it.
 ```bash
 $ env BB_STATE_DIRECTORY=bob bb review list show_double@eng | tail -4 | grep -v ' id: 0xsha256x' | awk 'NR==1 {print $2, $3, $4} NR>1 {print $1, $2, $3}'
 untrusted approve Alice
-acknowledged: correctness, readability,
+acknowledged: correctness, performance,
 read as show_double@eng
 $ (env BB_STATE_DIRECTORY=bob bb run show_double@eng 3 2>&1 || true) | head -1
 Error: Refusing to run code you have not reviewed (1 function(s) to approve).
@@ -141,7 +141,7 @@ Error: Refusing to run code you have not reviewed (1 function(s) to approve).
 | Command | Purpose |
 |---------|---------|
 | `bb whoami signing-key PATH` | Sign your reviews with this SSH key (PATH.pub next to it) |
-| `bb review do X --comment=COMMENT` | Answer for security, correctness and readability: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
+| `bb review do X --comment=COMMENT` | Answer for security, correctness, readability and performance: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
 | `bb review list X` | Every review of X, newest first, each with its id (`bb history 0xsha256x...` shows one): `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
 | `bb trust publish` | Add yourself to the shared list of peers |
 | `bb trust import` | Copy peers from the shared list into yours, one by one |
@@ -157,5 +157,5 @@ Error: Refusing to run code you have not reviewed (1 function(s) to approve).
 
 4. **A review is written once and names no other**: changing your mind writes another signed review and the earlier one stays in `review/`. Which one counts is read, not recorded: the latest of each trusted key. A review by a key you do not trust is a hint, listed and never counted.
 
-5. **An approval is three answers**: security, correctness and readability are asked one by one and recorded in the review (`ack`); a peer's approval that does not name all three does not count.
+5. **An approval is four answers**: security, correctness, readability and performance are asked one by one and recorded in the review (`ack`); a peer's approval that does not name all four does not count.
 6. **Rejections count too**: while a trusted peer's latest verdict is a rejection, it cancels trusted approvals of that hash. Your own verdict always wins.

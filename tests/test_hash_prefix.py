@@ -120,7 +120,7 @@ def test_review_by_prefix_approves_the_function(tmp_path):
     pool = Pool(tmp_path)
     full_hash, _ = saved(pool.add('echo', ECHO_CODE))
 
-    subprocess.run([sys.executable, str(BB), 'review', 'do', f'{bb.hash_short(full_hash, 12)}'], input='y\ny\ny\n', text=True,
+    subprocess.run([sys.executable, str(BB), 'review', 'do', f'{bb.hash_short(full_hash, 12)}'], input='y\ny\ny\ny\n', text=True,
                    capture_output=True, env=pool.env, check=True)
 
     assert 'You: approved' in pool.bb('review', 'list', f'{full_hash}').stdout
@@ -360,7 +360,7 @@ def test_log_names_a_review(tmp_path):
     subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
     for field, value in (('email', 'a@example.org'), ('signing-key', str(key))):
         assert pool.bb('whoami', field, value).returncode == 0
-    subprocess.run([sys.executable, str(BB), 'review', 'do', 'echo@eng'], input='y\ny\ny\n', text=True,
+    subprocess.run([sys.executable, str(BB), 'review', 'do', 'echo@eng'], input='y\ny\ny\ny\n', text=True,
                    capture_output=True, env=pool.env, check=True)
     review = re.search(r'id: (0xsha256x\w{64})', pool.bb('review', 'list', 'echo@eng').stdout)[1]
 

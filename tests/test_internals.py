@@ -1258,7 +1258,7 @@ def test_signed_review_names_the_mapping_read(mock_bb_dir, monkeypatch, tmp_path
     func = _pool_add("def one():\n    return 1\n")
     _pool_add("def un():\n    return 1\n", lang='fra')
     alice_key = _become(monkeypatch, tmp_path, 'alice')
-    answers = iter(['y', 'y', 'y'])
+    answers = iter(['y', 'y', 'y', 'y'])
     monkeypatch.setattr('builtins.input', lambda *_: next(answers))
     monkeypatch.setattr(sys.stdin, 'isatty', lambda: True, raising=False)
     bb.command_review(f'{func}', 'fine')
@@ -1417,7 +1417,7 @@ def test_review_pick_current_does_not_depend_on_the_order_the_reviews_are_listed
 
 @needs_ssh_keygen
 def test_review_asks_each_aspect_and_records_the_acknowledgements(mock_bb_dir, monkeypatch, tmp_path, capsys):
-    """bb review do asks security, correctness and readability one by one; the review records the answers"""
+    """bb review do asks security, correctness, readability and performance one by one; the review records the answers"""
     func = _pool_add("def one():\n    return 1\n")
     _become(monkeypatch, tmp_path, 'alice')
     monkeypatch.setattr(sys.stdin, 'isatty', lambda: True, raising=False)
@@ -1441,16 +1441,16 @@ def test_review_asks_each_aspect_and_records_the_acknowledgements(mock_bb_dir, m
     [rejection] = bb.review_list_shared(func)
     assert (rejection['verdict'], rejection['ack']) == ('reject', ['correctness', 'security'])
 
-    # Yes to all three approves, with no further question
-    asked = review('y', 'y', 'y')
-    assert [q.split(':')[0] for q in asked] == ['Security', 'Correctness', 'Readability']
+    # Yes to all four approves, with no further question
+    asked = review('y', 'y', 'y', 'y')
+    assert [q.split(':')[0] for q in asked] == ['Security', 'Correctness', 'Readability', 'Performance']
     assert bb.review_load_state() == {func}
     [approval] = [r for r in bb.review_list_shared(func) if r['current']]
     assert (approval['verdict'], approval['ack']) == ('approve', sorted(bb.REVIEW_ACKS))
     assert sorted(r['verdict'] for r in bb.review_list_shared(func)) == ['approve', 'reject']
     capsys.readouterr()
     bb.command_reviews(f'{func}')
-    assert "acknowledged: correctness, readability, security" in capsys.readouterr().out
+    assert "acknowledged: correctness, performance, readability, security" in capsys.readouterr().out
 
 
 @needs_ssh_keygen
@@ -1458,7 +1458,7 @@ def test_peer_approval_counts_only_with_every_acknowledgement(mock_bb_dir, monke
     """A trusted approval that does not acknowledge every aspect approves nothing"""
     func = _pool_add("def one():\n    return 1\n")
     alice_key = _become(monkeypatch, tmp_path, 'alice')
-    partial = bb.review_publish(func, 'approve', ack=['security', 'correctness'])
+    partial = bb.review_publish(func, 'approve', ack=['security', 'correctness', 'readability'])  # a review from before performance was asked
     _become(monkeypatch, tmp_path, 'bob')
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
     assert [r['status'] for r in bb.review_list_shared(func)] == ['trusted']

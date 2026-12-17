@@ -16,7 +16,7 @@ BANNER = [
     'Interactive Function Review', RULE, '{todo}', '{done}', '',
     'Dependencies and checks come first. For each function, read the code',
     'and its checks, run the checks if you want to, then answer for its',
-    'security, correctness, readability: yes to all approves it.',
+    'security, correctness, readability, performance: yes to all approves it.',
     "Press 'y' for yes, 'n' for no, 'q' to quit; after a no, 'r' rejects, 's' skips.", RULE, '']
 
 
@@ -62,7 +62,7 @@ def function_screen(position, total, name, func, code, dependencies):
 def test_a_review_shows_each_function_with_what_it_depends_on_and_approves_it(reviewer, capsys, tmp_path):
     one, two = add(tmp_path, ONE, 'one'), add(tmp_path, TWO, 'two')
     capsys.readouterr()
-    reviewer(*['y'] * 6)
+    reviewer(*['y'] * 8)
 
     bb.command_review(two, '')
 
@@ -72,14 +72,14 @@ def test_a_review_shows_each_function_with_what_it_depends_on_and_approves_it(re
         *function_screen(1, 2, 'one', one, ONE, ['Dependencies: None']), '✓ Function approved.', RULE, '',
         *function_screen(2, 2, 'two', two, shown_two, ['Dependencies: 1', f'  - {bb.hash_short(one, 12)}... [✓]']),
         '✓ Function approved.', RULE, '', 'Review complete!', 'Total reviewed: 2 function(s)']
-    assert [q.split(':')[0] for q in reviewer.asked] == ['Security', 'Correctness', 'Readability'] * 2
+    assert [q.split(':')[0] for q in reviewer.asked] == ['Security', 'Correctness', 'Readability', 'Performance'] * 2
     assert bb.review_load_state() == {one, two}
 
 
 def test_a_dependency_not_yet_approved_is_marked_so(reviewer, capsys, tmp_path):
     one, two = add(tmp_path, ONE, 'one'), add(tmp_path, TWO, 'two')
     capsys.readouterr()
-    reviewer('y', 'y', 'y', 'q')
+    reviewer('y', 'y', 'y', 'y', 'q')
 
     bb.command_review(two, '')
 
@@ -98,7 +98,7 @@ def test_a_dependency_not_yet_approved_is_marked_so(reviewer, capsys, tmp_path):
 
 def test_what_is_already_reviewed_is_said_and_nothing_is_asked(reviewer, capsys):
     one = _pool_add(ONE)
-    reviewer('y', 'y', 'y')
+    reviewer('y', 'y', 'y', 'y')
     bb.command_review(one, '')
     capsys.readouterr()
 
@@ -107,7 +107,7 @@ def test_what_is_already_reviewed_is_said_and_nothing_is_asked(reviewer, capsys)
     assert capsys.readouterr().out.splitlines() == [
         NOTE, '', 'Everything here is already reviewed.', f'To reset review state, delete: {bb.review_state_path()}', '',
         'No checks.']
-    assert len(reviewer.asked) == 3
+    assert len(reviewer.asked) == 4
 
 
 def test_a_no_asks_whether_to_reject_or_skip_and_a_quit_stops_the_review(reviewer, capsys):
@@ -132,7 +132,7 @@ def test_a_no_asks_whether_to_reject_or_skip_and_a_quit_stops_the_review(reviewe
                         'Run the command again to continue from where you left off.']
     assert 'Review complete!' not in out
 
-    reviewer('y', 'y', 'y')
+    reviewer('y', 'y', 'y', 'y')
     bb.command_review(one, '')
     out = capsys.readouterr().out.splitlines()
     assert out[-5:] == ['✓ Function approved.', RULE, '', 'Review complete!', 'Total reviewed: 1 function(s)']
@@ -176,7 +176,7 @@ def test_a_function_without_a_mapping_to_show_is_skipped_with_a_warning(reviewer
     one, two = add(tmp_path, ONE, 'one'), add(tmp_path, TWO, 'two')
     for path in (bb.storage_mapping_directory(one) / 'eng').glob('*.json'):
         path.unlink()
-    reviewer('y', 'y', 'y')
+    reviewer('y', 'y', 'y', 'y')
 
     bb.command_review(two, '')
 
@@ -238,7 +238,7 @@ def test_with_a_signing_key_there_is_no_note_and_the_verdict_is_published(review
     func = _pool_add(ONE)
     _become(monkeypatch, tmp_path, 'alice')
     capsys.readouterr()
-    reviewer('y', 'y', 'y')
+    reviewer('y', 'y', 'y', 'y')
 
     bb.command_review(func, '')
 

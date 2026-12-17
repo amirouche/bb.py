@@ -112,7 +112,7 @@ def test_a_verdict_or_acknowledgement_that_does_not_exist_is_refused(mock_bb_dir
     func = _pool_add(ONE)
     with pytest.raises(ValueError, match=r"unknown verdict 'maybe': one of approve, reject"):
         bb.review_publish(func, 'maybe')
-    with pytest.raises(ValueError, match=r"unknown aspect 'luck': one of correctness, readability, security"):
+    with pytest.raises(ValueError, match=r"unknown aspect 'luck': one of correctness, performance, readability, security"):
         bb.review_publish(func, 'approve', ack=['luck'])
     with pytest.raises(ValueError, match=r"unknown aspect 'luck', 'vibes'"):
         bb.review_publish(func, 'reject', ack=['security', 'vibes', 'luck'])

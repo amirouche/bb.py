@@ -2331,6 +2331,7 @@ REVIEW_ACKS = {
     'security': "Security: is it safe to run (no unexpected files, network, subprocess, eval)?",
     'correctness': "Correctness: does it do what its name and documentation say?",
     'readability': "Readability: can the next reader understand and maintain it?",
+    'performance': "Performance: is its cost in time and memory reasonable for what it does?",
 }
 
 
@@ -2968,7 +2969,7 @@ def review_approvals(hashes: List[str]) -> Set[str]:
     Approved means: you approved it yourself (here, or in a review signed
     with your key), or a peer you trust approved it in a signed review
     acknowledging every aspect (REVIEW_ACKS: security, correctness,
-    readability), and no trusted key's current verdict rejects it (a
+    readability, performance), and no trusted key's current verdict rejects it (a
     key's current verdict is its latest review, review_pick_current).
     Your own rejection here always wins.
     """
@@ -3018,7 +3019,7 @@ def command_reviews(identifier: str, as_json: bool = False):
     names and documentation its reviewer read the function; the verdict is
     on the function, whatever the mapping.
     'acknowledged:' lists the aspects
-    (security, correctness, readability) its reviewer answered yes to: an
+    (security, correctness, readability, performance) its reviewer answered yes to: an
     approval counts only with all of them.
     """
     func_hash = helper_resolve_to_hash(identifier)
@@ -3262,7 +3263,7 @@ def command_review(identifier: str, comment: str = ""):
     For each function: read its code and its checks' code, run the checks
     if you want to (once everything they run is approved, except the
     function you are reading), then acknowledge each aspect on its own
-    (security, correctness, readability). Yes to all approves
+    (security, correctness, readability, performance). Yes to all approves
     the hash; a no asks whether to reject it or skip it. The answers are
     recorded in the signed review ('ack').
     Your verdicts are kept in a private state directory; with a signing key
@@ -3386,7 +3387,7 @@ def command_review(identifier: str, comment: str = ""):
                         failed = True
             print()
 
-        # One question per aspect: an approval is the three answers, not one keystroke
+        # One question per aspect: an approval is the four answers, not one keystroke
         ack: List[str] = []
         answer = 'y'
         for aspect, question in REVIEW_ACKS.items():
