@@ -52,6 +52,10 @@ WRITE
   bb worklog list                         newest first
   bb worklog show ID                      show one worklog
 
+  bb hooks install [claude]               ask your agent for worklogs, in .claude/settings.json
+  bb hooks remove [claude]                take those hooks out again
+  bb hooks worklog                        what the hooks call: the event JSON on stdin
+
 RUN
 
   bb run FUNCTION [ARG...]
@@ -4733,6 +4737,193 @@ def command_worklog_show(identifier: str):
         print(f"Message signed: {described}")
     print()
     print(message)
+
+
+# ----- Hooks: a coding agent is asked for a worklog at observable moments -----
+#
+# The hook detects a moment and asks; it never decides what the worklog says,
+# the agent writes the text (bb worklog new). What a harness lets a hook see
+# decides the signals. For Claude Code:
+#
+#   tests go green after red     PostToolUseFailure then PostToolUse of a test command (Bash)
+#   a task is completed          PostToolUse of TaskUpdate with status completed
+#   before compaction            PreCompact cannot speak to the agent: it leaves a note in
+#                                private state, said at the next SessionStart (compact)
+#                                or UserPromptSubmit
+#
+# State is per session, in $BB_STATE_DIRECTORY/hooks/<session id>.json.
+
+HOOKS_COMMAND = 'bb hooks worklog'
+HOOKS_TESTS = ('pytest', 'make check', 'make test', 'npm test', 'cargo test', 'go test', 'unittest', 'ctest')
+HOOKS_EVENTS = {  # Claude Code event: matcher
+    'PostToolUse': 'Bash|TaskUpdate',
+    'PostToolUseFailure': 'Bash',
+    'PreCompact': '',
+    'SessionStart': 'compact',
+    'UserPromptSubmit': '',
+}
+
+
+def hooks_state_path(session: str) -> Path:
+    """The file holding what the hooks remember of one session."""
+    safe = ''.join(c for c in session if c.isalnum() or c in '-_') or 'unknown'
+    return storage_get_state_directory() / 'hooks' / f'{safe}.json'
+
+
+def hooks_load_state(session: str) -> Dict[str, Any]:
+    """What the hooks remember of a session: {'red': bool, 'pending': reason}."""
+    path = hooks_state_path(session)
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def hooks_save_state(session: str, state: Dict[str, Any]):
+    """Remember it, or forget everything when there is nothing to remember."""
+    path = hooks_state_path(session)
+    if not state:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state, sort_keys=True), encoding='utf-8')
+
+
+def hooks_is_test(event: Dict[str, Any]) -> bool:
+    """Whether the event is a Bash call of a test runner."""
+    if event.get('tool_name') != 'Bash':
+        return False
+    command = str((event.get('tool_input') or {}).get('command', ''))
+    return any(runner in command for runner in HOOKS_TESTS)
+
+
+def hooks_decide(event: Dict[str, Any]) -> str | None:
+    """
+    The moment this event marks, or None. Updates the session's state.
+
+    Returns: why a worklog is worth writing now, e.g. 'the tests pass again'.
+    """
+    name = event.get('hook_event_name')
+    session = str(event.get('session_id') or 'unknown')
+    state = hooks_load_state(session)
+    reason = None
+    if name == 'PostToolUseFailure' and hooks_is_test(event):
+        state['red'] = True
+    elif name == 'PostToolUse' and hooks_is_test(event) and state.pop('red', False):
+        reason = 'the tests pass again after failing'
+    elif name == 'PostToolUse' and event.get('tool_name') == 'TaskUpdate' \
+            and (event.get('tool_input') or {}).get('status') == 'completed':
+        reason = 'a task is completed'
+    elif name == 'PreCompact':
+        state['pending'] = 'the context was compacted: what it held is gone'
+    elif name in ('SessionStart', 'UserPromptSubmit') and 'pending' in state:
+        reason = state.pop('pending')
+    hooks_save_state(session, state)
+    return reason
+
+
+def hooks_ask(reason: str) -> str:
+    """The request made to the agent: it writes the text, in your first preferred language."""
+    lang = (storage_read_config()['user'].get('languages') or ['eng'])[0]
+    return (f"bb: {reason}. If something is worth keeping, write a worklog now, in {lang}: "
+            "bb worklog new [NAME@LANG...] --message=TEXT, naming the functions it concerns. "
+            "Say what was done, and when an approach was abandoned, why. "
+            "Write one too when you drop an approach or the user changes topic. "
+            "If nothing is worth keeping, say nothing.")
+
+
+def command_hooks_worklog():
+    """
+    What the hooks of your coding agent call: read the event JSON on stdin.
+
+    When the event marks a moment worth a worklog (the tests pass again after
+    failing, a task is completed, the context was compacted), print what makes
+    the agent write one. A hook never fails the agent: on any error it warns
+    on stderr and exits 0.
+    """
+    try:
+        event = json.loads(sys.stdin.read())
+        reason = hooks_decide(event) if isinstance(event, dict) else None
+        if reason:
+            name = event['hook_event_name']
+            print(json.dumps({'hookSpecificOutput': {'hookEventName': name, 'additionalContext': hooks_ask(reason)}},
+                             ensure_ascii=False))
+    except Exception as e:  # noqa: BLE001 - whatever happens, the agent goes on
+        print(f"bb hooks: {e}", file=sys.stderr)
+
+
+def hooks_settings_path() -> Path:
+    """Claude Code's settings of this project."""
+    return Path.cwd() / '.claude' / 'settings.json'
+
+
+def hooks_check_harness(harness: str | None):
+    """Only claude is wired so far."""
+    if harness not in (None, 'claude'):
+        print(f"Error: no hooks for '{harness}' yet, only claude", file=sys.stderr)
+        sys.exit(1)
+
+
+def command_hooks_install(harness: str | None = None):
+    """
+    Ask your coding agent for a worklog at the right moments.
+
+    Adds bb's hooks to .claude/settings.json of the current directory, keeping
+    what is there, and prints what it added. Nothing is installed any other way.
+    Only Claude Code (claude) for now.
+    """
+    hooks_check_harness(harness)
+    path = hooks_settings_path()
+    try:
+        settings = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+    except ValueError as e:
+        print(f"Error: {path} is not JSON ({e}), nothing changed", file=sys.stderr)
+        sys.exit(1)
+    added = []
+    for event, matcher in HOOKS_EVENTS.items():
+        groups = settings.setdefault('hooks', {}).setdefault(event, [])
+        if any(h.get('command') == HOOKS_COMMAND for g in groups for h in g.get('hooks', [])):
+            continue
+        group: Dict[str, Any] = {'hooks': [{'type': 'command', 'command': HOOKS_COMMAND}]}
+        if matcher:
+            group['matcher'] = matcher
+        groups.append(group)
+        added.append(event)
+    if added:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    print(f"{path}: " + (f"added {', '.join(added)}" if added else "already installed"))
+
+
+def command_hooks_remove(harness: str | None = None):
+    """
+    Remove bb's hooks from .claude/settings.json of the current directory.
+
+    Whatever else is there stays.
+    """
+    hooks_check_harness(harness)
+    path = hooks_settings_path()
+    if not path.exists():
+        print(f"{path}: nothing to remove")
+        return
+    settings = json.loads(path.read_text(encoding='utf-8'))
+    removed = []
+    for event in list(settings.get('hooks', {})):
+        kept = []
+        for group in settings['hooks'][event]:
+            inside = [h for h in group.get('hooks', []) if h.get('command') != HOOKS_COMMAND]
+            if len(inside) != len(group.get('hooks', [])):
+                removed.append(event)
+            if inside:
+                kept.append({**group, 'hooks': inside})
+        if kept:
+            settings['hooks'][event] = kept
+        else:
+            del settings['hooks'][event]
+    if not settings.get('hooks'):
+        settings.pop('hooks', None)
+    path.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    print(f"{path}: " + (f"removed {', '.join(removed)}" if removed else "nothing to remove"))
 
 
 def helper_format_author(metadata: Dict[str, Any]) -> str:
@@ -12390,6 +12581,9 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('worklog', 'translate'): (command_worklog_translate, 2, 2, {'--message': 'TEXT'}),
     ('worklog', 'list'): (command_worklog_list, 0, 0, {}),
     ('worklog', 'show'): (command_worklog_show, 1, 1, {}),
+    ('hooks', 'install'): (command_hooks_install, 0, 1, {}),
+    ('hooks', 'remove'): (command_hooks_remove, 0, 1, {}),
+    ('hooks', 'worklog'): (command_hooks_worklog, 0, 0, {}),
     ('run',): (command_run, 1, None, {}),
     ('compile',): (command_compile, 1, 1, {'--output': 'FILE', '--debug': None}),
     ('show',): (code_show, 1, 1, {}),
@@ -12585,6 +12779,12 @@ def main_dispatch():
             command_worklog_list()
         case ('worklog', 'show'):
             command_worklog_show(first)
+        case ('hooks', 'install'):
+            command_hooks_install(first)
+        case ('hooks', 'remove'):
+            command_hooks_remove(first)
+        case ('hooks', 'worklog'):
+            command_hooks_worklog()
         case ('run',):
             command_run(first, func_args=arguments[1:])
         case ('compile',):

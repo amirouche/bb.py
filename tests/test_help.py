@@ -42,7 +42,7 @@ def test_help_prints_the_usage_text(args):
     assert result.returncode == 0 and result.stdout.strip() == bb.__doc__.strip()
 
 
-@pytest.mark.parametrize('group', ['whoami', 'review', 'glossary', 'search', 'trust', 'worklog', 'anchor'])
+@pytest.mark.parametrize('group', ['whoami', 'review', 'glossary', 'search', 'trust', 'worklog', 'anchor', 'hooks'])
 def test_a_group_alone_prints_the_usage_text_and_fails(group):
     result = cli_run([group])
     assert result.returncode == 1 and result.stderr.strip() == bb.__doc__.strip()
