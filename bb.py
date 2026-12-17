@@ -2762,14 +2762,14 @@ def review_next_created(latest: Optional[Dict[str, Any]]) -> str:
     return created
 
 
-def review_publish(func_hash: str, verdict: str, comment: str = "", lang: str | None = None,
+def review_publish(func_hash: str, verdict: str, message: str = "", lang: str | None = None,
                    mapping_hash: str | None = None, ack: Iterable[str] = ()) -> Optional[Path]:
     """
     Write a signed review of a function into $BB_DIRECTORY/review/.
 
     Reviews are never rewritten and name no other review: a new verdict is
     another review, and the latest of your key is the one that counts
-    (review_pick_current). Giving the verdict, comment, mapping and
+    (review_pick_current). Giving the verdict, message, mapping and
     acknowledgements your current review already holds writes nothing.
 
     Args:
@@ -2807,21 +2807,21 @@ def review_publish(func_hash: str, verdict: str, comment: str = "", lang: str | 
     mine = [r for r in review_list_shared(func_hash)
             if r['status'] != 'invalid' and helper_key_id(r['public_key']) == key_id]
     latest = max(mine, key=review_order_key) if mine else None
-    if (latest is not None and latest['verdict'] == verdict and latest.get('comment', '') == comment
+    if (latest is not None and latest['verdict'] == verdict and latest.get('message', '') == message
             and (latest.get('lang'), latest.get('mapping')) == (lang, mapping_hash)
             and latest.get('ack', []) == ack):
         return review_dir / f"{latest['id']}.json"
 
     user = storage_read_config()['user']
     record = {
-        'schema_version': 3,
+        'schema_version': 4,
         'function': func_hash,
         'verdict': verdict,
         'ack': ack,
         'reviewer': {'name': user.get('name', ''), 'email': email},
         'public_key': public_key,
         'created': review_next_created(latest),
-        'comment': comment,
+        'message': message,
     }
     if lang and mapping_hash:
         record.update(lang=lang, mapping=mapping_hash)
@@ -3057,7 +3057,7 @@ def review_lines(func_hash: str, record: Dict[str, Any]) -> List[str]:
     mark = 'current' if record['current'] else ('earlier' if record['status'] == 'trusted' else 'hint')
     line = (f"{mark:<8}  {record['status']}  {record.get('verdict', '?')}  "
             f"{reviewer.get('name', '')} <{reviewer.get('email', '')}>  {record.get('created', '')}")
-    lines = [line + (f"  {record['comment']}" if record.get('comment') else ""),
+    lines = [line + (f"  {record['message']}" if record.get('message') else ""),
              f"    id: {record['id']}"]
     if record.get('verdict') == 'approve' or review_acks(record):
         lines.append(f"    acknowledged: {', '.join(review_acks(record) or []) or 'nothing'}")
@@ -3263,7 +3263,7 @@ def review_ask_message(lang: str, names: List[str]) -> str:
     Ask for the message of this review in the editor (helper_run_editor).
 
     One message for the whole run, written before the first function, stored
-    in each signed review it publishes (its 'comment'). Returns '' for none:
+    in each signed review it publishes (its 'message'). Returns '' for none:
     also when input is not a terminal (`yes | bb review do` has no one to
     open an editor for: --message says it there), when nothing is written
     and when the editor fails.

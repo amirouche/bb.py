@@ -43,10 +43,10 @@ def test_a_review_holds_what_was_said_read_and_acknowledged(mock_bb_dir, monkeyp
     text = path.read_text(encoding='utf-8')
     assert text.endswith('}\n') and text.startswith('{\n  "ack": [\n    "readability",')  # sorted keys, indent 2
     record = json.loads(text)
-    assert set(record) == {'ack', 'comment', 'created', 'function', 'lang', 'mapping', 'public_key', 'reviewer',
+    assert set(record) == {'ack', 'created', 'function', 'lang', 'mapping', 'message', 'public_key', 'reviewer',
                            'schema_version', 'verdict'}
-    assert record['schema_version'] == 3 and record['function'] == func and record['verdict'] == 'approve'
-    assert record['ack'] == ['readability', 'security'] and record['comment'] == 'fine'
+    assert record['schema_version'] == 4 and record['function'] == func and record['verdict'] == 'approve'
+    assert record['ack'] == ['readability', 'security'] and record['message'] == 'fine'
     assert (record['lang'], record['mapping']) == ('eng', 'ab' * 32)
     assert record['reviewer'] == {'name': 'alice', 'email': 'alice@example.org'}
     assert path.parent.parent.parent.parent.parent == bb.storage_get_review_directory()
@@ -54,7 +54,7 @@ def test_a_review_holds_what_was_said_read_and_acknowledged(mock_bb_dir, monkeyp
 
     bare = bb.review_publish(func, 'reject')  # no language: neither key is written
     other = json.loads(bare.read_text(encoding='utf-8'))
-    assert 'lang' not in other and 'mapping' not in other and other['ack'] == [] and other['comment'] == ''
+    assert 'lang' not in other and 'mapping' not in other and other['ack'] == [] and other['message'] == ''
     half = bb.review_publish(func, 'reject', 'x', lang='eng')
     assert 'lang' not in json.loads(half.read_text(encoding='utf-8'))  # a language without its mapping says nothing
 
@@ -67,9 +67,9 @@ def test_the_same_review_again_writes_nothing_and_any_difference_is_another_revi
 
     assert bb.review_publish(func, 'approve', 'fine', lang='eng', mapping_hash='ab' * 32, ack=reversed(bb.REVIEW_ACKS)) == first
     assert len(files(func)) == 1
-    for change in ({'verdict': 'reject'}, {'comment': 'fine!'}, {'comment': 'a'}, {'lang': 'fra'},
+    for change in ({'verdict': 'reject'}, {'message': 'fine!'}, {'message': 'a'}, {'lang': 'fra'},
                    {'mapping_hash': 'cd' * 32}, {'ack': ['security']}):
-        args = {'verdict': 'approve', 'comment': 'fine', 'lang': 'eng', 'mapping_hash': 'ab' * 32,
+        args = {'verdict': 'approve', 'message': 'fine', 'lang': 'eng', 'mapping_hash': 'ab' * 32,
                 'ack': bb.REVIEW_ACKS} | change
         before = len(files(func))
         again = bb.review_publish(func, args.pop('verdict'), **args)
@@ -88,7 +88,7 @@ def test_only_your_own_key_and_valid_reviews_are_compared(mock_bb_dir, monkeypat
 
     assert bobs != alice and len(files(func)) == 2
     data = json.loads(bobs.read_text(encoding='utf-8'))
-    data['comment'] = 'altered'
+    data['message'] = 'altered'
     bobs.write_text(json.dumps(data), encoding='utf-8')  # now invalid: the next one is not a repeat of it
     bb.storage_cache_clear()
     again = bb.review_publish(func, 'approve', 'altered', ack=bb.REVIEW_ACKS)
