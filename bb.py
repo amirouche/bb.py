@@ -85,6 +85,8 @@ FIND
   bb history [NAME | 0xHASH]
 
   bb tree FUNCTION
+    --complexity              figures per function and totals, no marks
+    --checks                  with --complexity: its checks too
     --json                    machine-readable output
 
   bb caller FUNCTION
@@ -9335,7 +9337,7 @@ def command_caller(identifier: str, as_json: bool = False, every: bool = False):
         print(f"bb show {caller_hash}" + (f"  # {', '.join(notes)}" if notes else ""))
 
 
-def command_tree(identifier: str, as_json: bool = False):
+def command_tree(identifier: str, as_json: bool = False, complexity: bool = False, checks: bool = False):
     """
     Display the dependency tree of a function.
 
@@ -9354,18 +9356,199 @@ def command_tree(identifier: str, as_json: bool = False):
                                 current in LANG while OTHER has a newer
                                 version
     ```
+
+    --complexity audits how much there is to understand, for the function
+    and everything it uses, at the exact versions stored in its code (not
+    the current ones). Each function is measured on its own, from its
+    stored code alone: nothing runs, and the same hash gives the same
+    figures in every language. A function used twice is measured and
+    counted once, and drawn in full only the first time.
+
+    ```
+    nodes                       syntax tree nodes, without the docstring
+    branches                    decision points: if, conditional
+                                expression, loop, except, and/or, each
+                                clause and condition of a comprehension,
+                                match case
+    depth                       deepest nesting of those and of nested
+                                functions
+    uses                        pool functions it uses directly
+    recursive                   calls itself
+    ```
+
+    The totals follow: functions, longest chain of functions, nodes and
+    branches summed, and the largest contributors. With --checks, the
+    checks of the function and what they use are audited too, as bb review
+    do reads them. There is no score and nothing fails on a figure; it
+    does not depend on reviews or trust. A function missing from the pool,
+    or stored by an older bb whose dependencies cannot be read, is an
+    error, so nothing is counted short.
     """
+    if checks and not complexity:
+        cli_refuse("--checks only applies to --complexity")
     hash_value, lang = helper_parse_identifier(identifier)
     if '@' not in identifier:
         preferred_langs = storage_read_config()['user'].get('languages') or ['eng']
         lang = preferred_langs[0]
 
     index = storage_pool_index()
+    if complexity:
+        audit = complexity_audit(hash_value, lang or '', checks, index, name=helper_identifier_name(identifier))
+        if as_json:
+            helper_print_json(audit['json'])
+        else:
+            print(complexity_render(audit))
+        return
     tree = _tree_build(hash_value, lang or '', set(), index, name=helper_identifier_name(identifier))
     if as_json:
         helper_print_json(tree)
         return
     _tree_print(tree, "", True, True)
+
+
+COMPLEXITY_LARGEST = 5
+COMPLEXITY_NESTING = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With, ast.AsyncWith, ast.Match,
+                      ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda,
+                      ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def complexity_measure(normalized_code: str) -> Dict[str, Any]:
+    """
+    The figures of one function from its stored code: nodes, branches, depth, uses, recursive.
+
+    Raises:
+        ValueError: when a bb.ref is written the way an older bb did, so its dependencies cannot be read
+    """
+    tree = ast.parse(normalized_code)
+    docstrings = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and ast.get_docstring(node, clean=False) is not None:
+            first = node.body[0]
+            docstrings.update(map(id, ast.walk(first)))
+    nodes = branches = 0
+    recursive = False
+    for node in ast.walk(tree):
+        if id(node) in docstrings:
+            continue
+        nodes += 1
+        match node:
+            case ast.If() | ast.IfExp() | ast.For() | ast.AsyncFor() | ast.While() | ast.ExceptHandler() | ast.match_case():
+                branches += 1
+            case ast.BoolOp():
+                branches += len(node.values) - 1
+            case ast.comprehension():
+                branches += 1 + len(node.ifs)
+            case ast.Name() if node.id == '_bb_v_0' and isinstance(node.ctx, ast.Load):
+                recursive = True
+            case ast.Call() if (isinstance(node.func, ast.Attribute) and node.func.attr == 'ref'
+                                and isinstance(node.func.value, ast.Name) and node.func.value.id == 'bb'
+                                and not code_ref_hash(node)):
+                raise ValueError("stored by an older bb, which wrote a hash another way; add the function again")
+
+    def depth(node: ast.AST) -> int:
+        deepest = max((depth(child) for child in ast.iter_child_nodes(node) if id(child) not in docstrings), default=0)
+        return deepest + isinstance(node, COMPLEXITY_NESTING)
+
+    return {'nodes': nodes, 'branches': branches, 'depth': depth(tree) - 1,
+            'dependencies': code_extract_dependencies(normalized_code), 'recursive': recursive}
+
+
+def complexity_audit(func_hash: str, lang: str, checks: bool, index: Dict[str, Any], name: str | None = None) -> Dict[str, Any]:
+    """
+    The audit of bb tree --complexity: every function reached once, in the order it is drawn.
+
+    Walks the exact versions in the stored code (and, with checks, the checks
+    of func_hash). Exits with error, one line, on a function missing from the pool or
+    stored by an older bb.
+    """
+    found: Dict[str, Dict[str, Any]] = {}
+    order: List[str] = []
+
+    def visit(current: str, caller: str | None):
+        if current in found:
+            return
+        if code_detect_schema(current) is None:
+            who = f" (used by {found[caller]['name'] or hash_short(caller, 12)})" if caller else ''
+            print(f"Error: Function missing from the pool: {current}{who}", file=sys.stderr)
+            sys.exit(1)
+        shown, code, names, _ = _tree_load(index, current, lang, caller, name if caller is None else None)
+        label = names.get('_bb_v_0') or hash_short(current, 12)
+        try:
+            figures = complexity_measure(code)
+        except ValueError as problem:
+            print(f"Error: {label} {current}: {problem}", file=sys.stderr)
+            sys.exit(1)
+        found[current] = {'hash': current, 'name': names.get('_bb_v_0'), 'lang': shown, **figures, 'check': False}
+        order.append(current)
+        for dep in figures['dependencies']:
+            visit(dep, current)
+
+    visit(func_hash, None)
+    if checks:
+        for check in object_load_checks(func_hash):
+            visit(check, func_hash)
+            found[check]['check'] = True
+
+    chain: Dict[str, int] = {}
+
+    def longest(current: str) -> int:
+        if current not in chain:
+            chain[current] = 1 + max((longest(dep) for dep in found[current]['dependencies']), default=0)
+        return chain[current]
+
+    roots = [func_hash] + (object_load_checks(func_hash) if checks else [])
+    edges = [{'from': current, 'to': dep} for current in order for dep in found[current]['dependencies']]
+    edges += [{'from': func_hash, 'to': check} for check in roots[1:]]
+    ranked = sorted(order, key=lambda h: (-found[h]['nodes'], -found[h]['branches'], h))
+    totals = {'functions': len(order), 'chain': max(longest(root) for root in roots),
+              'nodes': sum(found[h]['nodes'] for h in order), 'branches': sum(found[h]['branches'] for h in order),
+              'largest': ranked[:COMPLEXITY_LARGEST]}
+    functions = [{**{key: value for key, value in found[h].items() if key != 'dependencies'},
+                  'dependencies': len(found[h]['dependencies'])} for h in order]
+    return {'root': func_hash, 'found': found, 'order': order, 'checks': roots[1:], 'totals': totals,
+            'json': {'root': func_hash, 'functions': functions, 'edges': edges,
+                     'totals': {**totals, 'largest': ranked[:COMPLEXITY_LARGEST]}}}
+
+
+def complexity_render(audit: Dict[str, Any]) -> str:
+    """The audit as the bb tree drawing, a figure line on each function, the totals after."""
+    found = audit['found']
+    lines: List[str] = []
+    seen: Set[str] = set()
+
+    def label(current: str) -> str:
+        item = found[current]
+        figures = f"nodes {item['nodes']}, branches {item['branches']}, depth {item['depth']}, uses {len(item['dependencies'])}"
+        if item['recursive']:
+            figures += ', recursive'
+        text = f"{item['name'] or hash_short(current, 12)}  [{figures}]"
+        if item['check']:
+            text += '  (check)'
+        if current in seen:
+            text += '  (shown above)'
+        return text
+
+    def draw(current: str, prefix: str, last: bool, root: bool):
+        text = label(current)
+        children = [] if current in seen else list(found[current]['dependencies'])
+        if root:
+            lines.append(text)
+        else:
+            lines.append(f"{prefix}{'└── ' if last else '├── '}{text}")
+        seen.add(current)
+        if current == audit['root']:
+            children += audit['checks']
+        for i, dep in enumerate(children):
+            draw(dep, '' if root else prefix + ('    ' if last else '│   '), i == len(children) - 1, False)
+
+    draw(audit['root'], '', True, True)
+    totals = audit['totals']
+    lines += ['', f"Functions: {totals['functions']}", f"Longest chain: {totals['chain']}",
+              f"Nodes: {totals['nodes']}", f"Branches: {totals['branches']}", "Largest:"]
+    for current in totals['largest']:
+        item = found[current]
+        lines.append(f"  {item['name'] or hash_short(current, 12)}  nodes {item['nodes']}, branches {item['branches']}  {current}")
+    return '\n'.join(lines)
 
 
 def _tree_marks(index: Dict[str, Any], func_hash: str, lang: str, caller: Optional[str],
@@ -9424,6 +9607,24 @@ def _tree_print(node: Dict[str, Any], prefix: str, is_last: bool, is_root: bool)
         _tree_print(dep, child_prefix, i == len(deps) - 1, False)
 
 
+def _tree_load(index: Dict[str, Any], func_hash: str, lang: str, caller: str | None = None,
+               name: str | None = None) -> Tuple[str, str, Dict[str, str], str]:
+    """
+    (language shown, normalized code, name mapping, docstring) of a function of the tree, as lang names it.
+
+    caller is the function it is walked from, name the name asked for (the root's).
+    """
+    shown = lang if lang in storage_list_languages(func_hash) else helper_pick_language(func_hash, lang) or ''
+    alias = None
+    if caller is not None:
+        caller_lang = lang if lang in storage_list_languages(caller) else helper_pick_language(caller, lang)
+        alias = index['functions'].get(caller, {}).get('mappings', {}).get(caller_lang, {}).get(
+            'alias_mapping', {}).get(func_hash)
+    mapping_hash = mapping_require(func_hash, shown, name or lineage_name_for(func_hash, shown, alias) or alias)
+    normalized_code, name_mapping, _, docstring = code_load(func_hash, shown, mapping_hash)
+    return shown, normalized_code, name_mapping, docstring
+
+
 def _tree_build(func_hash: str, lang: str, visited: set, index: Dict[str, Any] | None = None,
                 caller: str | None = None, behind: Dict[str, List[str]] | None = None, caller_name: str | None = None,
                 name: str | None = None) -> Dict[str, Any]:
@@ -9439,14 +9640,7 @@ def _tree_build(func_hash: str, lang: str, visited: set, index: Dict[str, Any] |
     if code_detect_schema(func_hash) is None:
         return {'hash': func_hash, 'name': None, 'description': '', 'found': False, 'marks': [],
                 'dependencies': []}
-    shown = lang if lang in storage_list_languages(func_hash) else helper_pick_language(func_hash, lang) or ''
-    alias = None
-    if caller is not None:
-        caller_lang = lang if lang in storage_list_languages(caller) else helper_pick_language(caller, lang)
-        alias = index['functions'].get(caller, {}).get('mappings', {}).get(caller_lang, {}).get(
-            'alias_mapping', {}).get(func_hash)
-    mapping_hash = mapping_require(func_hash, shown, name or lineage_name_for(func_hash, shown, alias) or alias)
-    normalized_code, name_mapping, _, docstring = code_load(func_hash, shown, mapping_hash)
+    shown, normalized_code, name_mapping, docstring = _tree_load(index, func_hash, lang, caller, name)
     node = {
         'hash': func_hash,
         'name': name_mapping.get('_bb_v_0'),
@@ -12399,7 +12593,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('search', 'near'): (command_search_near, 1, 1, {'--limit': 'N', **_CLI_JSON}),
     ('search', 'resolve'): (command_latest, 1, 1, {'--hash': None, **_CLI_JSON}),
     ('history',): (command_history, 0, 1, {}),
-    ('tree',): (command_tree, 1, 1, _CLI_JSON),
+    ('tree',): (command_tree, 1, 1, {'--complexity': None, '--checks': None, **_CLI_JSON}),
     ('caller',): (command_caller, 1, 1, {'--all': None, **_CLI_JSON}),
     ('audit',): (command_audit, 0, 0, _CLI_JSON),
     ('translate',): (command_translate, 2, 3, {
@@ -12609,7 +12803,7 @@ def main_dispatch():
         case ('history',):
             command_history(first)
         case ('tree',):
-            command_tree(first, as_json=as_json)
+            command_tree(first, as_json=as_json, complexity=option('--complexity', False), checks=option('--checks', False))
         case ('caller',):
             command_caller(first, as_json=as_json, every=option('--all', False))
         case ('audit',):
