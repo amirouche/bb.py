@@ -131,11 +131,10 @@ def sort_numbers(numbers):
 
 ### Step 3: Save the fix
 ```bash
-$ bb scratchpad sort_numbers@eng pad.md > /dev/null
-$ PARENT=$(grep -m1 'bb:parent' pad.md | awk '{print $3}')
+$ PARENT=$(EDITOR=cat bb scratchpad sort_numbers@eng | grep -m1 'bb:parent' | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" fix.md > pad.md
-$ bb scratchpad sort_numbers@eng pad.md --comment="keep duplicates" | tail -1
-Scratchpad pad.md: saved sort_numbers
+$ EDITOR="cp pad.md" bb scratchpad sort_numbers@eng --comment="keep duplicates" | tail -1
+Scratchpad: saved sort_numbers
 ```
 
 ### Step 4: Both are behind

@@ -92,7 +92,7 @@ median 2 top 3
 
 # Chapter 2: The Fix
 
-A scratchpad holds functions in one file. We write `sort_numbers` into it, replace the body and add a check that fails on the old code.
+A scratchpad holds functions in one editor window. We write `sort_numbers` into it, replace the body and add a check that fails on the old code.
 
 ## Source Files
 
@@ -122,17 +122,16 @@ def check_sort_keeps_duplicates(sort_numbers):
 ## Workflow
 
 ### Step 3: Save the fix
-A scratchpad written by `bb scratchpad` carries the line naming the version it continues. Here we write it, then put our fixed file over it.
+A scratchpad opened by `bb scratchpad` carries the line naming the version it continues. Here `cat` shows it to read that line, then the editor is replaced by `cp`, which drops our fixed file over it.
 
 ```bash
-$ bb scratchpad sort_numbers@eng pad.md > /dev/null
-$ PARENT=$(grep 'bb:parent' pad.md | awk '{print $3}')
+$ PARENT=$(EDITOR=cat bb scratchpad sort_numbers@eng | grep -m1 'bb:parent' | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" fix.md > pad.md
-$ bb scratchpad sort_numbers@eng pad.md --comment="keep duplicates" | grep -v '^Hash\|^Check:\|^Parent'
+$ EDITOR="cp pad.md" bb scratchpad sort_numbers@eng --comment="keep duplicates" | grep -v '^Hash\|^Check:\|^Parent'
 ── sort_numbers
 PASS check_sort_keeps_duplicates
 1 checks: 1 passed
-Scratchpad pad.md: saved sort_numbers
+Scratchpad: saved sort_numbers
 ```
 
 ### Step 4: Callers did not move
@@ -288,11 +287,10 @@ top 3
 
 ### Step 13: Save the new sort and bring report along
 ```bash
-$ bb scratchpad sort_numbers@eng pad.md > /dev/null
-$ PARENT=$(grep -m1 'bb:parent' pad.md | awk '{print $3}')
+$ PARENT=$(EDITOR=cat bb scratchpad sort_numbers@eng | grep -m1 'bb:parent' | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" again.md > pad.md
-$ bb scratchpad sort_numbers@eng pad.md --comment="sort a copy in place" | grep 'Scratchpad'
-Scratchpad pad.md: saved sort_numbers
+$ EDITOR="cp pad.md" bb scratchpad sort_numbers@eng --comment="sort a copy in place" | grep 'Scratchpad'
+Scratchpad: saved sort_numbers
 $ bb update report@eng --comment="sort a copy in place" | grep 'Updated'
 Updated 3 function(s), deepest first:
 ```
