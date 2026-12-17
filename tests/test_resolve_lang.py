@@ -65,9 +65,9 @@ def test_scratchpad_reads_the_suffix(tmp_path):
     english = hash_of(pool.add('parse', 'def parse(text):\n    """Split."""\n    return text.split("-")\n'))
     assert save(pool, tmp_path, 'year', 'parse@eng', 'eng').returncode == 0
     assert pool.bb('whoami', 'language', 'eng').returncode == 0
-    pad = tmp_path / 'pad.md'
-    written = pool.bb('scratchpad', 'year@eng', str(pad))
+    written = pool.pad('year@eng')
     assert written.returncode == 0, written.stderr
+    text = pool.shown_file.read_text()
 
     # bb add takes the same pick for a suffixed reference
     source = tmp_path / 'again.py'
@@ -76,17 +76,16 @@ def test_scratchpad_reads_the_suffix(tmp_path):
     assert added.returncode == 0, added.stderr
 
     # A pick is given by the bare name, as the draft's notes say
-    pad.write_text(pad.read_text().replace("bb.resolve('parse')", "bb.resolve('parse@eng')"))
-    picked = pool.bb('scratchpad', str(pad), '--preview', f'--pick=parse={english}')
+    text = text.replace("bb.resolve('parse')", "bb.resolve('parse@eng')")
+    picked = pool.pad('year@eng', '--preview', f'--pick=parse={english}', text=text)
     assert picked.returncode == 0, picked.stderr
     assert '(--pick)' in picked.stdout
 
     # A section named NAME@lang in the file's language is saved before its users, even listed after them
-    new = tmp_path / 'new.md'
-    new.write_text('# outer\n\n```python def\nimport bb\ninner = bb.resolve("inner@eng")\n\n\n'
-                   'def outer(t):\n    """Outer."""\n    return inner(t)\n```\n\n'
-                   '# inner\n\n```python def\ndef inner(t):\n    """Inner."""\n    return t\n```\n')
-    shown = pool.bb('scratchpad', str(new), '--preview')
+    new = ('# outer\n\n```python def\nimport bb\ninner = bb.resolve("inner@eng")\n\n\n'
+           'def outer(t):\n    """Outer."""\n    return inner(t)\n```\n\n'
+           '# inner\n\n```python def\ndef inner(t):\n    """Inner."""\n    return t\n```\n')
+    shown = pool.pad('outer@eng', '--preview', text=new)
     assert 'a function of this file, saved first' in shown.stdout, shown.stdout + shown.stderr
-    saved = pool.bb('scratchpad', str(new), '--comment=two')
+    saved = pool.pad('outer@eng', '--comment=two', text=new)
     assert saved.returncode == 0, saved.stdout + saved.stderr

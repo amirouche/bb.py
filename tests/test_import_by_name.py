@@ -28,6 +28,26 @@ class Pool:
         self.draft.write_text(text[:start] + code + text[end:])
         return self.bb('edit', f'{name}@eng', '--comment=change', *args, editor=f'cp {self.draft}')
 
+    def pad(self, *args, text=None):
+        """
+        bb scratchpad ARGS with an editor that records what it is given (self.shown) and, if text is
+        given, replaces it with text: the editor window of a person who changes the scratchpad.
+        """
+        self.shown_file = self.tmp / 'pad-shown.md'
+        self.shown_file.unlink(missing_ok=True)
+        replace = self.tmp / 'pad-text.md'
+        replace.unlink(missing_ok=True)
+        if text is not None:
+            replace.write_text(text)
+        done = self.bb('scratchpad', *args, editor=f'sh -c \'cp "$0" {self.shown_file}; '
+                                                     f'if [ -f {replace} ]; then cp {replace} "$0"; fi\'')
+        return done
+
+    def shown(self, *args):
+        """The scratchpad bb would open in the editor for these names (nothing is saved)."""
+        self.bb('scratchpad', *args, editor=f'sh -c \'cp "$0" {self.tmp / "pad-view.md"}; exit 1\'')
+        return (self.tmp / 'pad-view.md').read_text()
+
     def add(self, name, code):
         source = self.tmp / f'{name}_eng.py'
         source.write_text(code)

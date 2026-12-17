@@ -25,9 +25,7 @@ def shown(pool, identifier):
 
 def preview(pool, tmp_path, body, *options, identifier='app@eng'):
     """The implementation block of the scratchpad `bb scratchpad --preview` prints, and what it said besides."""
-    pad = tmp_path / 'pad.md'
-    pad.write_text(f'# app\n\n## Implementation\n\n```python def\n{body}```\n')
-    done = pool.bb('scratchpad', identifier, str(pad), '--preview', *options)
+    done = pool.pad(identifier, '--preview', *options, text=f'# app\n\n## Implementation\n\n```python def\n{body}```\n')
     assert done.returncode == 0, done.stderr
     block = done.stdout.split('```python def\n')[1].split('```')[0]
     return dated(block), done.stderr
@@ -170,11 +168,10 @@ def test_preview_says_what_saving_would_refuse_and_why(tmp_path):
 def test_a_function_the_same_file_creates_is_said_to_be_saved_first(tmp_path):
     pool = Pool(tmp_path)
     assert pool.bb('whoami', 'language', 'eng').returncode == 0
-    pad = tmp_path / 'pad.md'
-    pad.write_text('# outer\n\n```python def\nimport bb\ninner = bb.resolve("inner")\nother = bb.resolve("inner@fra")\n\n\n'
+    text = ('# outer\n\n```python def\nimport bb\ninner = bb.resolve("inner")\nother = bb.resolve("inner@fra")\n\n\n'
                    'def outer(t):\n    """O."""\n    return inner(t)\n```\n\n'
                    '# inner\n\n```python def\ndef inner(t):\n    """I."""\n    return t\n```\n')
-    done = pool.bb('scratchpad', str(pad), '--preview')
+    done = pool.pad('outer@eng', '--preview', text=text)
     assert done.returncode == 0, done.stderr
     assert '# bb: inner: a function of this file, saved first\ninner = bb.resolve("inner")\n' in done.stdout
     assert '# bb: no function called inner in fra: saving is refused\nother = ' in done.stdout

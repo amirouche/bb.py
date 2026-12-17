@@ -273,9 +273,8 @@ def test_a_new_reference_to_a_removed_name_is_refused_saying_who_removed_it(tmp_
 
     assert refused.returncode == 1
     assert refused.stderr.endswith(f"  line 2: no function called 'leaf' in eng (nor in your other languages)\n    {said}\n")
-    pad = tmp_path / 'pad.md'
-    pad.write_text(f'# app\n\n## Implementation\n\n```python def\n{user("app", "leaf", "leaf(n)")}```\n')
-    preview = pool.bb('scratchpad', 'app@eng', str(pad), '--preview')
+    text = f'# app\n\n## Implementation\n\n```python def\n{user("app", "leaf", "leaf(n)")}```\n'
+    preview = pool.pad('app@eng', '--preview', text=text)
     assert ('# bb: no function called leaf in eng (nor in your other languages): saving is refused\n'
             f'# bb: {said}\nleaf = bb.resolve("leaf")\n') in preview.stdout
 
