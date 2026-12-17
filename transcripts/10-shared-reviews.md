@@ -49,7 +49,7 @@ Her approval is saved privately, and published as a signed review.
 $ env BB_STATE_DIRECTORY=alice bb add show_double_eng.py@eng
 Hash: 0xsha256x622a6c87530d8dac589db37c98dc6608cff82ae935ef0805d5d354ac4b731ee8
 Mapping hash: 0xsha256xe4a7d7fc4518a5be3416d1909fd59a624c85f3f5a8a06cf854210c463cfa3d2d
-$ yes | env BB_STATE_DIRECTORY=alice bb review do show_double@eng --comment="Read it" | grep "✓"
+$ yes | env BB_STATE_DIRECTORY=alice bb review do show_double@eng --message="Read it" | grep "✓"
 Security: is it safe to run (no unexpected files, network, subprocess, eval)? [y/n/q]: Correctness: does it do what its name and documentation say? [y/n/q]: Readability: can the next reader understand and maintain it? [y/n/q]: Performance: is its cost in time and memory reasonable for what it does? [y/n/q]: ✓ Function approved and signed review published.
 ```
 
@@ -141,7 +141,7 @@ Error: Refusing to run code you have not reviewed (1 function(s) to approve).
 | Command | Purpose |
 |---------|---------|
 | `bb whoami signing-key PATH` | Sign your reviews with this SSH key (PATH.pub next to it) |
-| `bb review do X --comment=COMMENT` | Answer for security, correctness, readability and performance: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
+| `bb review do X --message=MESSAGE` | Answer for security, correctness, readability and performance: yes to all approves, a no rejects (`r`) or skips (`s`); with a key, publishes a signed review naming what was acknowledged |
 | `bb review list X` | Every review of X, newest first, each with its id (`bb history 0xsha256x...` shows one): `current` (the latest of a trusted key, which counts), `earlier` (a trusted key's older one), or `hint` (untrusted or invalid, never counts) |
 | `bb trust publish` | Add yourself to the shared list of peers |
 | `bb trust import` | Copy peers from the shared list into yours, one by one |
