@@ -262,9 +262,7 @@ def test_a_term_through_scratchpad(tmp_path):
     pool = Pool(tmp_path)
     func = hash_of(add(pool, tmp_path, CHARGE))
     money = sense(pool, 'amount@eng', 'A sum of money.')
-    pad = tmp_path / 'pad.md'
-    pool.bb('scratchpad', 'charge@eng', str(pad))
-    saved = pool.bb('scratchpad', 'charge@eng', str(pad), f'--term=amount={money}', '--comment=link')
+    saved = pool.pad('charge@eng', f'--term=amount={money}', '--comment=link')
     assert saved.returncode == 0, saved.stderr
     assert {'amount': money} in terms_of(tmp_path, func)
 

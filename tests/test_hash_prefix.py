@@ -159,7 +159,7 @@ def test_a_hash_without_0x_is_refused_and_nothing_is_written(tmp_path):
                      ['worklog', 'new', f'{bare}@eng', '--message=no'],
                      ['worklog', 'new', f'{bare}@eng@{mapping_hash}', '--message=no'],
                      ['refactor', bare, full, full], ['search', 'query', '--uses=' + bare], ['remove', bare],
-                     ['scratchpad', f'{bare}@eng', str(tmp_path / 'pad.md')]):
+                     ['scratchpad', f'{bare}@eng']):
             refused = pool.bb(*args)
             assert refused.returncode == 1 and f'with 0x: {full}' in refused.stderr, (args, refused.stderr)
     refused = pool.bb('show', f'{full}@eng@{mapping_hash[2:]}')

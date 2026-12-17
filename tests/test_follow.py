@@ -520,13 +520,12 @@ def test_a_pick_for_a_name_nothing_searches_for_is_refused(tmp_path):
     assert pool.bb('search', 'resolve', 'opening@eng', '--hash').stdout.split() == [opening]
     assert 'Open on working days' in pool.bb('show', 'opening@eng').stdout
     # bb scratchpad gives its picks to every section: one is enough to use it, none is refused
-    pad = tmp_path / 'pad.md'
-    pool.bb('scratchpad', 'is_weekend@eng', 'opening@eng', str(pad))
-    pad.write_text(pad.read_text().replace('Open on working days', 'Open when people work'))
-    unused = pool.bb('scratchpad', 'is_weekend@eng', 'opening@eng', str(pad), '--comment=words', f'--pick=weekend={bb.hash_short(weekend, 12)}')
+    pair = ('is_weekend@eng', 'opening@eng')
+    text = pool.shown(*pair).replace('Open on working days', 'Open when people work')
+    unused = pool.pad(*pair, '--comment=words', f'--pick=weekend={bb.hash_short(weekend, 12)}', text=text)
     assert unused.returncode == 1 and 'Nothing saved' in unused.stderr
     assert 'Open on working days' in pool.bb('show', 'opening@eng').stdout
-    used = pool.bb('scratchpad', 'is_weekend@eng', 'opening@eng', str(pad), '--comment=words', f'--pick=is_weekend={bb.hash_short(weekend, 12)}')
+    used = pool.pad(*pair, '--comment=words', f'--pick=is_weekend={bb.hash_short(weekend, 12)}', text=text)
     assert used.returncode == 0 and 'saved opening' in used.stdout, used.stdout + used.stderr
 
 
@@ -535,19 +534,16 @@ def test_show_says_what_saving_a_draft_would_do_and_saves_nothing(tmp_path):
     one = hash_of(pool.add('is_weekend', WEEKEND.format(days='(5, 6)')))
     opening = hash_of(pool.add('opening', BY_NAME.format(name='opening')))
     two = hash_of(fork(pool, tmp_path, 'is_weekend@eng', WEEKEND.format(days='(4, 5)'), 'Friday and Saturday'))
-    pad = tmp_path / 'pad.md'
-    # Before the file exists: what would be written, and nothing is
-    first = pool.bb('scratchpad', 'opening@eng', str(pad), '--preview')
-    assert first.returncode == 0 and first.stdout.startswith('# opening') and not pad.exists()
-    assert pool.bb('scratchpad', 'opening@eng', str(pad)).returncode == 0
-    assert pad.read_text() == first.stdout
+    # Unchanged, it shows the draft bb edit would write; nothing is saved
+    first = pool.pad('opening@eng', '--preview')
+    assert first.returncode == 0 and first.stdout.startswith('# opening')
     # A reference the function has keeps to what it follows; a new one to a shared name needs a pick;
     # a name another section creates is found there; a name nobody has is refused
-    pad.write_text(pad.read_text() + '\n# closing\n\n## Implementation\n\n```python def\nimport bb\n'
-                   'is_weekend = bb.resolve("is_weekend")\nlate = bb.resolve("late")\ngone = bb.resolve("gone")\n\n\n'
-                   'def closing(day):\n    """Closed on days of rest."""\n    return is_weekend(day) or late(day) or gone(day)\n```\n'
-                   '\n# late\n\n## Implementation\n\n```python def\ndef late(day):\n    """Too late."""\n    return day > 6\n```\n')
-    shown = pool.bb('scratchpad', 'opening@eng', str(pad), '--preview')
+    text = (pool.shown('opening@eng') + '\n# closing\n\n## Implementation\n\n```python def\nimport bb\n'
+            'is_weekend = bb.resolve("is_weekend")\nlate = bb.resolve("late")\ngone = bb.resolve("gone")\n\n\n'
+            'def closing(day):\n    """Closed on days of rest."""\n    return is_weekend(day) or late(day) or gone(day)\n```\n'
+            '\n# late\n\n## Implementation\n\n```python def\ndef late(day):\n    """Too late."""\n    return day > 6\n```\n')
+    shown = pool.pad('opening@eng', '--preview', text=text)
     assert shown.returncode == 0, shown.stderr
     kept, new = shown.stdout.split('# closing')
     assert f'# bb: is_weekend: saved on {bb.hash_short(one, 12)}... (the one it follows)' in kept
@@ -559,17 +555,17 @@ def test_show_says_what_saving_a_draft_would_do_and_saves_nothing(tmp_path):
     assert 'Nothing saved (--preview)' in shown.stderr and 'Not ready: is_weekend' in shown.stderr
     assert 'Not ready: gone' in shown.stderr and 'late' not in shown.stderr
     # What it prints is a scratchpad: shown again, its own notes are replaced, not piled up
-    pad.write_text(shown.stdout.replace('gone = bb.resolve("gone")\n', '').replace(' or gone(day)', ''))
-    picked = pool.bb('scratchpad', 'opening@eng', str(pad), '--preview', f'--pick=is_weekend={bb.hash_short(two, 12)}')
+    text = shown.stdout.replace('gone = bb.resolve("gone")\n', '').replace(' or gone(day)', '')
+    picked = pool.pad('opening@eng', '--preview', f'--pick=is_weekend={bb.hash_short(two, 12)}', text=text)
     assert picked.returncode == 0 and picked.stdout.count('saving needs a --pick') == 0
     assert picked.stdout.count(f'# bb: is_weekend: saved on {bb.hash_short(two, 12)}... (--pick)') == 2
     assert f'{bb.hash_short(two, 12)}...  this one' in picked.stdout and 'saving it as shown asks nothing' in picked.stderr
     # Nothing was saved by any of it; a typo in a pick is refused as at save
     assert pool.bb('search', 'resolve', 'closing@eng').returncode == 1 and pool.bb('search', 'resolve', 'late@eng').returncode == 1
     assert pool.bb('search', 'resolve', 'opening@eng', '--hash').stdout.split() == [opening]
-    assert pool.bb('scratchpad', 'opening@eng', str(pad), '--preview', f'--pick=weekend={bb.hash_short(two, 12)}').returncode == 1
+    assert pool.pad('opening@eng', '--preview', f'--pick=weekend={bb.hash_short(two, 12)}', text=text).returncode == 1
     # And the save it prepared goes through: closing on the fork, opening where it was
-    saved = pool.bb('scratchpad', 'opening@eng', str(pad), '--comment=closing', f'--pick=is_weekend={bb.hash_short(two, 12)}')
+    saved = pool.pad('opening@eng', '--comment=closing', f'--pick=is_weekend={bb.hash_short(two, 12)}', text=text)
     assert saved.returncode == 0, saved.stdout + saved.stderr
     assert two in pool.bb('show', 'closing@eng').stdout or f'follows {bb.hash_short(two, 12)}' in pool.bb('show', 'closing@eng').stdout
 

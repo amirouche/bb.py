@@ -36,8 +36,8 @@ WRITE
     --no-glossary             link no new name to a sense
     --dangerously-unreviewed  run imported functions nobody reviewed
 
-  bb scratchpad [NAME@LANG...] FILE       FILE: write it, then save it
-    --tree=NAME@LANG          add NAME and everything it uses
+  bb scratchpad NAME@LANG...              edit several functions in one editor window
+    --tree                    add everything each function uses
     --comment=TEXT            comment on every version saved
     --preview                 save nothing: show the --pick and --term choices
     --pick=NAME=0xHASH        the function NAME means; repeatable
@@ -10831,102 +10831,54 @@ def scratchpad_compact_report(report: str) -> str:
     return ''.join(lines)
 
 
-def command_scratchpad(identifiers: List[str], file: str, comment: str | None = None, tree: str | None = None,
-                       unreviewed: bool = False, picks: Dict[str, str] | None = None,
-                       show: bool = False, term_picks: Dict[str, Optional[str]] | None = None, glossary: bool = True):
+def scratchpad_write(names: List[str], work: Path) -> str:
     """
-    Edit several functions in one markdown file, then save every one that changed.
+    The scratchpad text of the functions names (NAME@lang, one language), each as bb edit writes it.
 
-    The file is bb edit files one after another, each starting at its own
-    `# name` heading: Implementation (with its bb:parent line and
-    documentation) and Checks. When FILE is missing, bb writes every named
-    function into it, in the order given (--tree=NAME@lang adds NAME and
-    everything it uses, top down as bb tree shows them), and saves nothing.
-    When FILE exists, bb saves each section as bb edit would: unchanged
-    sections are skipped, a section added under a new `# name` is created,
-    a section removed is simply not saved. A function is saved before the
-    sections that use it (bb.resolve), and saving stops at the first
-    section that cannot be saved (a stale draft, a failing check), saying
-    what was saved and what was not. bb then rewrites FILE: saved sections
-    in stored form, the others as they were. One language per scratchpad.
-
-    The file reads as one text, so a name bound at the top level of a
-    section means one thing in all of them: importing `path` from os in
-    one section and from sys in another, or importing a module under the
-    name of a function of the file, is refused before anything is saved
-    (and no single section may bind a name twice either, see bb edit).
-
-    --preview saves nothing, writes nothing and runs nothing: it prints the
-    scratchpad as a save would read it, to prepare one. Before FILE
-    exists, that is what bb would write into it. Once it exists, it is
-    FILE with `# bb:` lines above each NAME = bb.resolve("NAME") saying
-    which function the reference would be saved on and why, the others
-    answering to the name with the --pick for each, and where saving
-    would be refused, why (see bb edit --preview). --pick is taken into
-    account: read the candidates, choose, show again with the picks,
-    then save with them. The scratchpad goes to standard output, a
-    summary (names that still need a --pick, stale sections) to standard
-    error; the exit status is 0 whenever FILE could be read.
-
-    ```
-    bb scratchpad pages.md --preview                         # what saving pages.md would do
-    bb scratchpad pages.md --preview --pick=money=0x3c26fcb1   # and with that choice
-    bb scratchpad login_page@eng register_page@eng pages.md   # writes pages.md
-    bb scratchpad login_page@eng register_page@eng pages.md --comment="sign-up pages"   # saves it
-    bb scratchpad --tree=checkout_page@eng checkout.md   # a page and all it uses
-    ```
+    A check of a function in the list is written under that function's
+    ## Checks only, not as a section of its own.
     """
-    names = list(identifiers)
+    attached = set()
     for identifier in names:
-        helper_refuse_bare_hash(identifier.split('@')[0])
-    if tree:
-        names = scratchpad_tree_names(tree) + [n for n in names if n not in scratchpad_tree_names(tree)]
+        heads, _, _ = helper_resolve_heads(*identifier.split('@'))
+        attached |= {check for head in heads for check in object_load_checks(head)}
+    skipped = []
+    for identifier in list(names):
+        heads, _, _ = helper_resolve_heads(*identifier.split('@'))
+        if heads and all(h in attached for h in heads):
+            skipped.append(identifier.split('@')[0])
+    names = [n for n in names if n.split('@')[0] not in skipped]
+    if skipped:
+        print(f"Note: {', '.join(skipped)} are checks of functions in the scratchpad: they are written "
+              f"under those functions' ## Checks, not as sections of their own.")
+    parts = []
+    for identifier in names:
+        draft = work / f"{identifier.split('@')[0]}.md"
+        with contextlib.redirect_stdout(io.StringIO()):
+            command_edit(identifier, file=str(draft))
+        parts.append(draft.read_text(encoding='utf-8').rstrip('\n') + '\n')
+    return '\n'.join(parts)
+
+
+def scratchpad_save(names: List[str], file: str, comment: str | None = None,
+                    unreviewed: bool = False, picks: Dict[str, str] | None = None,
+                    show: bool = False, term_picks: Dict[str, Optional[str]] | None = None, glossary: bool = True):
+    """
+    Save every section of the scratchpad file that changed (or, with show, preview that save).
+
+    Each section is saved as bb edit would: unchanged sections are
+    skipped, a section added under a new `# name` is created, a section
+    removed is simply not saved. A function is saved before the sections
+    that use it (bb.resolve), and saving stops at the first section that
+    cannot be saved (a stale draft, a failing check), saying what was
+    saved and what was not. The file is then rewritten: saved sections
+    in stored form, the others as they were.
+    """
     langs = {n.rsplit('@', 1)[1] for n in names if '@' in n}
-    if any('@' not in n for n in names) or len(langs) > 1:
-        print("Error: name every function with one language, e.g. bb scratchpad a@eng b@eng FILE "
-              "(one language per scratchpad)", file=sys.stderr)
-        sys.exit(1)
-    if show and comment is not None:
-        print("Error: --preview saves nothing: it goes without --comment", file=sys.stderr)
-        sys.exit(1)
-    if not names and not os.path.exists(file):
-        print("Error: name the functions to write into the scratchpad", file=sys.stderr)
-        sys.exit(1)
     lang = langs.pop() if langs else None
     work = Path(tempfile.mkdtemp(prefix='bb-scratchpad-'))
 
     try:
-        if not os.path.exists(file):
-            # A check of a function in the file is written under that function's ## Checks only
-            attached = set()
-            for identifier in names:
-                heads, _, _ = helper_resolve_heads(*identifier.split('@'))
-                attached |= {check for head in heads for check in object_load_checks(head)}
-            skipped = []
-            for identifier in list(names):
-                heads, _, _ = helper_resolve_heads(*identifier.split('@'))
-                if heads and all(h in attached for h in heads):
-                    skipped.append(identifier.split('@')[0])
-            names = [n for n in names if n.split('@')[0] not in skipped]
-            if skipped:
-                print(f"Note: {', '.join(skipped)} are checks of functions in the file: they are written "
-                      f"under those functions' ## Checks, not as sections of their own.")
-            parts = []
-            for identifier in names:
-                draft = work / f"{identifier.split('@')[0]}.md"
-                with contextlib.redirect_stdout(io.StringIO()):
-                    command_edit(identifier, file=str(draft))
-                parts.append(draft.read_text(encoding='utf-8').rstrip('\n') + '\n')
-            if show:
-                print('\n'.join(parts), end='')
-                print(f"Nothing saved, nothing written (--preview): without it, this goes into {file}.", file=sys.stderr)
-                return
-            with open(file, 'w', encoding='utf-8') as f:
-                f.write('\n'.join(parts))
-            print(f"Wrote {file} with {len(parts)} function(s): {', '.join(n.split('@')[0] for n in names)}. "
-                  f"Change it, then run the same command again to save it.")
-            return
-
         try:
             sections = scratchpad_split(Path(file).read_text(encoding='utf-8'))
         except ValueError as e:
@@ -11060,7 +11012,7 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str | None = 
                 errors = io.StringIO(''.join(line for line in errors.getvalue().splitlines(True)
                                              if not line.startswith('Not saved: fix ')))
                 print(errors.getvalue().replace(str(draft), where).replace(
-                    f"bb edit {name}@{lang} NEW_FILE", f"bb scratchpad {' '.join(n for n in names) or name + '@' + lang} NEW_FILE"),
+                    f"bb edit {name}@{lang} NEW_FILE", f"bb scratchpad {' '.join(n for n in names) or name + '@' + lang}"),
                     end='', file=sys.stderr)
             if failed:
                 break
@@ -11079,9 +11031,108 @@ def command_scratchpad(identifiers: List[str], file: str, comment: str | None = 
             kept = f"{failed} and those" if untouched else failed
             print(f"Stopped at {failed}: {summary}{rest}. {file} keeps your text for {kept}.", file=sys.stderr)
             sys.exit(1)
-        print(f"Scratchpad {file}: {summary}")
+        print(f"Scratchpad: {summary}")
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def command_scratchpad(identifiers: List[str], comment: str | None = None, tree: bool = False,
+                       unreviewed: bool = False, picks: Dict[str, str] | None = None,
+                       show: bool = False, term_picks: Dict[str, Optional[str]] | None = None, glossary: bool = True):
+    """
+    Edit several functions in one editor window, then save every one that changed.
+
+    Name the functions as NAME@lang, all in one language. bb writes them
+    into one markdown file, bb edit files one after another, each starting
+    at its own `# name` heading: Implementation (with its bb:parent line
+    and documentation) and Checks. It opens $EDITOR on it (then $VISUAL,
+    then vi). When the editor closes, bb saves each section as bb edit
+    would: unchanged sections are skipped, a section added under a new
+    `# name` is created, a section removed is simply not saved. A
+    function is saved before the sections that use it (bb.resolve), and
+    saving stops at the first section that cannot be saved (a stale
+    draft, a failing check), saying what was saved and what was not. At a
+    terminal bb then offers to open the editor again; otherwise your text
+    is kept in $BB_DIRECTORY/edit/ and its path is printed.
+
+    --tree adds to each function everything it uses, top down as bb tree
+    shows them, so the whole call tree opens in the editor. It takes no
+    value: the names are the ones given as arguments.
+
+    The file reads as one text, so a name bound at the top level of a
+    section means one thing in all of them: importing `path` from os in
+    one section and from sys in another, or importing a module under the
+    name of a function of the file, is refused before anything is saved
+    (and no single section may bind a name twice either, see bb edit).
+
+    --preview saves nothing and runs nothing: the editor opens as usual,
+    then bb prints the scratchpad as a save would read it, with `# bb:`
+    lines above each NAME = bb.resolve("NAME") saying which function the reference
+    would be saved on and why, the others answering to the name with the
+    --pick for each, and where saving would be refused, why (see bb edit
+    --preview). --pick is taken into account: read the candidates,
+    choose, show again with the picks, then save with them. The
+    scratchpad goes to standard output, a summary (names that still need a
+    --pick, stale sections) to standard error.
+
+    ```
+    bb scratchpad login_page@eng register_page@eng              # edit both, save what changed
+    bb scratchpad login_page@eng register_page@eng --comment="sign-up pages"
+    bb scratchpad --tree checkout_page@eng                      # a page and all it uses
+    bb scratchpad checkout_page@eng --preview --pick=money=0x3c26fcb1
+    ```
+    """
+    names: List[str] = []
+    for identifier in identifiers:
+        helper_refuse_bare_hash(identifier.split('@')[0])
+        for name in (scratchpad_tree_names(identifier) if tree else [identifier]):
+            if name not in names:
+                names.append(name)
+    langs = {n.rsplit('@', 1)[1] for n in names if '@' in n}
+    if any('@' not in n for n in names) or len(langs) > 1:
+        print("Error: name every function with one language, e.g. bb scratchpad a@eng b@eng "
+              "(one language per scratchpad)", file=sys.stderr)
+        sys.exit(1)
+    if show and comment is not None:
+        print("Error: --preview saves nothing: it goes without --comment", file=sys.stderr)
+        sys.exit(1)
+    work = Path(tempfile.mkdtemp(prefix='bb-scratchpad-'))
+    try:
+        text = scratchpad_write(names, work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    # Kept next to the pool, so an abandoned scratchpad is easy to find again
+    edit_dir = storage_get_bb_directory() / 'edit'
+    edit_dir.mkdir(parents=True, exist_ok=True)
+    fd, path = tempfile.mkstemp(prefix='scratchpad-', suffix='.md', dir=edit_dir)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.write(text)
+    while True:
+        try:
+            helper_run_editor(path)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            print(f"Nothing saved. Your scratchpad is kept in {path}", file=sys.stderr)
+            sys.exit(1)
+        if show:
+            try:
+                scratchpad_save(names, path, picks=picks, show=True, term_picks=term_picks, glossary=glossary)
+            finally:
+                os.unlink(path)
+            return
+        try:
+            scratchpad_save(names, path, comment=comment, unreviewed=unreviewed, picks=picks,
+                            term_picks=term_picks, glossary=glossary)
+        except SystemExit as stop:
+            if not stop.code:
+                break
+            # Only offer another round when someone is at the terminal
+            if not sys.stdin.isatty() or not helper_ask_yes("Edit again?"):
+                print(f"Your scratchpad is kept in {path}", file=sys.stderr)
+                raise
+            continue
+        break
+    os.unlink(path)
 
 
 def refactor_save(old_hash: str, new_hash: str, new_code: str, checks: List[str], comment: str,
@@ -12014,7 +12065,7 @@ Writing functions for the pool:
     lists a `--pick=name=0xHASH` per candidate (the first characters of
     the hash are enough; a fork says what it left and why). `bb add`,
     `bb edit` and `bb scratchpad` take --pick; bb scratchpad never asks.
-    To choose before saving, `bb scratchpad FILE --preview` (or `bb edit
+    To choose before saving, `bb scratchpad NAME@lang... --preview` (or `bb edit
     NAME FILE --preview`) saves nothing and prints the draft with, above
     each bb.resolve, the function it would be saved on and the --pick
     for every other one; add --pick to read a choice back.
@@ -12187,19 +12238,20 @@ Writing functions for the pool:
           assert parse(' 1 200.00 ') == 120000
       ```
 
-- `bb scratchpad a@lang b@lang FILE` does the same for several functions
-  in one file: the sections are edit files one after another, each from
-  its own `# name` heading. When FILE is missing bb writes them all
-  (`--tree=name@lang` adds a function and everything it uses); when it
-  exists, bb saves every section that changed, functions before the
-  sections that use them, and stops at the first that cannot be saved.
+- `bb scratchpad a@lang b@lang` does the same for several functions
+  in one editor window: the sections are edit files one after another,
+  each from its own `# name` heading. It opens $EDITOR on all of them
+  (`--tree` adds to each function everything it uses, so the whole call
+  tree opens); when the editor closes, bb saves every section that
+  changed, functions before the sections that use them, and stops at
+  the first that cannot be saved (at a terminal it offers to open the
+  editor again, else your text is kept in $BB_DIRECTORY/edit/).
   Then `bb update app@lang` brings app and everything between it and
   the saved functions up to date.
   Add a function by adding a `# new_name` section (a section that is only
   a ```python def block needs no `## Implementation` heading). Edit related functions
-  together this way rather than one draft each. Saving an existing file
-  needs no names (`bb scratchpad FILE --comment=why`): its language is the first of
-  your `bb whoami` languages unless a NAME@lang says otherwise.
+  together this way rather than one draft each. Without a terminal, point
+  EDITOR at a program that rewrites the file it is given.
 - Context: `bb tree name@lang` shows what a function uses, down to the
   leaves, with each one's docstring, and marks what is `[out of date]`,
   `[behind]`, `[pinned]` or `[newer in ..., not yet translated ...]`; `bb caller
@@ -12383,7 +12435,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('edit',): (command_edit, 1, 2, {'--comment': 'TEXT', '--preview': None, '--fork': None,
                                      '--no-ask': None, '--dangerously-unreviewed': None,
                                      **_CLI_SAVE}),
-    ('scratchpad',): (command_scratchpad, 1, None, {'--tree': 'NAME@LANG', '--comment': 'TEXT', '--preview': None,
+    ('scratchpad',): (command_scratchpad, 1, None, {'--tree': None, '--comment': 'TEXT', '--preview': None,
                                                     '--dangerously-unreviewed': None,
                                                     **_CLI_SAVE}),
     ('worklog', 'new'): (command_worklog_new, 0, None, {'--message': 'TEXT'}),
@@ -12573,7 +12625,7 @@ def main_dispatch():
                          term_picks=term_picks, glossary=glossary)
         case ('scratchpad',):
             term_picks = glossary_parse_terms(option('--term'))
-            command_scratchpad(arguments[:-1], arguments[-1], comment=comment, tree=option('--tree'),
+            command_scratchpad(arguments, comment=comment, tree=option('--tree', False),
                                unreviewed=unreviewed,
                                picks=helper_parse_picks(option('--pick')), show=option('--preview', False),
                                term_picks=term_picks, glossary=glossary)
