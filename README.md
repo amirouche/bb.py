@@ -106,7 +106,7 @@ bb init                        # create your pool
 bb whoami name Ada             # also: email, language
 bb add hello.py@eng            # save it
 bb show hello@eng              # read it back
-bb review do hello@eng         # approve it: answer y four times
+bb review do hello@eng         # approve it: answer y four times, then Enter
 bb run hello@eng world         # hello world
 ```
 
