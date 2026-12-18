@@ -54,15 +54,20 @@ def reviews(func):
 
 
 @needs_ssh_keygen
-def test_the_message_is_written_in_the_editor_before_the_first_function_and_goes_into_every_review(reviewer, monkeypatch, tmp_path):
+def test_the_message_is_written_in_the_editor_after_the_last_question_and_goes_into_every_review(reviewer, monkeypatch, tmp_path):
     _become(monkeypatch, tmp_path, 'alice')
     opened = editor(monkeypatch, tmp_path, 'audit before 0.9\nread on the train\n# not kept\n')
     one, two = add(tmp_path, ONE, 'one'), add(tmp_path, TWO, 'two')
     reviewer(*['y'] * 8)
+    asked_when_editor_opened = []
+    real = bb.review_ask_message
+    monkeypatch.setattr(bb, 'review_ask_message',
+                        lambda *a: asked_when_editor_opened.append(len(reviewer.asked)) or real(*a))
 
     bb.command_review(two)
 
     assert len(reviewer.asked) == 8  # the editor is not an input() question
+    assert asked_when_editor_opened == [8]  # it opens once, after every question
     assert '  one (eng)' in opened.read_text(encoding='utf-8') and '  two (eng)' in opened.read_text(encoding='utf-8')
     for func in (one, two):
         [record] = reviews(func)
