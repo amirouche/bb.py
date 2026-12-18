@@ -34,7 +34,7 @@ WRITE
     --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
     --no-ask                  never ask: refuse and list the choices
     --no-glossary             link no new name to a sense
-    --dangerously-unreviewed  run imported functions nobody reviewed
+    --dangerously-unreviewed  run checks on imports you neither saved nor reviewed
 
   bb scratchpad NAME@LANG...              edit several functions in one editor window
     --tree                    add everything each function uses
@@ -159,7 +159,8 @@ MAINTAIN
 
   bb remove FUNCTION                      end a name, or every name of it
     --comment=TEXT            why it is removed
-  bb skills                               print the reference for AI agents
+  bb skills [TOPIC...]                    what an agent needs: how-tos, commands, transcripts
+    --all                     everything but the transcripts, at once
 
 TERMS
 
@@ -179,7 +180,8 @@ ENVIRONMENT
   BB_STATE_DIRECTORY  your private state: config, approvals, trusted peers
                       [default: ~/.local/state/bb]
   BB_OTS              the OpenTimestamps client bb anchor runs [default: ots]
-  EDITOR              the editor bb edit and bb worklog open
+  EDITOR              the editor bb edit, bb scratchpad, bb worklog and
+                      bb review do open [default: $VISUAL, then vi]
 
 Only review decides what may run. Signing and anchoring do not.
 """
@@ -201,6 +203,7 @@ import subprocess
 import sys
 import struct
 import symtable
+import sysconfig
 import shutil
 import tempfile
 import time
@@ -6978,10 +6981,11 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
     """
     Add a translation for an existing function.
 
-    Accepts a hash or function name with required @lang suffix for source language.
-    Prompts for new variable names and docstring in target language.
+    FUNCTION needs @lang, the language translated from. Without FILE,
+    bb asks for each name and the docstring, one line each on standard
+    input; input that ends before them all saves nothing.
 
-    With FILE, no prompts: when FILE is missing, bb writes the function
+    With FILE, nothing is asked: when FILE is missing, bb writes the function
     there with a line to fill in for each name (and each pool function it
     names), and sections for the docstring and documentation, and saves
     nothing; when FILE exists, bb saves it as the target language's
@@ -6995,10 +6999,10 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
     Translating under another name renames the one name that came from
     the same source name; otherwise it adds a name.
 
-    Examples:
-        bb translate 0xabc123@eng fra
-        bb translate compute_pi@eng fra
-        bb translate compute_pi@eng fra compute_pi.fra.md   # write, fill in, run again to save
+    ```
+    bb translate calculer_pi@fra kab calculer_pi.kab.md   # write, fill in, run again to save
+    bb translate 0x3c26fcb1@fra kab
+    ```
     """
     # @lang is required for translate (source language)
     if '@' not in identifier_with_lang:
@@ -7063,22 +7067,26 @@ def command_translate(identifier_with_lang: str, target_lang: str, recursive: bo
     print()
 
     name_mapping_target = {}
+    try:
+        # Translate each name
+        for norm_name, orig_name in sorted(name_mapping_source.items()):
+            while True:
+                target_name = input(f"Translate '{orig_name}' ({norm_name}): ").strip()
+                if target_name:
+                    name_mapping_target[norm_name] = unicodedata.normalize('NFKC', target_name)
+                    break
+                else:
+                    print("  Name cannot be empty. Please try again.")
 
-    # Translate each name
-    for norm_name, orig_name in sorted(name_mapping_source.items()):
-        while True:
-            target_name = input(f"Translate '{orig_name}' ({norm_name}): ").strip()
-            if target_name:
-                name_mapping_target[norm_name] = unicodedata.normalize('NFKC', target_name)
-                break
-            else:
-                print("  Name cannot be empty. Please try again.")
-
-    # Translate docstring
-    print()
-    print(f"Source docstring:\n{docstring_source}")
-    print()
-    target_docstring = input(f"Target docstring ({target_lang}): ").strip()
+        # Translate docstring
+        print()
+        print(f"Source docstring:\n{docstring_source}")
+        print()
+        target_docstring = input(f"Target docstring ({target_lang}): ").strip()
+    except EOFError:
+        print(f"\nError: the input ended before every name was given. Nothing saved. Without a terminal, "
+              f"write them in a file: bb translate {identifier_with_lang} {target_lang} FILE", file=sys.stderr)
+        sys.exit(1)
 
     # Use the same alias mapping (hash-based imports are language-independent)
     alias_mapping_target = alias_mapping_source
@@ -7644,7 +7652,7 @@ def search_near_draft(path: str, lang: str) -> Dict[str, Any]:
 
 def command_search_near(identifier: str, limit: int = 10, as_json: bool = False):
     """
-    bb search near X: the current functions closest to X, with why.
+    The current functions closest to X, with why.
 
     X is name@lang, 0x<hash> or FILE.py[@lang] (a file without @lang is
     read in your first bb whoami language). Nothing is saved or run.
@@ -7707,7 +7715,7 @@ def command_search_near(identifier: str, limit: int = 10, as_json: bool = False)
 
 def command_audit(as_json: bool = False):
     """
-    bb audit: the near duplicates of the functions in your languages.
+    The near duplicates of the functions in your languages.
 
     Each current function with a current name in one of your bb whoami
     languages is compared with every current function, in any language;
@@ -9247,9 +9255,11 @@ def code_show(identifier: str):
     current, and what is signed among the mapping and the step (a function is
     not signed: its step is); nothing is said of a record that is neither.
 
-    - identifier: List available languages
-    - identifier@lang: Show single mapping, or menu if multiple exist
-    - hash@lang@mapping_hash: Show specific mapping
+    - NAME@lang, or NAME alone: the function, in the language of that
+      name.
+    - 0xHASH: the languages it has names in; 0xHASH@lang: the function.
+      When it has several current mappings there, bb lists one bb show
+      command for each, 0xHASH@lang@0xMAPPING, and shows none.
     """
     # Special case: triple-@ format is always hash@lang@mapping
     parts = identifier.split('@')
@@ -9524,7 +9534,7 @@ def command_caller(identifier: str, as_json: bool = False, every: bool = False):
     Accepts a hash or function name (with optional @lang suffix). Lists
     the current versions that import the given hash: a caller replaced
     by a later version is left out, so `bb caller old_name@eng` lists
-    nothing once nothing uses that name any more. With every (--all),
+    nothing once nothing uses that name any more. With --all,
     replaced versions are listed too, marked "not current". By name,
     when one code carries several names, only the callers that use it
     under that name are listed. A caller that pins this version on
@@ -12006,9 +12016,9 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     with TO, each one with a lineage step after the function it was
     rewritten from, for each of its names. A rewrite that gives back
     an older version's code (TO an older version of FROM, say)
-    restores that version instead, with a restore step. Copies the current
-    language mappings, updating
-    alias_mappings to use the new hash key. Like a batch of bb edit, one
+    restores that version instead, with a restore step. Each new version
+    keeps the names and documentation of the one it rewrites, the
+    reference now naming TO. Like a batch of bb edit, one
     comment (asked for at a terminal when --comment is not given) goes on every new
     mapping.
 
@@ -12481,302 +12491,394 @@ def command_compile(identifier: str, debug_mode: bool = False, output_path: Opti
     print("Compilation complete!")
 
 
-# What bb skills prints after the usage text (the module docstring, which bb --help prints)
-CLI_GUIDE = """\
-Beyond Babel normalizes Python functions into a canonical form using
-AST transformation: variables are renamed to positional placeholders
-(_bb_v_0, _bb_v_1, ...), imports are sorted, and docstrings are
-stripped before hashing. The result is a content-addressed function
-pool where identical logic always produces the same SHA-256 hash,
-regardless of variable names, comments, or human language.
+# What bb skills prints: SKILLS_ESSENTIALS, then the index of SKILLS_HOWTO and of the transcripts.
+# The usage text (the module docstring) is what bb --help prints; bb skills COMMAND prints a command in full.
+SKILLS_ESSENTIALS = """\
+bb keeps a pool of Python functions. A function is stored without its
+names and docstring, so the same code written in Kabyle, Arabic, French
+or English has one hash, and each language keeps its own names and
+documentation beside it. Each name follows a lineage of edits, and only
+code a person has reviewed runs.
 
-Typical single-user workflow:
+What an agent must know before the first command:
 
-    bb init                              # initialize a new pool
-    bb add myfunction.py@eng             # add a function (English naming)
-    bb show 0x<hash>@eng                 # retrieve and display it
-    bb review do myfunction@eng          # read it, approve it, run its checks
-    bb run myfunction 3 5                # execute it with arguments
-    bb edit myfunction@eng               # edit it with its checks, save a new version
-    bb validate --checks                 # run the checks of reviewed functions
-    bb update app@eng                    # bring app and all it uses up to date
-    bb compile 0x<hash> --output=main.py # flatten into a standalone script
-
-Writing functions for the pool:
-
-- One function per file (def or async def), with its imports and, if
-  you like, a module docstring. Anything else at module level (classes,
-  constants, variables, code) is refused: put data in functions.
-- Use another pool function through `import bb`: bb.resolve("name")
-  names it (bb.latest("name") is the same), bb.ref("0xsha256x<hash>") names an
-  exact version (`from bb.pool import` is gone):
-
-      import bb
-
-      parse_amount = bb.resolve("parse_amount")  # by name
-      parse_amount = bb.ref("0xsha256x<hash>")            # or an exact version, kept
-
-  These lines go at module level, above the def, with the other imports:
-  bb refuses `import bb` and bb.resolve inside a function body (the name
-  bound above the def is what bb shows the reference by).
-
-  bb.resolve is resolved when you save (bb add, bb edit), never when the
-  function runs: the stored code holds a hash, written bb.ref("0xsha256x<hash>"),
-  so the function keeps that version. So add helpers before the
-  functions that use them.
-  - bb.resolve("name") is a search, in the language you save in (then
-    your `bb whoami language` languages, then any), for the current
-    version called name (the end of that name's lineage of edits, never
-    by date). Several functions may answer to a name (a fork that kept
-    it, functions of another origin called alike). bb does not guess:
-    at a terminal it lists them and asks which; with no terminal (input
-    or output redirected: a pipe, a capture), or
-    with --no-ask (agents and scripts: use it, a terminal may be there
-    without anyone at it), nothing is saved, exit status 1, and stderr
-    lists a `--pick=name=0xHASH` per candidate (the first characters of
-    the hash are enough; a fork says what it left and why). `bb add`,
-    `bb edit` and `bb scratchpad` take --pick; bb scratchpad never asks.
-    To choose before saving, `bb scratchpad NAME@lang... --preview` (or `bb edit
-    NAME --preview`) saves nothing and prints the draft with, above
-    each bb.resolve, the function it would be saved on and the --pick
-    for every other one; add --pick to read a choice back.
-  - bb.resolve("name@lang") searches that language only; drafts write
-    it for a function with no name in theirs.
-  - The choice is made once. The function's lineage step records which
-    function each reference follows, so later saves ask nothing: the
-    code keeps saying bb.resolve("name") and goes on along that
-    function's lineage, through its edits and renames. `bb edit
-    app@lang --pick=name=0xHASH` moves app to another one; without
-    --pick a save never moves it. The reference is still shown as
-    bb.resolve("name"), never as bb.ref: choosing is not pinning, and
-    bb search query --outdated goes on following the chosen function.
-  - bb.ref("0xsha256x<hash>") is that version, kept: it stays pinned across edits.
-    A pin is not debt: bb search query --outdated does not list it. To find
-    pins: `bb search query --pinned` lists the functions that hold one (a
-    `Pinned:` line each, saying whether that version's lineage went on),
-    `bb caller X` marks the callers that pin X, bb tree marks them
-    `[pinned]`, and a draft notes `# bb: pinned; the current name is
-    ...` when the name moved on. A pin belongs to a name: when two
-    names share one code, each may pin or follow on its own.
-
-  bb show and bb edit display references by name (bb.resolve). When
-  several functions answer to the name, `# bb:` comment lines above the
-  reference list them: the one followed, then each other one with its
-  --pick and where it comes from, so a reader (or an agent) can choose
-  from the draft alone. Saving an edit brings a function up to date: a
-  function keeps the versions it was saved with until someone edits it
-  (its debt, listed by bb search query --outdated and noted in drafts as
-  `# bb: out of date`). `bb update app@lang` pays the debt of app and
-  everything it uses at once. What has a newer version in another
-  language only is not debt yet: whatever uses it, however far up, is
-  told it waits (`# bb: waits:` in drafts, bb search, bb update) until
-  someone translates it.
-- Checks run the function they test, with what it imports from the pool.
-  bb runs only code you have read: functions you saved yourself (bb add,
-  bb edit, recorded in your private state) and functions you approved
-  with bb review do. So a check may test a function that uses your own pool
-  functions; one that uses someone else's needs a bb review do first.
-  Running a program (bb run) or serving it still requires bb review do.
-- Arguments are positional: bb stores parameters as placeholders
-  (_bb_v_0, ...), so a keyword cannot reach them. Call pool functions,
-  the function itself and functions defined inside it without keywords
-  (several options go in one dict), and define no keyword-only
-  parameters or **kwargs. `bb add` and `bb edit` refuse such code.
-- A function is named by `name@lang` (or its hash; when several
-  functions answer to a name, commands ask for the hash). Changing it with
-  `bb add` or `bb edit` stores a new function with a new hash; functions
-  importing the old one keep using it until they are updated:
-  `bb update app@lang` brings app and everything it uses to their
-  current versions in one step, keeping pins, and lists what it
-  rewrote; `bb refactor 0xAPP 0xOLD 0xNEW` moves app to one new version
-  only. Both are all or nothing: they save only when nothing newer is
-  waiting for a translation, what they would use is reviewed (bb review
-  do) or yours, and, for bb update, every check of what it rewrites
-  passes. Otherwise nothing is saved, what is missing is listed and the
-  exit status is 1 (0 when bb update had nothing to save but a
-  translation to wait for).
-- Finding functions: `bb search query` alone lists every current function;
-  `bb search query WORDS` searches names, docs and code; `bb search resolve
-  name@lang --hash` prints only the current hash (for scripts); `bb history`
-  is the history, with names. After a save, a note may list other
-  functions whose code looks like the one you saved ("NAME looks like
-  these other functions"): use one instead, or ignore the note if yours
-  is meant to be different. Small functions are never compared.
-  Before writing a function, `bb search near FILE.py@lang` ranks what
-  is already there by closeness to your draft (nothing is saved or run;
-  bb search near also takes name@lang), each with why: structure, words found,
-  shared dependencies. `bb audit` lists the near duplicates of the
-  functions in your languages, in any language.
-  Functions sharing a name are listed together, each with one
-  `Also NAME:` line per other function saying how it relates to it.
-- Versions are followed per name and per language: each name has its
-  own lineage (bb history lists the steps), so two names may share identical
-  code and each follows its own edits; a rename supersedes the old name.
-  One function may not use two names of one code (they would be one
-  alias): use one name, or give them different code. An edit in one
-  language leaves the other languages on their version until someone
-  translates it (bb search resolve, bb search query --outdated and bb tree say "not yet
-  translated", and what uses it is told it waits).
-- One name may hold several functions, each right on its own premises.
-  `bb edit name@lang --fork --comment=why` saves another function on purpose
-  instead of a newer version: the edited one stays current, nothing
-  using it goes out of date, and the fork starts its own lineage (under
-  a new name too, if you give it one: the old name is kept). A fork
-  changes the code or the checks, and its comment says why it leaves.
-  `bb search query name` then shows, for each function called name, the others
-  and their relation: forked from it, a fork of it, another end of the
-  same lineage (two edits of one version, nobody declared a fork;
-  `bb search query --diverged` lists these), sharing part of its history, or
-  of another origin; with how alike their code is and how many checks
-  they share. Callers are not disturbed: each keeps following the
-  function it uses (its draft says which, and lists the others).
-- `bb translate name@lang TARGET FILE` translates through a file: when
-  FILE is missing, bb writes the function in its language with a
-  `- name -> ` line to fill in for each name (and for each pool function
-  it uses, prefilled when that one is already translated), and sections
-  for the docstring and documentation; when FILE exists, bb saves it as
-  TARGET's translation. The code and its hash do not change.
-  `bb translate --tree app@lang TARGET FILE` does it for app and
-  everything it uses in one file, a section per function not yet in
-  TARGET: a function's first Names line is its name in every caller (no
-  aliases to fill in), and nothing is saved until every section is right.
-- `bb edit name@lang` opens an edit file in $EDITOR (a template for a new
-  name) and saves it when the editor closes; it takes no FILE, and neither
-  does `bb scratchpad`. The file is markdown: a `## Implementation`
-  section holding one ```python def block, and an optional `## Checks`
-  section.
-  - Without a terminal (an agent, a script), point EDITOR at a program
-    that rewrites the file bb gives it: `EDITOR="cp my-edit.md" bb edit
-    name@lang --no-ask --comment=...` replaces bb's draft with my-edit.md
-    and saves it, `EDITOR=true bb edit name@lang --preview` prints the
-    draft (as it would be saved, with the `# bb:` lines) and saves
-    nothing; the same two work for `bb scratchpad` (`--tree` for the
-    whole call tree). So: read the draft with --preview, write my-edit.md
-    from it, run --preview again with EDITOR="cp my-edit.md" to read what
-    saving would do (and the --pick it needs), then save.
-  - For a new name you may write the file yourself in that format.
-  - For an existing function, start from the draft bb prints and keep its
-    `<!-- bb:parent 0x<step> -->` line: it names the lineage step you
-    drafted from (a step id from bb history, not the function's hash).
-    A file drafted from a version that is no longer the current one is
-    refused: draft again and make the change there.
-  - A save leaves nothing to re-read in your file: bb stores the function
-    in its own form (single quotes, its own line breaks, `# bb:` notes),
-    so draft again (--preview) before the next change rather than editing
-    the text you remember.
-  - The documentation is the prose under `## Implementation`, before the
-    code (per language, outside the hash). Each check is a `###` section
-    whose function takes the implementation as its only argument and
-    states what must hold with assert (at least one; it passes when it
-    runs without raising, its return value is ignored); checks run when
-    you save and are part of the definition (changing them gives another
-    function, with another hash). A check does not
-    import what it tests, so the same check can test a fork or another
-    function with the same contract. Checks are worth it for central
-    functions (many callers, see `bb caller`) and tricky logic, less for
-    plain views. A file with every part (bb adds the bb:parent line):
-
-      # parse_amount
-
-      ## Implementation
-
-      Turns what a user typed in a price or quantity field into a number of
-      cents. Every form that takes money calls it, so it accepts the usual
-      ways people type amounts ("12", "12.5", "12,50", " 1 200.00 ") and
-      returns None for anything else, never raising: the caller shows the
-      form error.
-
-      ```python def
-      def parse_amount(text):
-          \"\"\"The amount typed in text, in cents, or None when it is not an amount.\"\"\"
-          cleaned = text.strip().replace(' ', '').replace(',', '.')
-          if not cleaned or cleaned.count('.') > 1:
-              return None
-          whole, _, cents = cleaned.partition('.')
-          if not whole.isdigit() or (cents and (not cents.isdigit())) or len(cents) > 2:
-              return None
-          return int(whole) * 100 + int(cents.ljust(2, '0') or 0)
-      ```
-
-      ## Checks
-
-      ### check_rejects_garbage
-
-      ```python def
-      def check_rejects_garbage(parse):
-          \"\"\"Anything that is not an amount gives None instead of raising.\"\"\"
-          assert all((parse(text) is None for text in ['', 'abc', '1.2.3', '-5', '1.999']))
-      ```
-
-      ### check_reads_common_forms
-
-      ```python def
-      def check_reads_common_forms(parse):
-          \"\"\"Whole, decimal point, decimal comma and spaced thousands all read right.\"\"\"
-          assert parse('12') == 1200
-          assert parse('12.5') == 1250
-          assert parse('12,50') == 1250
-          assert parse(' 1 200.00 ') == 120000
-      ```
-
-- `bb scratchpad a@lang b@lang` does the same for several functions
-  in one editor window: the sections are edit files one after another,
-  each from its own `# name` heading. It opens $EDITOR on all of them
-  (`--tree` adds to each function everything it uses, so the whole call
-  tree opens); when the editor closes, bb saves every section that
-  changed, functions before the sections that use them, and stops at
-  the first that cannot be saved (at a terminal it offers to open the
-  editor again, else your text is kept in $BB_DIRECTORY/edit/).
-  Then `bb update app@lang` brings app and everything between it and
-  the saved functions up to date.
-  Add a function by adding a `# new_name` section (a section that is only
-  a ```python def block needs no `## Implementation` heading). Edit related functions
-  together this way rather than one draft each. Without a terminal, point
-  EDITOR at a program that rewrites the file it is given.
-- `bb show --tree name@lang` prints what `bb scratchpad --tree name@lang
-  --preview` would, with no editor: the function and everything it uses,
-  one section each, with the `# bb:` lines saying which function each
-  bb.resolve would be saved on and the --pick for the others (--pick is
-  taken into account). Read there before editing; nothing is saved.
-- Context: `bb tree name@lang` shows what a function uses, down to the
-  leaves, with each one's docstring, and marks what is `[out of date]`,
-  `[behind]`, `[pinned]` or `[newer in ..., not yet translated ...]`; `bb caller
-  name@lang` shows the current versions that use it (`--all` adds replaced
-  ones), so it lists nothing once a name is unused. Look at both before
-  changing a function.
-
-Functions are stored in $BB_DIRECTORY/pool/ (default: ~/.local/bb/pool/):
-pool/functions/ holds JSON objects with the normalized code, pool/mappings/
-the per-language name mappings, and pool/lineage/ the lineage steps that
-say which version of each name comes after which. Each language mapping
-preserves the original variable names, docstring, and BB import aliases,
-allowing the same function to be displayed in any language that has been
-added or translated.
-
-Worklogs live in $BB_DIRECTORY/worklog/, unfinished edits in
-$BB_DIRECTORY/edit/, signed reviews in $BB_DIRECTORY/review/ and the
-shared list of peers in $BB_DIRECTORY/trust/. bb does not manage history or
-sharing: track $BB_DIRECTORY with git and use git's own commands to share it.
-Two people who work apart can merge their pools: no file there is written
-differently by two people under one name. What is yours alone (your config,
-what you approved, the peers you trust) is in $BB_STATE_DIRECTORY (default:
-~/.local/state/bb/), outside git, so nobody can approve code for you.
-
-With a signing key (bb whoami signing-key), what you save is signed
-(ssh-keygen): lineage steps, mappings, glossary senses, worklogs, their
-messages and the reviews you give. A function itself is not signed and names
-no author: the signed step naming its hash says who saved it and when. A
-record may carry several signatures (two people saved the same mapping).
-bb history, bb show and bb review list say whether each is by a peer you
-trust (bb trust).
-
-Records are written once and say when themselves ('created'). bb anchor
-has it attested: an OpenTimestamps proof next to each file (FILE.<id>.anchored.ots) that
-it existed when a given Bitcoin block was mined. It is the only command
-that reaches the network, through the OpenTimestamps client (ots, or the
-command in $BB_OTS). It also anchors a snapshot, the list of every file,
-in $BB_DIRECTORY/anchor/: a record removed later is seen (bb anchor status).
+1. One function per file (def or async def), with its imports and
+   nothing else at module level. The docstring is the only string
+   statement allowed: write comments with #.
+2. Arguments are positional: call pool functions without keywords, and
+   define no keyword-only parameters and no **kwargs.
+3. A pool function is used through `import bb` and, at module level,
+   `name = bb.resolve("name")`. It is looked up when you save, never when
+   the code runs, so save helpers before what uses them.
+4. Pass --no-ask to bb add, bb edit and bb translate. When a name means
+   several functions, nothing is saved, the exit status is 1 and stderr
+   prints one --pick=NAME=0xHASH per candidate: choose, run again with it.
+5. bb edit and bb scratchpad take no file: they hand their draft to
+   $EDITOR. Without a terminal, EDITOR=true reads the draft (with
+   --preview) and EDITOR="cp mine.md" saves mine.md instead. Keep the
+   draft's bb:parent line, and draft again before the next change.
+6. bb review do is for a person at a terminal; without one it stops at
+   the first question. bb run needs that review, even for code you
+   saved. Checks run when you save, on your own code and reviewed code.
+   Ask a person to review; pass --dangerously-unreviewed only when asked.
+7. An id is written 0x<algorithm>x<hex> (0xsha256x3c26...). On the
+   command line a prefix of 6 hex digits or more will do, written
+   0x3c26fcb1; bare hex is refused.
 """
+
+# The how-to database: (id, question, answer). bb skills ID prints one, bb skills WORD... finds them.
+# Every line of an answer that starts with '  bb ' is a command line that tests/test_skills.py parses.
+SKILLS_HOWTO = [
+    ('start', "Set up who you are and which languages you write in", """\
+bb works without setup (bb init only creates the directories early).
+Name yourself and list your languages, preferred first: names are
+searched and functions are shown in them.
+
+  bb whoami name Amira
+  bb whoami email amira@example.org
+  bb whoami language kab fra eng
+
+The pool is $BB_DIRECTORY (default ~/.local/bb), your private state
+$BB_STATE_DIRECTORY (default ~/.local/state/bb). For a throwaway pool,
+set both to empty directories."""),
+
+    ('add', "Add a new function", """\
+Look first: what is already there may do.
+
+  bb search near tighzi.py@kab
+
+Then save it. The file holds one function; @LANG is the language of its
+names and docstring. bb prints `Hash:` and `Mapping hash:`.
+
+  bb add tighzi.py@kab --no-ask
+
+To add it with checks, write an edit file instead (bb skills checks).
+Nothing runs on bb add. After a save, a note may list functions whose
+code looks alike: use one of those, or ignore the note."""),
+
+    ('use', "Use another pool function from a function", """\
+At module level, above the def:
+
+  import bb
+
+  parse_amount = bb.resolve("parse_amount")
+
+then call parse_amount(text) in the body, positionally. The reference is
+settled when saving: the stored code holds the hash, so later edits of
+parse_amount reach this function only when it is saved again or
+updated (bb skills update). bb.resolve searches the language you save
+in, then your bb whoami languages, then any; bb.resolve("name@fra")
+searches French only. `bb.latest` is another spelling of bb.resolve.
+`import bb` and bb.resolve inside the function body are refused."""),
+
+    ('pick', "Choose between several functions that answer to one name", """\
+Find out before saving: nothing is saved, the exit status is 0, and
+`# bb:` lines above each bb.resolve say which function it would mean
+and print the --pick for every other one.
+
+  bb show --tree app@kab
+  EDITOR="cp app.md" bb edit app@kab --preview
+
+Then save with the choice; the first hex digits of the hash will do.
+
+  EDITOR="cp app.md" bb edit app@kab --no-ask --pick=parse_amount=0x3c26fcb1
+
+The choice is remembered by the lineage step: later saves ask nothing
+and follow that function through its edits and renames. A --pick on a
+later save moves to another function; without one, nothing moves.
+--pick also works with bb add, bb scratchpad and bb show --tree.
+Choosing is not
+pinning (bb skills pin)."""),
+
+    ('pin', "Keep one exact version of a pool function", """\
+Write the hash instead of the name, at module level:
+
+  parse_amount = bb.ref("0xsha256x3c26...")
+
+A pin stays on that version across edits, and is not debt: bb update
+leaves it, bb search query --outdated does not list it. To find pins:
+
+  bb search query --pinned
+  bb caller parse_amount@fra
+
+bb caller marks the callers that pin it as `pinned`."""),
+
+    ('edit', "Change a function", """\
+Look at what it uses and what uses it first:
+
+  bb tree tighzi@kab
+  bb caller tighzi@kab
+
+bb edit hands its draft to $EDITOR and saves it when the editor
+closes. At a terminal that is all. Without one, read the draft, change
+it, see what saving would do, then save:
+
+  EDITOR=true bb edit tighzi@kab --preview > tighzi.md
+  EDITOR="cp tighzi.md" bb edit tighzi@kab --preview
+  EDITOR="cp tighzi.md" bb edit tighzi@kab --no-ask --comment="why it changed"
+
+The draft is markdown: a `## Implementation` section holding prose and
+one ```python def block, then an optional `## Checks` section (bb
+skills draft). Keep the `<!-- bb:parent 0x... -->` line: it names the
+version you started from. A draft made from a version that is no
+longer current is refused: draft again. bb stores the function in its
+own form, so draft again before the next change rather than editing
+the text you remember. Other languages stay on their version until
+someone translates the new one (bb skills translate)."""),
+
+    ('draft', "Write an edit file by hand", """\
+bb edit writes it; for a new name you may write it yourself. The prose
+under `## Implementation` is the documentation (per language, outside
+the hash). bb adds the bb:parent line.
+
+    # parse_amount
+
+    ## Implementation
+
+    Turns what a user typed in a price field into cents. Every form that
+    takes money calls it: it accepts "12", "12.5", "12,50" and " 1 200.00 ",
+    and returns None for anything else, never raising.
+
+    ```python def
+    def parse_amount(text):
+        \"\"\"The amount typed in text, in cents, or None.\"\"\"
+        cleaned = text.strip().replace(' ', '').replace(',', '.')
+        if not cleaned or cleaned.count('.') > 1:
+            return None
+        whole, _, cents = cleaned.partition('.')
+        if not whole.isdigit() or (cents and (not cents.isdigit())) or len(cents) > 2:
+            return None
+        return int(whole) * 100 + int(cents.ljust(2, '0') or 0)
+    ```
+
+    ## Checks
+
+    ### check_rejects_garbage
+
+    ```python def
+    def check_rejects_garbage(parse):
+        \"\"\"Anything that is not an amount gives None instead of raising.\"\"\"
+        assert all((parse(text) is None for text in ['', 'abc', '1.2.3', '-5']))
+    ```"""),
+
+    ('new', "Start a function from a template instead of a file you wrote", """\
+A name nothing has yet gets a template. The language is required.
+
+  EDITOR=true bb edit amur@kab --preview > amur.md
+
+Fill amur.md in, then save it:
+
+  EDITOR="cp amur.md" bb edit amur@kab --no-ask"""),
+
+    ('checks', "Attach checks to a function", """\
+Checks live in the edit file, under `## Checks`, one `###` section each
+with one ```python def block. A check takes the implementation as its
+only argument and states what must hold with assert (at least one):
+
+  ### check_reads_comma
+
+  ```python def
+  def check_reads_comma(parse):
+      \"\"\"A decimal comma reads as a point.\"\"\"
+      assert parse('12,50') == 1250
+  ```
+
+Checks run on save and a failing one saves nothing. They are part of the
+definition: changing a check gives another hash. A check does not import
+what it tests. To run the checks of what you approved:
+
+  bb validate --checks"""),
+
+    ('scratchpad', "Edit several functions at once", """\
+One file holds an edit file per function, each under its own `# name`
+heading; a new `# name` section adds a function. As with bb edit, the
+draft goes to $EDITOR; without a terminal, read it and save it so:
+
+  bb show --tree app@kab > app.md
+  EDITOR="cp app.md" bb scratchpad --tree app@kab --preview
+  EDITOR="cp app.md" bb scratchpad --tree app@kab
+
+--tree adds everything each function uses. Functions are saved before
+what uses them; saving stops at the first section that cannot be saved,
+and your text is kept in $BB_DIRECTORY/edit/. bb scratchpad never asks:
+pass --pick. A top-level name must mean one thing across sections."""),
+
+    ('fork', "Save another function on purpose under the same name", """\
+When the change is a different premise, not a newer version:
+
+  EDITOR="cp is_weekend.md" bb edit is_weekend@kab --no-ask --fork --comment="Friday and Saturday, as in Algeria"
+
+The edited function stays current and nothing using it goes out of
+date; the fork starts its own lineage. Callers keep what they follow
+until a --pick moves them (bb skills pick). To compare the two:
+
+  bb search query is_weekend
+  bb search query is_weekend --compare"""),
+
+    ('update', "Bring a function and what it uses up to date", """\
+A function keeps the versions it was saved with: its debt. List it:
+
+  bb search query --outdated
+
+Pay it for app and everything it uses, at once:
+
+  bb update app@kab --comment="follow the new layout"
+
+All or nothing: it saves only when every check of what it rewrites
+passes, everything used is yours or reviewed, and nothing is waiting
+for a translation. Otherwise it lists what is missing, saves nothing,
+and exits 1 (0 when all it lacks is a translation). Pins are kept."""),
+
+    ('refactor', "Swap one version for another, and only that", """\
+All by hash (a prefix will do). Everywhere under APP:
+
+  bb refactor 0xAPP 0xOLD 0xNEW
+
+Only on the path from AT up to APP:
+
+  bb refactor 0xAPP 0xOLD 0xNEW 0xAT
+
+All or nothing, in every language APP has names in. To bring everything
+up to date instead, use bb update (bb skills update)."""),
+
+    ('translate', "Translate a function into another language", """\
+Always through a file. The first run writes it, with a `- name -> ` line
+to fill in for each name, and sections for the docstring and
+documentation; the second run saves it. The code and hash do not change.
+
+  bb translate tighzi@kab fra tighzi.fra.md
+  bb translate tighzi@kab fra tighzi.fra.md --no-ask
+
+A function and everything it uses, in one file:
+
+  bb translate app@kab ara app.ara.md --tree
+
+Names may be linked to glossary senses (bb skills glossary)."""),
+
+    ('find', "Find a function, its versions and its history", """\
+Every current function, those holding every word (names, docs, code in
+any language), and those closest to a draft, with why:
+
+  bb search query
+  bb search query amount cents
+  bb search near draft.py@kab
+
+The current hash of a name, for scripts (several lines: several
+functions answer to it), then the function, its history and the near
+duplicates in your languages:
+
+  bb search resolve parse_amount@fra --hash
+  bb show parse_amount@fra
+  bb history parse_amount@fra
+  bb audit
+
+Most of these take --json."""),
+
+    ('run', "Run a function, or make a script of it", """\
+A person must have approved it and all it uses with bb review do, even
+code you saved. Arguments arrive as strings and the return value is not
+printed: the function does its own output. After --, arguments may
+start with a dash.
+
+  bb run greet@kab Amira
+  bb run count_down -- -5
+
+Compiling needs no review, since it only writes a file:
+
+  bb compile app@kab --output=app.py"""),
+
+    ('review', "Get a function reviewed", """\
+Review is a person's act, at a terminal: bb review do reads each
+function, its dependencies and its checks, and asks for security,
+correctness, readability and performance. Without a terminal it stops at
+the first question. Ask the person to run:
+
+  bb review do app@kab --message="read for the release"
+
+To see who reviewed what:
+
+  bb review list app@kab"""),
+
+    ('glossary', "Say what a name means", """\
+  bb glossary new amount@fra "A sum of money, in cents."
+  bb add facture.py@fra --no-ask --term=price=0xSENSE
+  bb glossary show amount@fra
+  bb glossary synonyms fra
+
+A new name with one sense is linked to it on save; --term=NAME=none
+unlinks, --no-glossary links nothing new. Senses never change a hash or
+what runs."""),
+
+    ('worklog', "Leave a note about the work", """\
+  bb worklog new tighzi@kab --message="Read the tax rules of 2026"
+  bb worklog list
+
+A worklog is like an empty git commit, attached to functions or to
+nothing. To have Claude Code asked for one at the right moments, in the
+current directory:
+
+  bb hooks install claude"""),
+
+    ('remove', "Stop using a name", """\
+  bb remove old_name@kab --comment="a duplicate of sheet"
+
+Nothing is deleted: the name ends with a remove step, and what uses the
+function by hash keeps running. A name current functions still follow
+is not removed: bb lists them."""),
+
+    ('share', "Share a pool and trust people", """\
+bb has no sync command: $BB_DIRECTORY is meant to be tracked with git,
+and two pools merge without conflicts. Your approvals and the peers you
+trust stay in $BB_STATE_DIRECTORY, outside git.
+
+  bb whoami signing-key ~/.ssh/id_ed25519
+  bb trust publish
+  bb trust import
+  bb trust add amira@example.org ~/amira.pub
+
+With a signing key, what you save and review is signed. Signatures say
+who; only reviews decide what runs."""),
+
+    ('anchor', "Prove when a record existed", """\
+bb anchor is the only command that reaches the network (OpenTimestamps,
+then Bitcoin):
+
+  bb anchor stamp
+  bb anchor upgrade
+  bb anchor status
+  bb anchor verify"""),
+
+    ('validate', "Check the pool", """\
+  bb validate
+  bb validate tighzi@kab
+  bb validate --checks
+
+bb deletes nothing: a damaged file bb validate names is yours to
+delete."""),
+
+    ('storage', "Know where bb keeps things", """\
+$BB_DIRECTORY (default ~/.local/bb) is shared and tracked with git:
+pool/functions/ holds the normalized code by hash, pool/mappings/ the
+names and docs of each language, pool/lineage/ the steps saying which
+version of a name follows which, pool/glossary/ the senses and
+pool/created/ the dates; then worklog/, review/ (signed reviews), trust/
+(the shared list of peers), anchor/ (snapshots) and edit/ (drafts kept
+when a save failed).
+
+$BB_STATE_DIRECTORY (default ~/.local/state/bb) is private: your config,
+what you approved, the peers you trust, so nobody can approve code for
+you through git. Records are written once and never rewritten; bb
+deletes no file."""),
+
+    ('scripts', "Drive bb from a script or an agent", """\
+Exit status 0 is success, 1 is refused or failed, with the reason on
+stderr. Nothing is asked without a terminal on both stdin and stdout;
+--no-ask makes that explicit. Add --json where bb --help lists it.
+Refusals often name the command to run next: read stderr.
+
+  bb search resolve parse_amount@fra --hash
+  bb tree app@kab --json"""),
+]
 
 
 def _skills_parse_docstring(func):
@@ -12804,21 +12906,123 @@ def _skills_parse_docstring(func):
     return title, '\n'.join(body_lines).strip()
 
 
-def command_skills():
-    """Generate a skills reference document: the usage text, the guide, then each command."""
-    print("# bb Skills\n")
-    print("```\n" + __doc__.strip() + "\n```\n")
-    print(CLI_GUIDE)
-    sections: Dict[Callable, List[str]] = {}  # one for the subcommands sharing a handler
+def skills_transcripts() -> List[Path]:
+    """The transcripts: next to bb.py in a checkout, else where the package installed them."""
+    places = [Path(__file__).resolve().parent / 'transcripts']
+    for scheme in sorted({sysconfig.get_default_scheme(), sysconfig.get_preferred_scheme('user')}):
+        places.append(Path(sysconfig.get_path('data', scheme)) / 'share' / 'bb' / 'transcripts')
+    for place in places:
+        if place.is_dir():
+            return sorted(place.glob('*.md'))
+    return []
+
+
+def skills_transcript_title(path: Path) -> str:
+    """The title of a transcript, from its first line."""
+    with open(path, encoding='utf-8') as f:
+        return f.readline().strip().removeprefix('#').strip().removeprefix('Transcript:').strip()
+
+
+def skills_usage(command: Tuple[str, ...]) -> str:
+    """The lines of the usage text about a command: its line and its options."""
+    lines, inside = [], False
+    for line in (__doc__ or '').splitlines():
+        if line.startswith('  bb '):
+            inside = line.split()[1:1 + len(command)] == list(command)
+        elif not line.startswith('    '):
+            inside = False
+        if inside:
+            lines.append(line)
+    return '\n'.join(lines)
+
+
+def skills_print_command(handler: Callable, commands: List[Tuple[str, ...]]):
+    """One command, or the subcommands sharing a handler: their usage lines, then the documentation."""
+    title, body = _skills_parse_docstring(handler)
+    names = ', '.join('`bb ' + ' '.join(command) + '`' for command in commands)
+    print(f"## {names}: {title}\n")
+    print("```\n" + '\n'.join(skills_usage(command) for command in commands) + "\n```\n")
+    if body:
+        print(body + "\n")
+
+
+def skills_print_howto(identifier: str, question: str, answer: str):
+    """One how-to of SKILLS_HOWTO."""
+    print(f"## How to: {question} (bb skills {identifier})\n\n{answer}\n")
+
+
+def skills_handlers() -> Dict[Callable, List[Tuple[str, ...]]]:
+    """Each command handler with the commands it serves, in the order of CLI_COMMANDS."""
+    handlers: Dict[Callable, List[Tuple[str, ...]]] = {}
     for command, (handler, _, _, _) in CLI_COMMANDS.items():
-        if command != ('skills',):
-            sections.setdefault(handler, []).append(f"`bb {' '.join(command)}`")
-    for handler, commands in sections.items():
-        title, body = _skills_parse_docstring(handler)
-        print(f"## {', '.join(commands)} — {title}\n")
-        if body:
-            print(body + "\n")
-        print("---\n")
+        handlers.setdefault(handler, []).append(command)
+    return handlers
+
+
+def command_skills(words: List[str], everything: bool = False):
+    """
+    What an agent needs to use bb, a little at a time.
+
+    bb skills alone prints what to know before the first command, then
+    the index: how-tos (short recipes with the exact command lines), the
+    transcripts (worked sessions, run as bb's own tests) and where the
+    commands are. bb skills TOPIC prints one: a how-to, a command (bb
+    skills edit, bb skills search query, bb skills anchor) with its usage
+    lines and its documentation, or a transcript by its number (bb skills
+    08). A word that names both a how-to and a command prints both. Other
+    words search the how-tos: each one holding every word is printed.
+    --all prints the usage text, what to know, every how-to and every
+    command; transcripts are printed one at a time.
+    """
+    howtos = {identifier: (question, answer) for identifier, question, answer in SKILLS_HOWTO}
+    transcripts = skills_transcripts()
+    if everything:
+        print("# bb skills\n\n```\n" + (__doc__ or '').strip() + "\n```\n\n" + SKILLS_ESSENTIALS)
+        for identifier, question, answer in SKILLS_HOWTO:
+            skills_print_howto(identifier, question, answer)
+        for handler, commands in skills_handlers().items():
+            skills_print_command(handler, commands)
+        return
+    if not words:
+        print("# bb skills\n\n" + SKILLS_ESSENTIALS)
+        print("## How to (bb skills ID prints one; bb skills WORD... searches them)\n")
+        width = max(len(identifier) for identifier in howtos)
+        for identifier, (question, _) in howtos.items():
+            print(f"  {identifier:<{width}}  {question}")
+        print("\n## Transcripts (bb skills NUMBER prints one: a worked session, run as a test)\n")
+        if not transcripts:
+            print("  Not installed here: see transcripts/ in https://github.com/amirouche/bb.py")
+        for path in transcripts:
+            print(f"  {path.stem.split('-')[0]}  {skills_transcript_title(path)}")
+        print("\n## Commands\n\nbb --help lists every command and option. bb skills COMMAND prints one in full,\n"
+              "as in bb skills edit or bb skills search query. bb skills --all prints everything but the transcripts.")
+        return
+    topic = ' '.join(words)
+    found = False
+    if topic in howtos:
+        skills_print_howto(topic, *howtos[topic])
+        found = True
+    for handler, commands in skills_handlers().items():
+        served = [command for command in commands if tuple(words) == command[:len(words)]]
+        if served:
+            skills_print_command(handler, served)
+            found = True
+    if not found and len(words) == 1:
+        for path in transcripts:
+            number = path.stem.split('-')[0]
+            if words[0] in (path.stem, number, number.lstrip('0') or '0'):
+                print(path.read_text(encoding='utf-8'))
+                found = True
+    if not found:
+        wanted = [word.casefold() for word in words]
+        for identifier, (question, answer) in howtos.items():
+            if all(word in f"{identifier} {question} {answer}".casefold() for word in wanted):
+                skills_print_howto(identifier, question, answer)
+                found = True
+    if not found:
+        print(f"Error: nothing about '{topic}'. bb skills lists the how-tos, transcripts and commands.",
+              file=sys.stderr)
+        sys.exit(1)
 
 
 def cli_read(arguments: List[str]) -> Tuple[List[Tuple[str, Any]], List[str], List[str]]:
@@ -12968,7 +13172,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('validate',): (main_validate, 0, 1, {'--checks': None,
                                                       '--dangerously-unreviewed': None}),
     ('remove',): (command_remove, 1, 1, {'--comment': 'TEXT'}),
-    ('skills',): (command_skills, 0, 0, {}),
+    ('skills',): (command_skills, 0, None, {'--all': None}),
 }
 
 
@@ -13220,7 +13424,7 @@ def main_dispatch():
         case ('remove',):
             command_remove(first, comment=comment)
         case ('skills',):
-            command_skills()
+            command_skills(arguments, everything=option('--all', False))
 
 
 if __name__ == '__main__':

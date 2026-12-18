@@ -86,13 +86,12 @@ def test_after_two_dashes_everything_is_an_argument():
     assert (command, arguments, options) == (('run',), ['f', '-5', '--help=x'], {})
 
 
-def test_skills_lists_every_command():
-    result = cli_run(['skills'])
+def test_skills_all_lists_every_command():
+    result = cli_run(['skills', '--all'])
     assert result.returncode == 0
     for command in bb.CLI_COMMANDS:
-        if command != ('skills',):
-            assert any(f"`bb {' '.join(command)}`" in line for line in result.stdout.splitlines()
-                       if line.startswith('## '))
+        assert any(f"`bb {' '.join(command)}`" in line for line in result.stdout.splitlines()
+                   if line.startswith('## '))
 
 
 def test_a_printed_pick_works_when_pasted_back(tmp_path):
@@ -117,7 +116,7 @@ def test_a_printed_term_works_when_pasted_back(tmp_path):
 
 def test_skills_is_written_for_users_not_from_the_code():
     """bb skills prints handler docstrings: no Args/Returns blocks, parameters or internal names leak into it"""
-    out = cli_run(['skills']).stdout
+    out = cli_run(['skills', '--all']).stdout
     for leaked in ('Args:', 'Returns:', 'Raises:', 'Tuple of', 'what_hash', 'hash_only', 'file_path_with_lang',
                    'search_near_rank', 'glossary_close', 'REVIEW_ACKS', 'lineage_removal'):
         assert leaked not in out, leaked
@@ -129,6 +128,6 @@ def test_skills_is_written_for_users_not_from_the_code():
 
 
 def test_skills_does_not_say_functions_are_signed():
-    out = cli_run(['skills']).stdout
-    assert 'A function itself is not signed' in out
+    out = cli_run(['skills', '--all']).stdout
+    assert 'a function is\nnot signed' in out
     assert '(ssh-keygen): functions' not in out and 'signed among the function' not in out
