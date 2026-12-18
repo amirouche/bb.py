@@ -161,6 +161,8 @@ MAINTAIN
     --comment=TEXT            why it is removed
   bb skills [TOPIC...]                    what an agent needs: how-tos, commands, transcripts
     --all                     everything but the transcripts, at once
+  bb self [NAME]                          where the bb you run is, or one of its functions
+    --all                     print the whole of bb.py
 
 TERMS
 
@@ -12870,6 +12872,17 @@ what you approved, the peers you trust, so nobody can approve code for
 you through git. Records are written once and never rewritten; bb
 deletes no file."""),
 
+    ('self', "Read the code of the bb you run", """\
+When a doc and what bb does disagree, the code decides. bb is one file:
+
+  bb self
+  bb self cli_help
+  bb self --all > mine.py
+
+The first says where it is, its version and the SHA-256 of its bytes;
+the second prints one function; the third copies the whole file, to
+read or to change."""),
+
     ('scripts', "Drive bb from a script or an agent", """\
 Exit status 0 is success, 1 is refused or failed, with the reason on
 stderr. Nothing is asked without a terminal on both stdin and stdout;
@@ -12997,6 +13010,54 @@ def cli_help(words: List[str]):
             print(f"  {identifier:<{width}}  {howtos[identifier]}")
     print(f"\nbb skills {name} prints {'these commands' if len(commands) > 1 else 'it'} in full; "
           f"bb --help lists every command.")
+
+
+def command_self(name: Optional[str] = None, everything: bool = False):
+    """
+    Read the code of the bb you are running.
+
+    bb self says where it is, its version and the SHA-256 of its bytes:
+    the file to read, copy or change. bb self NAME prints the source of
+    one function or class of it (bb self cli_help); a name it does not
+    have is refused with the names closest to it. bb self --all prints the
+    whole file, as in bb self --all > mine.py.
+    """
+    path = Path(__file__).resolve()
+    if everything:
+        if name:
+            print("Error: --all prints the whole file: give no NAME", file=sys.stderr)
+            sys.exit(1)
+        sys.stdout.write(path.read_text(encoding='utf-8'))
+        return
+    if name:
+        import difflib
+        import inspect
+        found = globals().get(name)
+        if not (inspect.isfunction(found) or inspect.isclass(found)) or getattr(found, '__module__', None) != __name__:
+            close = difflib.get_close_matches(name, [n for n, v in globals().items()
+                                                     if (inspect.isfunction(v) or inspect.isclass(v))
+                                                     and getattr(v, '__module__', None) == __name__], n=5)
+            print(f"Error: bb has no function or class '{name}'"
+                  + (f"; close: {', '.join(close)}" if close else ""), file=sys.stderr)
+            sys.exit(1)
+        lines, start = inspect.getsourcelines(found)
+        print(f"# {path}:{start}")
+        sys.stdout.write(''.join(lines))
+        return
+    data = path.read_bytes()
+    try:
+        from importlib.metadata import PackageNotFoundError, version
+        try:
+            installed = version('beyondbabel')
+        except PackageNotFoundError:
+            installed = 'not installed (run from a checkout)'
+    except ImportError:
+        installed = 'unknown'
+    print(f"Path: {path}")
+    print(f"Version: {installed}")
+    print(f"SHA256: {hashlib.sha256(data).hexdigest()}")
+    print(f"Lines: {data.count(bytes([10]))}")
+    print("Read one function with bb self NAME, all of it with bb self --all.")
 
 
 def command_skills(words: List[str], everything: bool = False):
@@ -13213,6 +13274,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
                                                       '--dangerously-unreviewed': None}),
     ('remove',): (command_remove, 1, 1, {'--comment': 'TEXT'}),
     ('skills',): (command_skills, 0, None, {'--all': None}),
+    ('self',): (command_self, 0, 1, {'--all': None}),
 }
 
 
@@ -13465,6 +13527,8 @@ def main_dispatch():
             command_remove(first, comment=comment)
         case ('skills',):
             command_skills(arguments, everything=option('--all', False))
+        case ('self',):
+            command_self(first, everything=option('--all', False))
 
 
 if __name__ == '__main__':
