@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [ main, hello-beyonder, 'claude/*' ]
+    branches: [ hello-beyonder ]
   pull_request:
     branches: [ main, hello-beyonder ]
 
