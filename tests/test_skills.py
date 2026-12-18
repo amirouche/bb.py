@@ -1,24 +1,11 @@
 """bb skills: short by default, one topic at a time, and every command line it shows is one bb takes."""
-import shlex
-
 import pytest
 
 import bb
 from tests.conftest import cli_run
 
 
-def howto_command_lines():
-    """Each command line of the how-tos: an indented line running bb, after VAR=value settings."""
-    for identifier, _, answer in bb.SKILLS_HOWTO:
-        for line in answer.splitlines():
-            words = shlex.split(line) if line.startswith('  ') and not line.startswith('   ') else []
-            while words and '=' in words[0] and words[0] != 'bb':
-                words.pop(0)
-            if words[:1] == ['bb']:
-                yield identifier, words[1:words.index('>') if '>' in words else None]
-
-
-@pytest.mark.parametrize('identifier, words', list(howto_command_lines()))
+@pytest.mark.parametrize('identifier, words', bb.skills_howto_commands())
 def test_every_command_line_of_a_howto_is_taken(identifier, words):
     try:
         bb.cli_parse(words)
@@ -66,3 +53,18 @@ def test_translate_with_input_ending_early_names_the_file_form(tmp_path):
     assert cli_run(['add', f'{source}@eng']).returncode == 0
     result = cli_run(['translate', 'add@eng', 'fra'])
     assert result.returncode == 1 and 'bb translate add@eng fra FILE' in result.stderr
+
+
+def test_a_command_help_ends_with_the_howtos_that_run_it():
+    result = cli_run(['search', '--help'])
+    assert result.returncode == 0
+    assert '  bb search query [WORD...]' in result.stdout and '  bb search near X' in result.stdout
+    assert '  bb edit' not in result.stdout
+    assert '  find ' in result.stdout and 'bb skills search prints these commands in full' in result.stdout
+
+
+@pytest.mark.parametrize('args', [['edit', '--help'], ['search', 'query', '--help'], ['trust', 'add', '--help']])
+def test_every_command_help_names_its_reference(args):
+    result = cli_run(args)
+    assert result.returncode == 0 and f"bb skills {' '.join(args[:-1])} prints" in result.stdout
+

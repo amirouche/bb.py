@@ -36,7 +36,7 @@ def test_usage_text_and_parser_list_the_same_commands_and_options():
     assert usage_commands() == taken
 
 
-@pytest.mark.parametrize('args', [[], ['--help'], ['edit', '--help'], ['trust', 'add', '--help']])
+@pytest.mark.parametrize('args', [[], ['--help'], ['bogus', '--help']])
 def test_help_prints_the_usage_text(args):
     result = cli_run(args)
     assert result.returncode == 0 and result.stdout.strip() == bb.__doc__.strip()
