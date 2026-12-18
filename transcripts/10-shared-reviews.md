@@ -50,7 +50,7 @@ $ env BB_STATE_DIRECTORY=alice bb add show_double_eng.py@eng
 Hash: 0xsha256x622a6c87530d8dac589db37c98dc6608cff82ae935ef0805d5d354ac4b731ee8
 Mapping hash: 0xsha256xe4a7d7fc4518a5be3416d1909fd59a624c85f3f5a8a06cf854210c463cfa3d2d
 $ yes | env BB_STATE_DIRECTORY=alice bb review do show_double@eng --message="Read it" | grep "✓"
-Security: is it safe to run (no unexpected files, network, subprocess, eval)? [y/n/q]: Correctness: does it do what its name and documentation say? [y/n/q]: Readability: can the next reader understand and maintain it? [y/n/q]: Performance: is its cost in time and memory reasonable for what it does? [y/n/q]: ✓ Function approved and signed review published.
+Security: is it safe to run (no unexpected files, network, subprocess, eval)? [y/n/q]: Correctness: does it do what its name and documentation say? [y/n/q]: Readability: can the next reader understand and maintain it? [y/n/q]: Performance: is its cost in time and memory reasonable for what it does? [y/n/q]: ✓ Function approved.
 ```
 
 ### Step 3: Alice adds herself to the shared list of peers
