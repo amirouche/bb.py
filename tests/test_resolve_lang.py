@@ -47,7 +47,7 @@ def test_resolve_in_a_named_language(tmp_path):
     draft = tmp_path / 'annee.md'
     pool.bb('edit', 'annee@fra', str(draft))
     assert "bb.resolve('parse@eng')" in draft.read_text()
-    kept = pool.bb('edit', 'annee@fra', str(draft), '--comment=same')
+    kept = pool.bb('edit', 'annee@fra', str(draft), '--message=same')
     assert kept.returncode == 0, kept.stderr
     assert 'No changes.' in kept.stdout
 
@@ -87,5 +87,5 @@ def test_scratchpad_reads_the_suffix(tmp_path):
            '# inner\n\n```python def\ndef inner(t):\n    """Inner."""\n    return t\n```\n')
     shown = pool.pad('outer@eng', '--preview', text=new)
     assert 'a function of this file, saved first' in shown.stdout, shown.stdout + shown.stderr
-    saved = pool.pad('outer@eng', '--comment=two', text=new)
+    saved = pool.pad('outer@eng', '--message=two', text=new)
     assert saved.returncode == 0, saved.stdout + saved.stderr

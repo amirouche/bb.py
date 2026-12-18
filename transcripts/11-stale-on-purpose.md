@@ -127,7 +127,7 @@ A scratchpad opened by `bb scratchpad` carries the line naming the version it co
 ```bash
 $ PARENT=$(EDITOR=cat bb scratchpad sort_numbers@eng | grep -m1 'bb:parent' | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" fix.md > pad.md
-$ EDITOR="cp pad.md" bb scratchpad sort_numbers@eng --comment="keep duplicates" | grep -v '^Hash\|^Check:\|^Parent'
+$ EDITOR="cp pad.md" bb scratchpad sort_numbers@eng --message="keep duplicates" | grep -v '^Hash\|^Check:\|^Parent'
 ── sort_numbers
 PASS check_sort_keeps_duplicates
 1 checks: 1 passed
@@ -202,7 +202,7 @@ compare — Print what the two versions of sort_numbers make of the same numbers
 
 ### Step 8: Update the program
 ```bash
-$ bb update report@eng --comment="follow the fix" | head -1
+$ bb update report@eng --message="follow the fix" | head -1
 Updated 3 function(s), deepest first:
 ```
 
@@ -289,9 +289,9 @@ top 3
 ```bash
 $ PARENT=$(EDITOR=cat bb scratchpad sort_numbers@eng | grep -m1 'bb:parent' | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" again.md > pad.md
-$ EDITOR="cp pad.md" bb scratchpad sort_numbers@eng --comment="sort a copy in place" | grep 'Scratchpad'
+$ EDITOR="cp pad.md" bb scratchpad sort_numbers@eng --message="sort a copy in place" | grep 'Scratchpad'
 Scratchpad: saved sort_numbers
-$ bb update report@eng --comment="sort a copy in place" | grep 'Updated'
+$ bb update report@eng --message="sort a copy in place" | grep 'Updated'
 Updated 3 function(s), deepest first:
 ```
 
@@ -311,9 +311,9 @@ top 3
 
 ### Step 15: It catches up when we choose
 ```bash
-$ bb update summary@eng --comment="follow the sort" | head -1
+$ bb update summary@eng --message="follow the sort" | head -1
 Updated 1 function(s), deepest first:
-$ bb update compare@eng --comment="follow the sort" | head -1
+$ bb update compare@eng --message="follow the sort" | head -1
 Updated 1 function(s), deepest first:
 $ bb search query --outdated | tail -1
 No matches found: nothing outdated

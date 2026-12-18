@@ -40,7 +40,7 @@ def pool_files(tmp_path):
 
 def refused_without_saving(pool, tmp_path, *args):
     before = pool_files(tmp_path)
-    refused = pool.bb('refactor', *args, '--comment=x')
+    refused = pool.bb('refactor', *args, '--message=x')
     assert refused.returncode == 1 and 'Nothing saved' in refused.stderr, refused.stdout + refused.stderr
     assert pool_files(tmp_path) == before
     return refused.stderr
@@ -54,7 +54,7 @@ def test_bb_refactor_saves_nothing_while_a_translation_is_missing(tmp_path):
     # Translated: every name moves
     translate(pool, tmp_path, 'other@eng', 'other.fra.md', {'other': 'autre', 'n': 'nombre'})
     translate(pool, tmp_path, f'{mid2}@eng', 'mid2.fra.md', {'mid': 'milieu', 'n': 'nombre', 'leaf': 'feuille'})
-    done = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=other leaf')
+    done = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--message=other leaf')
     assert done.returncode == 0, done.stderr
     new_main = done.stdout.split('new hash:')[1].split()[0]
     assert latest(pool, 'main@eng') == latest(pool, 'principal@fra') == new_main
@@ -70,7 +70,7 @@ def test_bb_refactor_refuses_to_rewrite_a_pin_that_moved_on(tmp_path):
     pool.edit('mid', MID.format(k=3))
     said = refused_without_saving(pool, tmp_path, f'{main}', f'{leaf}', f'{other}')
     assert 'pinned and has moved on' in said, said
-    asked = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=x', '--rewrite-pins')
+    asked = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--message=x', '--rewrite-pins')
     assert asked.returncode == 0, asked.stderr
 
 
@@ -83,7 +83,7 @@ def test_bb_refactor_needs_review(tmp_path):
     pool.env = {**pool.env, 'BB_STATE_DIRECTORY': str(tmp_path / 'someone-else')}
     said = refused_without_saving(pool, tmp_path, f'{main}', f'{leaf}', f'{other}')
     assert 'review first' in said, said
-    forced = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=x', '--dangerously-unreviewed')
+    forced = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--message=x', '--dangerously-unreviewed')
     assert forced.returncode == 0, forced.stderr
 
 
@@ -104,8 +104,8 @@ def test_bb_refactor_saves_nothing_when_each_language_waits(tmp_path):
     draft = tmp_path / 'autrement.md'  # newer in French only
     pool.bb('edit', 'autrement@fra', str(draft))
     set_code(draft, 'def autrement(nombre):\n    """Fr."""\n    return nombre + 1\n')
-    assert pool.bb('edit', 'autrement@fra', str(draft), '--comment=plus un').returncode == 0
-    refused = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=other leaf')
+    assert pool.bb('edit', 'autrement@fra', str(draft), '--message=plus un').returncode == 0
+    refused = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--message=other leaf')
     assert refused.returncode == 1, refused.stdout
     assert 'Nothing saved' in refused.stderr, refused.stderr
     assert latest(pool, 'main@eng') == main and latest(pool, 'principal@fra') == main
@@ -122,19 +122,19 @@ def test_a_refactor_composes_with_an_edit_the_root_does_not_use_yet(tmp_path):
     leaf, mid = tmp_path / 'leaf.md', tmp_path / 'mid.md'
     pool.bb('edit', 'leaf@eng', str(leaf))
     set_code(leaf, 'def leaf(n):\n    """Leaf."""\n    return n + 1\n')
-    pool.bb('edit', 'leaf@eng', str(leaf), '--comment=leaf')
+    pool.bb('edit', 'leaf@eng', str(leaf), '--message=leaf')
     pool.bb('edit', 'mid@eng', str(mid))
     set_code(mid, 'import bb\nleaf = bb.latest("leaf")\n\n\ndef mid(n):\n    """Mid."""\n    return leaf(n) * 2\n')
-    pool.bb('edit', 'mid@eng', str(mid), '--comment=mid')
+    pool.bb('edit', 'mid@eng', str(mid), '--message=mid')
     pool.edit('main', 'import bb\nmid = bb.latest("mid")\n\n\ndef main(n):\n    """Main."""\n    return mid(n)\n')
     # mid changes, saved alone: main still uses the first mid
     set_code(mid, 'import bb\nleaf = bb.latest("leaf")\n\n\ndef mid(n):\n    """Mid."""\n    return leaf(n) * 3\n')
-    mid2 = hash_of(pool.bb('edit', 'mid@eng', str(mid), '--comment=times three'))
+    mid2 = hash_of(pool.bb('edit', 'mid@eng', str(mid), '--message=times three'))
     # then leaf changes and main is refactored to it: mid must not fork
     set_code(leaf, 'def leaf(n):\n    """Leaf."""\n    return n + 10\n')
     old = current(pool, 'leaf')
-    new = hash_of(pool.bb('edit', 'leaf@eng', str(leaf), '--comment=plus ten'))
-    saved = pool.bb('refactor', f"{current(pool, 'main')}", f'{old}', f'{new}', '--comment=plus ten')
+    new = hash_of(pool.bb('edit', 'leaf@eng', str(leaf), '--message=plus ten'))
+    saved = pool.bb('refactor', f"{current(pool, 'main')}", f'{old}', f'{new}', '--message=plus ten')
     assert saved.returncode == 0, saved.stderr
     mid3 = current(pool, 'mid')  # one current mid...
     assert mid3 != mid2
@@ -147,12 +147,12 @@ def test_rm_refuses_a_function_still_followed(tmp_path):
     pool = Pool(tmp_path)
     leaf = hash_of(pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 1\n'))
     user = hash_of(pool.edit('user', 'import bb\nleaf = bb.latest("leaf")\n\n\ndef user(n):\n    """User."""\n    return leaf(n)\n'))
-    refused = pool.bb('remove', f'{leaf}', '--comment=x')
+    refused = pool.bb('remove', f'{leaf}', '--message=x')
     assert refused.returncode == 1 and f'used by user@eng {user}' in refused.stderr
     assert pool.bb('search', 'resolve', 'leaf@eng').returncode == 0  # still there
-    assert pool.bb('remove', f'{user}', '--comment=x').returncode == 0  # nothing uses user
-    assert pool.bb('remove', f'{leaf}', '--comment=x').returncode == 0  # and now nothing current follows leaf
-    assert pool.bb('remove', 'x' * 64, '--comment=x').returncode == 1  # a missing function is still an error
+    assert pool.bb('remove', f'{user}', '--message=x').returncode == 0  # nothing uses user
+    assert pool.bb('remove', f'{leaf}', '--message=x').returncode == 0  # and now nothing current follows leaf
+    assert pool.bb('remove', 'x' * 64, '--message=x').returncode == 1  # a missing function is still an error
 
 
 def test_bb_refactor_builds_on_the_lineage_the_root_follows_not_on_a_fork_with_the_same_code(tmp_path):
@@ -167,7 +167,7 @@ def test_bb_refactor_builds_on_the_lineage_the_root_follows_not_on_a_fork_with_t
     # A fork of the new mid goes back to the first mid's code: that code is current again, in another lineage
     back = fork(pool, tmp_path, f'{mid2}@eng', mid_code.format(k=2), 'times two after all')
     assert back.returncode == 0 and hash_of(back) == mid1
-    done = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=other leaf')
+    done = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--message=other leaf')
     assert done.returncode == 0, done.stderr
     # main followed mid's own lineage, which is at mid2: the rewrite builds on it
     assert f'using its current version {bb.hash_short(mid2, 12)}' in done.stdout

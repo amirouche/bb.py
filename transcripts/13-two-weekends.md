@@ -78,7 +78,7 @@ Algiers rests on Friday and Saturday. That is not a fix of the Dakar function, a
 ```bash
 $ EDITOR=true bb edit est_weekend@fra --preview > alger.md 2> /dev/null
 $ sed -i 's/(5, 6)/(4, 5)/' alger.md
-$ EDITOR="cp alger.md" bb edit est_weekend@fra --fork --comment="Vendredi et samedi, comme en Algérie"
+$ EDITOR="cp alger.md" bb edit est_weekend@fra --fork --message="Vendredi et samedi, comme en Algérie"
 No checks.
 Forked from: 0xsha256x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469 (still current)
 Hash: 0xsha256x6968570ec4b391ca7d42c448a2bb4bb8c06eca72b2cba5a7df5d0be70c418963
@@ -191,7 +191,7 @@ A plain edit: a newer version of the Dakar weekend. It is edited by hash, since 
 ```bash
 $ EDITOR=true bb edit $DAKAR@fra --preview > dakar.md 2> /dev/null
 $ sed -i 's/in (5, 6)/>= 5/' dakar.md
-$ EDITOR="cp dakar.md" bb edit $DAKAR@fra --comment="Plus court"
+$ EDITOR="cp dakar.md" bb edit $DAKAR@fra --message="Plus court"
 No checks.
 Parent: 0xsha256x258117aefda83e4c400fb36bb534c7560f7de343101fbd425044932f8534a469
 Hash: 0xsha256xd53984577b6d626ecfe381ae2d29a49d1b769a081a707854d2cac56219dc1d1f
@@ -217,7 +217,7 @@ bb: out of date: uses 0xsha256x258117aefda8..., saving picks 0xsha256xd53984577b
 
 ### Step 12: Updating goes to the new Dakar weekend, never to the fork
 ```bash
-$ bb update ouvert@fra --comment="Suivre Dakar" | head -1
+$ bb update ouvert@fra --message="Suivre Dakar" | head -1
 Updated 1 function(s), deepest first:
 $ bb search query --outdated | tail -1
 No matches found: nothing outdated

@@ -61,7 +61,7 @@ def test_each_flag_is_named_in_the_header_and_filters_what_it_says(tmp_path):
     assert pool.bb('edit', 'leaf@eng', str(draft)).returncode == 0
     draft.write_text(draft.read_text().replace(
         '## Checks\n', '## Checks\n\n### one\n\n```python def\ndef check_one(leaf):\n    assert leaf(1) == 2\n```\n', 1))
-    assert pool.bb('edit', 'leaf@eng', str(draft), '--comment=chk').returncode == 0
+    assert pool.bb('edit', 'leaf@eng', str(draft), '--message=chk').returncode == 0
     pool.edit('app', user('app', 'leaf', 'leaf(n)'))
 
     for flag, names in (('--untested', ['app']), ('--unused', ['app']), ('--unreviewed', ['leaf', 'check_one', 'app'])):
@@ -223,7 +223,7 @@ def test_a_word_is_shown_in_the_language_it_matched_and_names_where_it_was_found
     draft = tmp_path / 'prose.md'
     assert pool.bb('edit', 'other@eng', str(draft)).returncode == 0
     draft.write_text(draft.read_text().replace('## Implementation\n', '## Implementation\n\nPlain prose about zanzibar.\n', 1))
-    assert pool.bb('edit', 'other@eng', str(draft), '--comment=prose').returncode == 0
+    assert pool.bb('edit', 'other@eng', str(draft), '--message=prose').returncode == 0
 
     [french] = blocks(query(pool, 'feuille'))
     assert french == result('feuille', leaf, 'no checks, not reviewed', lang='fra', languages='eng, fra', description='Fr.',
@@ -267,7 +267,7 @@ def test_all_counts_the_versions_listed_and_how_many_are_current(tmp_path):
     pool.edit('leaf', LEAF)
     pool.edit('leaf', LEAF2)
     pool.edit('other', 'def other(n):\n    """Other."""\n    return n\n')
-    assert pool.bb('remove', 'other@eng', '--comment=x').returncode == 0
+    assert pool.bb('remove', 'other@eng', '--message=x').returncode == 0
 
     assert query(pool).splitlines()[0] == 'Functions (1 current versions)'
     assert query(pool, '--all').splitlines()[0] == 'Functions (3 versions, 1 current)'

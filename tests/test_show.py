@@ -202,10 +202,10 @@ def test_tree_and_update_of_a_function_with_no_name_left_say_it_was_removed(tmp_
     pool = Pool(tmp_path)
     assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
     func_hash = pool.bb('search', 'resolve', 'double', '--hash').stdout.strip()
-    assert pool.bb('remove', 'double@eng', '--comment=x').returncode == 0
+    assert pool.bb('remove', 'double@eng', '--message=x').returncode == 0
 
     tree = pool.bb('tree', func_hash)
-    update = pool.bb('update', func_hash, '--comment=x')
+    update = pool.bb('update', func_hash, '--message=x')
 
     assert (tree.returncode, tree.stdout, tree.stderr) == (0, 'double  [removed]\n', '')
     assert update.returncode == 1 and update.stdout == ''

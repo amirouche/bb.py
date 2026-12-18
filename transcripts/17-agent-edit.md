@@ -70,7 +70,7 @@ Nothing saved (--preview).
 
 ### Step 4: Save both
 ```bash
-$ EDITOR="cp pad.md" bb scratchpad --tree app@eng --comment="plus two" | tail -1
+$ EDITOR="cp pad.md" bb scratchpad --tree app@eng --message="plus two" | tail -1
 Scratchpad: saved leaf, app
 ```
 
@@ -85,7 +85,7 @@ Scratchpad: saved leaf, app
 $ EDITOR=true bb edit leaf@eng --preview > leaf.md 2> /dev/null
 $ cp leaf.md leaf_old.md
 $ sed -i 's/return n + 2/return n + 3/' leaf.md
-$ EDITOR="cp leaf.md" bb edit leaf@eng --no-ask --comment="plus three" | grep -c '^Hash:'
+$ EDITOR="cp leaf.md" bb edit leaf@eng --no-ask --message="plus three" | grep -c '^Hash:'
 1
 ```
 
@@ -94,7 +94,7 @@ $ EDITOR="cp leaf.md" bb edit leaf@eng --no-ask --comment="plus three" | grep -c
 
 ```bash
 $ sed -i 's/return n + 2/return n + 4/' leaf_old.md
-$ (EDITOR="cp leaf_old.md" bb edit leaf@eng --no-ask --comment="late" 2>&1 || true) | grep -c 'draft again from the current version'
+$ (EDITOR="cp leaf_old.md" bb edit leaf@eng --no-ask --message="late" 2>&1 || true) | grep -c 'draft again from the current version'
 1
 ```
 

@@ -69,7 +69,7 @@ def test_saving_a_translation_says_its_hash_mapping_and_name(tmp_path):
     pool.bb('translate', 'money@eng', 'fra', str(draft))
     fill(draft, {'money': 'argent', 'cents': 'centimes'}, docstring='Fr.', documentation='Doc fr.')
 
-    saved = pool.bb('translate', 'money@eng', 'fra', str(draft), '--comment=c')
+    saved = pool.bb('translate', 'money@eng', 'fra', str(draft), '--message=c')
 
     assert saved.returncode == 0, saved.stderr
     assert re.fullmatch(f'Translation: {hashes["money"]}@fra@0xsha256x[0-9a-f]{{64}}\nName: argent@fra\n', saved.stdout), saved.stdout
@@ -323,7 +323,7 @@ def test_a_tree_section_gets_the_names_the_other_sections_gave_to_what_it_uses(t
     pool.bb('translate', '--tree', 'app@eng', 'fra', str(draft))
     fill_tree(draft, {'app': 'appli', 'label': 'etiquette', 'money': 'argent', 'cents': 'centimes'})
 
-    done = pool.bb('translate', '--tree', 'app@eng', 'fra', str(draft), '--comment=tree')
+    done = pool.bb('translate', '--tree', 'app@eng', 'fra', str(draft), '--message=tree')
 
     assert done.returncode == 0, done.stderr
     assert 'etiquette(centimes)' in pool.bb('show', 'appli@fra').stdout
@@ -356,7 +356,7 @@ def test_translating_by_answers_asks_for_a_comment_only_at_a_terminal_and_takes_
     history = pool.bb('history', 'doubler@fra').stdout
     assert 'Translate: doubler@fra' in history and 'not a comment' not in history
 
-    given = answered(pool, 'verdoppeln\nm\nZweimal m.\n', 'double@eng', 'deu', '--comment=for Berlin')
+    given = answered(pool, 'verdoppeln\nm\nZweimal m.\n', 'double@eng', 'deu', '--message=for Berlin')
 
     assert given.returncode == 0, given.stderr
     assert '    for Berlin\n' in pool.bb('history', 'verdoppeln@deu').stdout

@@ -101,7 +101,7 @@ def shared(tmp_path):
 
 def test_a_removal_and_an_edit_of_one_name_merge_and_the_name_lives_on_at_the_edit(tmp_path):
     alice, bob, double = shared(tmp_path)
-    assert alice.bb('remove', 'double@eng', '--comment=not needed').returncode == 0
+    assert alice.bb('remove', 'double@eng', '--message=not needed').returncode == 0
     edited = hash_of(bob.edit('double', DOUBLE.replace('2 * n', 'n + n')))
 
     merged = merge(tmp_path, alice, bob)
@@ -115,8 +115,8 @@ def test_a_removal_and_an_edit_of_one_name_merge_and_the_name_lives_on_at_the_ed
 
 def test_two_people_removing_one_name_merge_and_the_name_has_no_version(tmp_path):
     alice, bob, double = shared(tmp_path)
-    assert alice.bb('remove', 'double@eng', '--comment=mine').returncode == 0
-    assert bob.bb('remove', 'double@eng', '--comment=his').returncode == 0
+    assert alice.bb('remove', 'double@eng', '--message=mine').returncode == 0
+    assert bob.bb('remove', 'double@eng', '--message=his').returncode == 0
 
     merged = merge(tmp_path, alice, bob)
 
@@ -132,7 +132,7 @@ def test_two_people_removing_one_name_merge_and_the_name_has_no_version(tmp_path
 def test_a_removal_and_a_new_follower_of_the_name_merge_and_the_follower_is_told(tmp_path):
     """The refusal to remove a followed name is local: the peer's caller keeps its version and reads why"""
     alice, bob, double = shared(tmp_path)
-    assert alice.bb('remove', 'double@eng', '--comment=not needed').returncode == 0
+    assert alice.bb('remove', 'double@eng', '--message=not needed').returncode == 0
     caller = ('import bb\ndouble = bb.resolve("double")\n\n\ndef app(n):\n    """App."""\n'
               '    return double(n) + 1\n')
     app = hash_of(bob.edit('app', caller))
@@ -146,7 +146,7 @@ def test_a_removal_and_a_new_follower_of_the_name_merge_and_the_follower_is_told
     assert f"double = bb.ref('{double}')\n" in shown.stdout  # the version it uses, by hash: no name means it now
     assert merged.bb('tree', 'app@eng').stdout == 'app — App.\n└── double — Twice n.  [removed]\n'
     assert merged.run(app, 3) == '7'
-    for args in (['edit', 'app@eng', '--preview'], ['update', 'app@eng', '--comment=x'],
+    for args in (['edit', 'app@eng', '--preview'], ['update', 'app@eng', '--message=x'],
                  ['search', 'query', '--outdated'], ['caller', f'{double}']):
         result = merged.bb(*args)
         assert result.returncode == 0 and 'Traceback' not in result.stderr, (args, result.stderr)
@@ -167,7 +167,7 @@ def test_every_function_saved_has_a_step_saying_who_and_when(tmp_path):
                       '    """Four times n."""\n    return double(double(n))\n')
     assert saved.returncode == 0, saved.stderr
     assert pool.edit('double', 'def double(n):\n    """Twice n."""\n    return n + n\n').returncode == 0
-    updated = pool.bb('update', 'quadruple@eng', '--comment=catch up')
+    updated = pool.bb('update', 'quadruple@eng', '--message=catch up')
     assert updated.returncode == 0, updated.stderr
     # A function saved with a check, and the check itself
     draft = pool.tmp / 'triple.md'
@@ -177,7 +177,7 @@ def test_every_function_saved_has_a_step_saying_who_and_when(tmp_path):
     text = text[:start] + 'def triple(n):\n    """Thrice n."""\n    return 3 * n\n' + text[text.index('```', start):]
     draft.write_text(text.rstrip('\n') + '\n\n### check_triple\n\n```python def\ndef check_triple(triple):\n'
                      '    """Three times one."""\n    assert triple(1) == 3\n```\n')
-    checked = pool.bb('edit', 'triple@eng', str(draft), '--comment=with a check')
+    checked = pool.bb('edit', 'triple@eng', str(draft), '--message=with a check')
     assert checked.returncode == 0 and 'PASS check_triple' in checked.stdout, checked.stdout + checked.stderr
     assert len(list((pool.tmp / 'bb' / 'pool').glob('functions/*/*/*/object.json'))) == 6
     assert functions_without_a_step(pool) == set()

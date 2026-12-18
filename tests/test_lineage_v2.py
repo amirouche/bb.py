@@ -51,7 +51,7 @@ def test_two_names_share_one_code_and_each_follows_its_own_edits(tmp_path):
     assert f'saving picks {bb.hash_short(register, 12)}' in pool.bb('show', 'show_register@eng').stdout
 
     # Updating one name brings that name along, not the other one
-    assert pool.bb('update', 'show_register@eng', '--comment=catch up').returncode == 0
+    assert pool.bb('update', 'show_register@eng', '--message=catch up').returncode == 0
     assert heads(pool, 'show_login@eng') == callers
     assert heads(pool, 'show_register@eng') != callers
     assert f"bb.ref('{register}')" in json.dumps(pool.bb('show', 'show_register@eng').stdout) or \
@@ -81,7 +81,7 @@ def test_update_moves_every_name_of_a_shared_version(tmp_path):
     assert hash_of(pool.edit('register_page', page.format(name='register_page'))) == shared
     pool.edit('layout', 'def layout():\n    """Frame."""\n    return "<main class=page>"\n')
 
-    updated = pool.bb('update', 'login_page@eng', '--comment=new layout')
+    updated = pool.bb('update', 'login_page@eng', '--message=new layout')
     assert updated.returncode == 0, updated.stderr
     new = hash_of(updated)
     assert new != shared

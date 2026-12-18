@@ -65,7 +65,7 @@ def test_removing_a_function_keeps_the_dates_of_its_mappings(tmp_path):
     assert pool.add('double', DOUBLE).returncode == 0
     before = dates(pool)
     assert before
-    assert pool.bb('remove', 'double@eng', '--comment=x').returncode == 0
+    assert pool.bb('remove', 'double@eng', '--message=x').returncode == 0
     assert dates(pool) == before
 
 

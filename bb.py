@@ -20,14 +20,14 @@ SETUP
 WRITE
 
   bb add FILE@LANG
-    --comment=TEXT            comment on this mapping
+    --message=TEXT            comment on this mapping
     --pick=NAME=0xHASH        the function NAME means; repeatable
     --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
     --no-ask                  never ask: refuse and list the choices
     --no-glossary             link no new name to a sense
 
   bb edit FUNCTION                        edit in $EDITOR (EDITOR="cp FILE" for a script)
-    --comment=TEXT            comment on the new version
+    --message=TEXT            comment on the new version
     --preview                 save nothing: show the --pick and --term choices
     --fork                    save another function; this one stays current
     --pick=NAME=0xHASH        the function NAME means; repeatable
@@ -38,7 +38,7 @@ WRITE
 
   bb scratchpad NAME@LANG...              edit several functions in one editor window
     --tree                    add everything each function uses
-    --comment=TEXT            comment on every version saved
+    --message=TEXT            comment on every version saved
     --preview                 save nothing: show the --pick and --term choices
     --pick=NAME=0xHASH        the function NAME means; repeatable
     --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
@@ -109,13 +109,13 @@ TRANSLATE
   bb translate FUNCTION LANG [FILE]
     --recursive               translate dependencies too
     --tree                    FUNCTION and all it uses, in one FILE
-    --comment=TEXT            comment on the translation
+    --message=TEXT            comment on the translation
     --term=NAME=0xHASH        the sense of NAME, or NAME=none; repeatable
     --no-ask                  never ask which sense is meant
     --no-glossary             link no new name to a sense
 
   bb glossary new NAME@LANG DEFINITION    record a sense
-    --comment=TEXT            comment on the sense
+    --message=TEXT            comment on the sense
     --force                   add it even if it looks like another
   bb glossary show NAME@LANG              senses of a name, and where used
   bb glossary synonyms [LANG]             senses with several names
@@ -124,11 +124,11 @@ TRANSLATE
 VERSION
 
   bb update FUNCTION
-    --comment=TEXT            comment on the new versions
+    --message=TEXT            comment on the new versions
     --dangerously-unreviewed  use and check unreviewed functions
 
   bb refactor WHAT FROM TO [AT]
-    --comment=TEXT            comment on the new versions
+    --message=TEXT            comment on the new versions
     --rewrite-pins            also rewrite pins that have moved on
     --dangerously-unreviewed  refactor onto unreviewed functions
 
@@ -158,7 +158,7 @@ MAINTAIN
     --dangerously-unreviewed  with --checks: run unapproved checks too
 
   bb remove FUNCTION                      end a name, or every name of it
-    --comment=TEXT            why it is removed
+    --message=TEXT            why it is removed
   bb skills [TOPIC...]                    what an agent needs: how-tos, commands, transcripts
     --all                     everything but the transcripts, at once
   bb self [NAME]                          where the bb you run is, or one of its functions
@@ -7204,7 +7204,7 @@ def command_remove(identifier: str, comment: str | None = None):
       function, in every language.
 
     Nothing is deleted: each name removed gets a 'remove' step after its
-    current one, saying who removed it, when and why (--comment, asked
+    current one, saying who removed it, when and why (--message, asked
     for at a terminal when not given), and
     bb history shows it. The function, its mappings and its earlier
     steps stay in the pool, and what already uses the function by hash
@@ -7219,7 +7219,7 @@ def command_remove(identifier: str, comment: str | None = None):
     its to delete: bb validate names them.
 
     ```
-    bb remove leaf@eng --comment="a duplicate of sheet"
+    bb remove leaf@eng --message="a duplicate of sheet"
     ```
     """
     hash_value, lang = helper_parse_identifier(identifier)
@@ -7857,7 +7857,7 @@ def helper_ask_comment(question: str) -> str:
     Asked only where the question would be seen and answered (helper_at_terminal):
     with input or output redirected it would be written into what a script
     reads, and answered by whatever comes next on its input. A comment is
-    optional, so nothing is refused then: --comment=TEXT is how a script says why.
+    optional, so nothing is refused then: --message=TEXT is how a script says why.
     """
     if not helper_at_terminal():
         return ""
@@ -10775,7 +10775,7 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
     records that it comes after the edited one (a rename when the name
     changed: the old name is then superseded); changed checks get their
     own steps. Other languages stay on the version they had until someone
-    translates the new one. The comment (asked for at a terminal when --comment is not
+    translates the new one. The comment (asked for at a terminal when --message is not
     given) is stored in the new mappings and steps.
 
     Saving code that an older version of the same name already has
@@ -10844,12 +10844,12 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
 
     ```
     bb edit compute_pi@eng
-    bb edit compute_pi@eng --comment="Faster convergence"
+    bb edit compute_pi@eng --message="Faster convergence"
     bb edit slugify@eng          # a new function
     EDITOR=true bb edit opening@eng --preview > opening.md      # read the draft
     EDITOR="cp opening.md" bb edit opening@eng --preview        # what saving opening.md would do
-    EDITOR="cp opening.md" bb edit opening@eng --no-ask --comment="reworded"
-    bb edit is_weekend@kab --fork --comment="Friday and Saturday, as in Algeria"
+    EDITOR="cp opening.md" bb edit opening@eng --no-ask --message="reworded"
+    bb edit is_weekend@kab --fork --message="Friday and Saturday, as in Algeria"
     ```
 
     Returns:
@@ -11574,7 +11574,7 @@ def command_scratchpad(identifiers: List[str], comment: str | None = None, tree:
 
     ```
     bb scratchpad login_page@eng register_page@eng              # edit both, save what changed
-    bb scratchpad login_page@eng register_page@eng --comment="sign-up pages"
+    bb scratchpad login_page@eng register_page@eng --message="sign-up pages"
     bb scratchpad --tree checkout_page@eng                      # a page and all it uses
     bb scratchpad checkout_page@eng --preview --pick=money=0x3c26fcb1
     ```
@@ -11591,7 +11591,7 @@ def command_scratchpad(identifiers: List[str], comment: str | None = None, tree:
               "(one language per scratchpad)", file=sys.stderr)
         sys.exit(1)
     if show and comment is not None:
-        print("Error: --preview saves nothing: it goes without --comment", file=sys.stderr)
+        print("Error: --preview saves nothing: it goes without --message", file=sys.stderr)
         sys.exit(1)
     work = Path(tempfile.mkdtemp(prefix='bb-scratchpad-'))
     try:
@@ -11742,7 +11742,7 @@ def command_update(identifier: str, comment: str | None = None, unreviewed: bool
     status 1; 0 when there was nothing to save but a translation to wait for.
 
     ```
-    bb update app@eng --comment="use the new layout everywhere"
+    bb update app@eng --message="use the new layout everywhere"
     ```
     """
     root, lang = helper_parse_identifier(identifier)
@@ -12035,7 +12035,7 @@ def command_refactor(what_hash: str, from_hash: str, to_hash: str, at_hash: str 
     restores that version instead, with a restore step. Each new version
     keeps the names and documentation of the one it rewrites, the
     reference now naming TO. Like a batch of bb edit, one
-    comment (asked for at a terminal when --comment is not given) goes on every new
+    comment (asked for at a terminal when --message is not given) goes on every new
     mapping.
 
     A function on the way that was edited since WHAT saw it is rewritten
@@ -12631,7 +12631,7 @@ it, see what saving would do, then save:
 
   EDITOR=true bb edit tighzi@kab --preview > tighzi.md
   EDITOR="cp tighzi.md" bb edit tighzi@kab --preview
-  EDITOR="cp tighzi.md" bb edit tighzi@kab --no-ask --comment="why it changed"
+  EDITOR="cp tighzi.md" bb edit tighzi@kab --no-ask --message="why it changed"
 
 The draft is markdown: a `## Implementation` section holding prose and
 one ```python def block, then an optional `## Checks` section (bb
@@ -12722,7 +12722,7 @@ pass --pick. A top-level name must mean one thing across sections."""),
     ('fork', "Save another function on purpose under the same name", """\
 When the change is a different premise, not a newer version:
 
-  EDITOR="cp is_weekend.md" bb edit is_weekend@kab --no-ask --fork --comment="Friday and Saturday, as in Algeria"
+  EDITOR="cp is_weekend.md" bb edit is_weekend@kab --no-ask --fork --message="Friday and Saturday, as in Algeria"
 
 The edited function stays current and nothing using it goes out of
 date; the fork starts its own lineage. Callers keep what they follow
@@ -12738,7 +12738,7 @@ A function keeps the versions it was saved with: its debt. List it:
 
 Pay it for app and everything it uses, at once:
 
-  bb update app@kab --comment="follow the new layout"
+  bb update app@kab --message="follow the new layout"
 
 All or nothing: it saves only when every check of what it rewrites
 passes, everything used is yours or reviewed, and nothing is waiting
@@ -12836,7 +12836,7 @@ current directory:
   bb hooks install claude"""),
 
     ('remove', "Stop using a name", """\
-  bb remove old_name@kab --comment="a duplicate of sheet"
+  bb remove old_name@kab --message="a duplicate of sheet"
 
 Nothing is deleted: the name ends with a remove step, and what uses the
 function by hash keeps running. A name current functions still follow
@@ -13236,11 +13236,11 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('whoami', 'email'): (command_whoami, 0, 1, {}),
     ('whoami', 'signing-key'): (command_whoami, 0, 1, {}),
     ('whoami', 'language'): (command_whoami, 0, None, {}),
-    ('add',): (code_add, 1, 1, {'--comment': 'TEXT', '--no-ask': None, **_CLI_SAVE}),
-    ('edit',): (command_edit, 1, 1, {'--comment': 'TEXT', '--preview': None, '--fork': None,
+    ('add',): (code_add, 1, 1, {'--message': 'TEXT', '--no-ask': None, **_CLI_SAVE}),
+    ('edit',): (command_edit, 1, 1, {'--message': 'TEXT', '--preview': None, '--fork': None,
                                      '--no-ask': None, '--dangerously-unreviewed': None,
                                      **_CLI_SAVE}),
-    ('scratchpad',): (command_scratchpad, 1, None, {'--tree': None, '--comment': 'TEXT', '--preview': None,
+    ('scratchpad',): (command_scratchpad, 1, None, {'--tree': None, '--message': 'TEXT', '--preview': None,
                                                     '--dangerously-unreviewed': None,
                                                     **_CLI_SAVE}),
     ('worklog', 'new'): (command_worklog_new, 0, None, {'--message': 'TEXT'}),
@@ -13263,14 +13263,14 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('caller',): (command_caller, 1, 1, {'--all': None, **_CLI_JSON}),
     ('audit',): (command_audit, 0, 0, _CLI_JSON),
     ('translate',): (command_translate, 2, 3, {
-        '--recursive': None, '--tree': None, '--comment': 'TEXT', '--term': 'NAME=0xHASH...',
+        '--recursive': None, '--tree': None, '--message': 'TEXT', '--term': 'NAME=0xHASH...',
         '--no-ask': None, '--no-glossary': None}),
-    ('glossary', 'new'): (command_glossary_new, 2, 2, {'--comment': 'TEXT', '--force': None}),
+    ('glossary', 'new'): (command_glossary_new, 2, 2, {'--message': 'TEXT', '--force': None}),
     ('glossary', 'show'): (command_glossary_show, 1, 1, {}),
     ('glossary', 'synonyms'): (glossary_report_synonyms, 0, 1, {}),
     ('glossary', 'homonyms'): (glossary_report_homonyms, 0, 1, {}),
-    ('update',): (command_update, 1, 1, {'--comment': 'TEXT', '--dangerously-unreviewed': None}),
-    ('refactor',): (command_refactor, 3, 4, {'--comment': 'TEXT', '--rewrite-pins': None,
+    ('update',): (command_update, 1, 1, {'--message': 'TEXT', '--dangerously-unreviewed': None}),
+    ('refactor',): (command_refactor, 3, 4, {'--message': 'TEXT', '--rewrite-pins': None,
                                              '--dangerously-unreviewed': None}),
     ('review', 'do'): (command_review, 1, 1, {'--message': 'TEXT'}),
     ('review', 'list'): (command_reviews, 1, 1, _CLI_JSON),
@@ -13286,14 +13286,14 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('anchor', 'snapshots'): (command_anchor, 0, 0, {}),
     ('validate',): (main_validate, 0, 1, {'--checks': None,
                                                       '--dangerously-unreviewed': None}),
-    ('remove',): (command_remove, 1, 1, {'--comment': 'TEXT'}),
+    ('remove',): (command_remove, 1, 1, {'--message': 'TEXT'}),
     ('skills',): (command_skills, 0, None, {'--all': None}),
     ('self',): (command_self, 0, 1, {'--all': None}),
 }
 
 
 # Short options, no longer accepted: what to write instead
-CLI_SHORT_OPTIONS = {'-h': '--help', '-m': '--comment=TEXT', '-o': '--output=FILE', '-r': '--recursive',
+CLI_SHORT_OPTIONS = {'-h': '--help', '-m': '--message=TEXT', '-o': '--output=FILE', '-r': '--recursive',
                      '-a': '--all'}
 
 
@@ -13319,8 +13319,6 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
     short = next((key for key, _ in keywords if key in CLI_SHORT_OPTIONS), None)
     if short and words[:1] != ['run']:  # an argument of the function: said below
         long = CLI_SHORT_OPTIONS[short]
-        if words[:1] == ['worklog']:
-            long = long.replace('--comment', '--message')
         cli_refuse(f"there is no {short}: write {long}")
     if words[:1] == ['anchor']:
         for mode in ('upgrade', 'status', 'verify', 'snapshots'):
@@ -13409,7 +13407,7 @@ def main_dispatch():
     """Parse the command line and run the command it names."""
     command, arguments, options = cli_parse(sys.argv[1:])
     option = options.get
-    comment = option('--comment')
+    comment = option('--message')
     as_json = option('--json', False)
     unreviewed = option('--dangerously-unreviewed', False)
     ask = not option('--no-ask', False)

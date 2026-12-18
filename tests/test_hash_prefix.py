@@ -57,7 +57,7 @@ def test_a_full_hash_may_be_uppercase(tmp_path):
 
     for args in (('show', f'0X{upper.split("X", 2)[2]}@eng'), ('show', f'{upper}@eng@{mapping}'),
                  ('worklog', 'new', f'{upper}@eng@{mapping}', '--message=note'), ('history', f'{upper}'),
-                 ('refactor', f'{app.upper()}', f'{upper}', f'{other.upper()}', f'{app.upper()}', '--comment=swap')):
+                 ('refactor', f'{app.upper()}', f'{upper}', f'{other.upper()}', f'{app.upper()}', '--message=swap')):
         res = pool.bb(*args)
         assert res.returncode == 0, (args, res.stderr)
 
@@ -111,7 +111,7 @@ def test_refactor_by_prefixes(tmp_path):
                                   '    """App."""\n    return echo(a)\n'))
     other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
 
-    res = pool.bb('refactor', f'{bb.hash_short(app, 12)}', f'{bb.hash_short(echo, 12)}', f'{bb.hash_short(other, 12)}', f'{bb.hash_short(app, 12)}', '--comment=swap')
+    res = pool.bb('refactor', f'{bb.hash_short(app, 12)}', f'{bb.hash_short(echo, 12)}', f'{bb.hash_short(other, 12)}', f'{bb.hash_short(app, 12)}', '--message=swap')
     assert res.returncode == 0, res.stderr
     assert pool.run(hash_of(res), 1) == '[1]'
 
@@ -131,7 +131,7 @@ def test_rm_by_prefix_removes_that_function_only(tmp_path):
     echo, _ = saved(pool.add('echo', ECHO_CODE))
     other = hash_of(pool.add('other', 'def other(a):\n    """Other."""\n    return [a]\n'))
 
-    res = pool.bb('remove', f'{bb.hash_short(echo, 12)}', '--comment=x')
+    res = pool.bb('remove', f'{bb.hash_short(echo, 12)}', '--message=x')
     assert res.returncode == 0, res.stderr
     assert pool.bb('search', 'resolve', 'echo@eng').returncode != 0
     assert pool.bb('search', 'resolve', 'other@eng', '--hash').stdout.strip() == f'{other}'
@@ -199,7 +199,7 @@ def test_markers_carry_0x_and_bare_ones_are_refused(tmp_path):
     assert f'<!-- bb:translate {full_hash}@eng@{mapping} fra -->' in translation.read_text()
 
     draft.write_text(draft.read_text().replace('bb:parent 0x', 'bb:parent ').replace('return a', 'return [a]'))
-    refused = pool.bb('edit', 'echo@eng', str(draft), '--comment=bare')
+    refused = pool.bb('edit', 'echo@eng', str(draft), '--message=bare')
     assert refused.returncode == 1 and 'bb:parent 0x' in refused.stderr, refused.stderr
     translation.write_text(translation.read_text().replace('0x', ''))
     refused = pool.bb('translate', 'echo@eng', 'fra', str(translation))
@@ -343,7 +343,7 @@ def test_log_names_a_mapping(tmp_path):
     draft = tmp_path / 'draft.md'
     assert pool.bb('edit', 'echo@eng', str(draft)).returncode == 0
     draft.write_text(draft.read_text(encoding='utf-8').replace('Echo.', 'Echo again.'), encoding='utf-8')
-    res = pool.bb('edit', 'echo@eng', str(draft), '--comment=reword')
+    res = pool.bb('edit', 'echo@eng', str(draft), '--message=reword')
     assert res.returncode == 0, res.stderr
     assert f'earlier  {step}' in pool.bb('history', f'{mapping}').stdout
 

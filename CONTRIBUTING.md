@@ -110,7 +110,7 @@ All code lives in `bb.py` — no splitting into packages.
 2. Describe it in the usage text, the module docstring at the top of `bb.py` that `bb --help` prints: under its task, with one line per option
 3. Declare it in `CLI_COMMANDS`: handler, fewest and most arguments, options
    ```python
-   ('mycommand',): (command_mycommand, 1, 1, {'--comment': 'TEXT'}),
+   ('mycommand',): (command_mycommand, 1, 1, {'--message': 'TEXT'}),
    ```
 4. Dispatch it in the `match` of `main_dispatch()`:
    ```python
@@ -373,7 +373,7 @@ Transcripts serve dual purposes: **integration tests** AND **living documentatio
    $ EDITOR="cp tokenizer_fixed.md" bb edit tokenize@eng
    ```
 
-   `bb edit` and `bb scratchpad` take no FILE: a script or an agent edits through `EDITOR`. `EDITOR=true bb edit NAME@lang --preview > draft.md` reads the draft (`bb show --tree NAME@lang` reads a function and everything it uses), you change `draft.md`, `EDITOR="cp draft.md" bb edit NAME@lang --preview` says what saving would do, then `EDITOR="cp draft.md" bb edit NAME@lang --no-ask --comment=...` saves. See `transcripts/17-agent-edit.md`.
+   `bb edit` and `bb scratchpad` take no FILE: a script or an agent edits through `EDITOR`. `EDITOR=true bb edit NAME@lang --preview > draft.md` reads the draft (`bb show --tree NAME@lang` reads a function and everything it uses), you change `draft.md`, `EDITOR="cp draft.md" bb edit NAME@lang --preview` says what saving would do, then `EDITOR="cp draft.md" bb edit NAME@lang --no-ask --message=...` saves. See `transcripts/17-agent-edit.md`.
 
 5. **Use rich domain examples** - Not `foo`/`bar`, but dice games, blog engines, text processors
    - Examples should demonstrate bb features naturally
