@@ -375,6 +375,8 @@ Transcripts serve dual purposes: **integration tests** AND **living documentatio
    $ EDITOR="cp tokenizer_fixed.md" bb edit tokenize@eng
    ```
 
+   `bb edit` and `bb scratchpad` take no FILE: a script or an agent edits through `EDITOR`. `EDITOR=true bb edit NAME@lang --preview > draft.md` reads the draft (`bb show --tree NAME@lang` reads a function and everything it uses), you change `draft.md`, `EDITOR="cp draft.md" bb edit NAME@lang --preview` says what saving would do, then `EDITOR="cp draft.md" bb edit NAME@lang --no-ask --comment=...` saves. See `transcripts/17-agent-edit.md`.
+
 5. **Use rich domain examples** - Not `foo`/`bar`, but dice games, blog engines, text processors
    - Examples should demonstrate bb features naturally
    - Include interesting algorithms (Leibniz series, word games, etc.)

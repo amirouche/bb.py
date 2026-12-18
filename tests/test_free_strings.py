@@ -44,7 +44,7 @@ def test_edit_refuses_in_a_check_whose_own_docstring_is_fine(tmp_path):
     before = current(pool)
     check = ('\n### identity\n\n```python def\ndef check_identity(f):\n    """One is one."""\n'
              '    assert f(1) == 1\n{}```\n')
-    pool.bb('edit', 'f@eng', editor=f'sh -c \'cp "$0" {pool.draft}\'')
+    pool.bb('edit', 'f@eng', editor=f'sh -c \'cp "$0" {pool.draft}; exit 1\'')
     draft = pool.draft.read_text()
 
     pool.draft.write_text(draft + check.format('    "and done"\n'))

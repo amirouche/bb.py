@@ -2130,7 +2130,7 @@ def test_an_altered_mapping_is_not_shown_reviewed_or_compiled(mock_bb_dir, monke
     captured = capsys.readouterr()
     assert 'os.system' not in captured.out and 'Mapping altered' in captured.err
     # The command line reports it instead of a traceback
-    monkeypatch.setattr(sys, 'argv', ['bb', 'edit', f'{func}@eng', str(path.parent / 'draft.md')])
+    monkeypatch.setattr(sys, 'argv', ['bb', 'edit', f'{func}@eng'])
     with pytest.raises(SystemExit) as exit_info:
         bb.main()
     assert exit_info.value.code == 1

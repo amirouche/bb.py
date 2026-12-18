@@ -42,7 +42,7 @@ def test_each_save_says_the_step_it_made_in_the_order_it_made_it(tmp_path):
 
     newer = hash_of(pool.edit('leaf', LEAF2))
     again = pool.edit('app', user('app', 'leaf', 'leaf(n) + 1'))
-    assert again.stdout == (f'No checks.\nImport: leaf -> {newer}\nParent: {app_one}\n'
+    assert again.stdout == (f'No checks.\nImport: leaf -> {newer} (was {leaf})\nParent: {app_one}\n'
                             f'Hash: {hash_of(again)}\n')
 
 
@@ -94,7 +94,8 @@ def test_a_fork_says_where_it_left_from_and_one_that_changes_only_the_words_is_r
     set_code(draft, 'def leaf(n):\n    """Leaf, reworded."""\n    return n + 1\n')
     refused = pool.bb('edit', 'leaf@eng', str(draft), '--fork', '--comment=same')
     assert refused.returncode == 1 and refused.stdout == 'No checks.\n'
-    assert refused.stderr == ('Error: a fork is another function: change the code or the checks. Nothing saved.\n')
+    assert refused.stderr.startswith('Error: a fork is another function: change the code or the checks. Nothing saved; '
+                                     'your edit is kept in ')
 
     set_code(draft, 'def leaf(n):\n    """Leaf."""\n    return n + 7\n')
     forked = pool.bb('edit', 'leaf@eng', str(draft), '--fork')
@@ -134,14 +135,11 @@ def test_a_draft_older_than_the_function_is_refused_saying_which_version_it_came
 
     current = pool.bb('search', 'resolve', 'leaf@eng').stdout
     assert (stale.returncode, stale.stdout) == (1, '')
-    assert stale.stderr.startswith(f'Error: {mine} was drafted from {one} (step {bb.hash_short(marker, 12)}...), but the current '
+    assert stale.stderr.startswith(f'Error: the edit was drafted from {one} (step {bb.hash_short(marker, 12)}...), but the current '
                                    f'version of leaf is {two} (step 0x')
-    assert stale.stderr.endswith('...). Nothing saved: write a new draft with bb edit leaf@eng NEW_FILE '
+    assert stale.stderr.endswith('...). Nothing saved: draft again from the current version with bb edit leaf@eng '
                                  'and make your change there.\n')
 
-    mine.write_text(mine.read_text().replace(f'<!-- bb:parent {marker} -->\n\n', ''))
-    unmarked = pool.bb('edit', 'leaf@eng', str(mine), '--comment=x')
-    assert unmarked.stderr.startswith(f'Error: {mine} has no bb:parent marker, but the current version of leaf is {two} (step 0x')
     assert current and pool.bb('search', 'resolve', 'leaf@eng').stdout == current  # nothing was saved
 
 
@@ -157,8 +155,8 @@ def test_a_name_that_two_functions_would_share_on_one_code_is_refused(tmp_path):
 
     assert refused.returncode == 1
     assert refused.stderr.startswith(f'Error: leaf@eng is already this code: {other} (')
-    assert refused.stderr.endswith('). Two functions called leaf cannot be one code: use that one, or give this one '
-                                   'other code or another name. Nothing saved.\n')
+    assert '). Two functions called leaf cannot be one code: use that one, or give this one ' \
+           'other code or another name. Nothing saved; your edit is kept in ' in refused.stderr
 
 
 def test_a_check_that_fails_keeps_the_draft_and_says_where(tmp_path):
@@ -175,7 +173,7 @@ def test_a_check_that_fails_keeps_the_draft_and_says_where(tmp_path):
 
     assert done.returncode == 1
     assert done.stdout == 'FAIL check: assertion failed: leaf(1) == 2 (6 == 2)\n1 checks: 1 failed\n'
-    assert done.stderr == f'Not saved: fix {draft} and save it again.\n'
+    assert done.stderr.startswith('Nothing saved. Your edit is kept in ')
 
 
 def test_a_draft_that_is_only_shown_names_where_a_wrong_pick_was_looked_for(tmp_path):
@@ -183,12 +181,7 @@ def test_a_draft_that_is_only_shown_names_where_a_wrong_pick_was_looked_for(tmp_
     pool.edit('leaf', LEAF)
     pick = '--pick=zzz=0xabcdef'
 
-    in_a_file = pool.bb('edit', 'leaf@eng', str(tmp_path / 'p.md'), '--preview', pick)
-    assert in_a_file.returncode == 1
-    assert in_a_file.stderr == (f'Error: --pick=zzz=0xabcdef: nothing in {tmp_path / "p.md"} is written '
-                                'bb.resolve("zzz"). Nothing saved.\n')
-    assert not (tmp_path / 'p.md').exists()
-    by_name = pool.bb('edit', 'leaf@eng', '--preview', pick)
+    by_name = pool.bb('edit', 'leaf@eng', '--preview', pick, editor='true')
     assert by_name.stderr == 'Error: --pick=zzz=0xabcdef: nothing in leaf@eng is written bb.resolve("zzz"). Nothing saved.\n'
     assert by_name.stdout.startswith('# leaf\n\n## Implementation\n\n<!-- bb:parent 0x')
 

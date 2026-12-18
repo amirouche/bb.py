@@ -215,10 +215,10 @@ def check_count_distinct(count_distinct):
 
 ### Step 7: Save the adapted function
 ```bash
-$ bb edit count_distinct@eng draft.md > /dev/null
+$ EDITOR=true bb edit count_distinct@eng --preview > draft.md 2> /dev/null
 $ PARENT=$(grep -m1 'bb:parent' draft.md | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" adapted.md > draft.md
-$ bb edit count_distinct@eng draft.md --comment="count the set of the sorted numbers" | head -2
+$ EDITOR="cp draft.md" bb edit count_distinct@eng --comment="count the set of the sorted numbers" | head -2
 PASS check_count_distinct
 1 checks: 1 passed
 ```
