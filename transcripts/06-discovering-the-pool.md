@@ -2,7 +2,7 @@
 
 ## Metadata
 - ID: 06
-- Feature: bb whoami, search, latest, caller
+- Feature: bb whoami, bb search query, bb search resolve, bb caller
 - Date: 2026-02-12
 - Status: draft
 - Complexity: beginner

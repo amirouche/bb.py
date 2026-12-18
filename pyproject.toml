@@ -44,6 +44,10 @@ dev = [
 [tool.setuptools]
 py-modules = ["bb"]
 
+# bb skills reads them: next to bb.py in a checkout, under share/bb/transcripts once installed
+[tool.setuptools.data-files]
+"share/bb/transcripts" = ["transcripts/*.md"]
+
 [dependency-groups]
 dev = [
     "coverage>=7.10.7",

@@ -54,19 +54,17 @@ bb show
 
 ## Learning bb Features
 
-Use `bb skills` to generate comprehensive AI-readable reference documentation:
+`bb skills` prints what an agent needs before its first command, then an index of how-tos (`SKILLS_HOWTO` in `bb.py`: short recipes with exact command lines) and of the transcripts. One topic at a time keeps an agent's context small:
 
 ```bash
-bb skills
+bb skills                 # what to know, and the index
+bb skills pick            # one how-to
+bb skills edit            # the how-to and the command in full
+bb skills 08              # one transcript
+bb skills --all           # everything but the transcripts
 ```
 
-This command outputs all CLI commands, their arguments, and usage patterns in a structured format optimized for AI assistants (like Claude). The output includes:
-- Complete command reference with all subcommands
-- Argument specifications and constraints
-- Help text and descriptions
-- Current implementation status
-
-**Use case**: When Claude (or another AI assistant) needs to understand what bb can do, run `bb skills` and share the output to provide complete context about available features.
+A new command gets a how-to when there is a recipe to tell; every `  bb ...` line of a how-to must be a command line bb takes (`tests/test_skills.py`).
 
 ## Makefile Targets
 
