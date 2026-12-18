@@ -3266,7 +3266,7 @@ def review_ask_message(lang: str, names: List[str]) -> str:
     """
     Ask for the message of this review in the editor (helper_run_editor).
 
-    One message for the whole run, written before the first function, stored
+    One message for the whole run, written after the last question, stored
     in each signed review it publishes (its 'message'). Returns '' for none:
     also when input is not a terminal (`yes | bb review do` has no one to
     open an editor for: --message says it there), when nothing is written
@@ -3296,8 +3296,8 @@ def command_review(identifier: str, message: str | None = None):
     (security, correctness, readability, performance). Yes to all approves
     the hash; a no asks whether to reject it or skip it. The answers are
     recorded in the signed review ('ack').
-    One message is asked for the review, in your editor, before the first
-    function (nothing written: none; not asked without a terminal): it is
+    One message is asked for the review, in your editor, after the last
+    question (nothing written: none; not asked without a terminal): it is
     stored in each signed review this run publishes, and not counted as one
     of the acknowledgements. --message gives it instead of the editor.
     Exits with status 1 when a check fails.
@@ -3358,11 +3358,21 @@ def command_review(identifier: str, message: str | None = None):
     print("=" * 80)
     print()
 
-    # --message wins over the editor; one message for the run, stored in each review it publishes
-    if message is None:
-        names = [f"  {name} ({shown_lang})" for name, shown_lang in
-                 (shown[:2] for shown in (review_render(h, preferred_langs) for h in to_review) if shown)]
-        message = review_ask_message(preferred_langs[0], names)
+    # Verdicts wait here: the message is asked once, in the editor, after the last question
+    pending: List[tuple] = []
+
+    def finish():
+        """Ask for the message (--message wins over the editor), then publish each pending verdict."""
+        if not pending:
+            return
+        text = message
+        if text is None:
+            names = [f"  {item[3]} ({item[2]})" for item in pending]
+            text = review_ask_message(preferred_langs[0], names)
+        for verdict, hash_published, lang_published, name_published, mapping_published, acks in pending:
+            done = review_publish(hash_published, verdict, text, lang_published, mapping_published, acks)
+            if done:
+                print(f"Signed review published ({verdict}): {name_published}")
 
     for i, current_hash in enumerate(to_review):
         rendered = review_render(current_hash, preferred_langs)
@@ -3417,6 +3427,7 @@ def command_review(identifier: str, message: str | None = None):
                 answer = review_ask("Run its checks?")
                 if answer is None or answer == 'q':
                     print("Review paused. Approvals so far are saved.")
+                    finish()
                     return
                 if answer == 'y':
                     if not check_report(results):
@@ -3435,10 +3446,12 @@ def command_review(identifier: str, message: str | None = None):
             answer = review_ask(f"Not acknowledged: {aspect}. Reject this function, or skip it?", 'rsq')
         if answer is None:
             print("Non-interactive mode - stopping here. Approvals so far are saved.")
+            finish()
             return
         if answer == 'q':
             print(f"Review paused. Progress saved ({len(reviewed)} functions reviewed).")
             print("Run the command again to continue from where you left off.")
+            finish()
             return
         if answer == 'y':
             reviewed.add(current_hash)
@@ -3446,22 +3459,23 @@ def command_review(identifier: str, message: str | None = None):
             rejected.discard(current_hash)
             review_save_state(private)
             review_save_rejections(rejected)
-            published = review_publish(current_hash, 'approve', message, lang, mapping_read, ack)
-            print("✓ Function approved" + (" and signed review published." if published else "."))
+            pending.append(('approve', current_hash, lang, name, mapping_read, ack))
+            print("✓ Function approved.")
         elif answer == 'r':
             reviewed.discard(current_hash)
             private.discard(current_hash)
             rejected.add(current_hash)
             review_save_state(private)
             review_save_rejections(rejected)
-            published = review_publish(current_hash, 'reject', message, lang, mapping_read, ack)
-            print("✗ Function rejected" + (" and signed review published." if published else "."))
+            pending.append(('reject', current_hash, lang, name, mapping_read, ack))
+            print("✗ Function rejected.")
         else:
             print("✗ Function not approved.")
 
         print("=" * 80)
         print()
 
+    finish()
     print("Review complete!")
     print(f"Total reviewed: {len(private)} function(s)")
     if failed:

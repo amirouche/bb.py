@@ -244,11 +244,11 @@ def test_with_a_signing_key_there_is_no_note_and_the_verdict_is_published(review
 
     out = capsys.readouterr().out.splitlines()
     assert NOTE not in out and out[0] == 'Interactive Function Review'
-    assert out[-5:] == ['✓ Function approved and signed review published.', RULE, '', 'Review complete!',
-                        'Total reviewed: 1 function(s)']
+    assert out[-6:] == ['✓ Function approved.', RULE, '', 'Signed review published (approve): one',
+                        'Review complete!', 'Total reviewed: 1 function(s)']
 
     other = _pool_add('def three(n):\n    """Three."""\n    return n + 3\n')
     capsys.readouterr()
     reviewer('n', 'r')
     bb.command_review(other, '')
-    assert '✗ Function rejected and signed review published.' in capsys.readouterr().out.splitlines()
+    assert 'Signed review published (reject): three' in capsys.readouterr().out.splitlines()
