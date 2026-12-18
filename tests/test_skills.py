@@ -1,4 +1,6 @@
 """bb skills: short by default, one topic at a time, and every command line it shows is one bb takes."""
+from pathlib import Path
+
 import pytest
 
 import bb
@@ -68,3 +70,22 @@ def test_every_command_help_names_its_reference(args):
     result = cli_run(args)
     assert result.returncode == 0 and f"bb skills {' '.join(args[:-1])} prints" in result.stdout
 
+
+
+def test_self_says_which_file_runs_and_its_digest():
+    import hashlib
+    from pathlib import Path
+    result = cli_run(['self'])
+    digest = hashlib.sha256(Path(bb.__file__).read_bytes()).hexdigest()
+    assert result.returncode == 0 and f"SHA256: {digest}" in result.stdout
+
+
+def test_self_prints_one_function_or_the_whole_file():
+    one = cli_run(['self', 'cli_help'])
+    assert one.returncode == 0 and 'def cli_help(' in one.stdout and 'def cli_read(' not in one.stdout
+    assert cli_run(['self', '--all']).stdout == Path(bb.__file__).read_text(encoding='utf-8')
+
+
+def test_self_of_an_unknown_name_lists_close_ones():
+    result = cli_run(['self', 'cli_hepl'])
+    assert result.returncode == 1 and 'cli_help' in result.stderr
