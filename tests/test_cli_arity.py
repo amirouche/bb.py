@@ -60,7 +60,7 @@ def test_signatures_are_made_in_the_namespace_of_their_kind_of_record():
         'worklog message': 'bb-worklog-message', 'review': 'bb-review', 'glossary': 'bb-glossary'}
 
 
-@pytest.mark.parametrize('short, written', [('-m', '--comment=TEXT'), ('-o', '--output=FILE'), ('-r', '--recursive'),
+@pytest.mark.parametrize('short, written', [('-m', '--message=TEXT'), ('-o', '--output=FILE'), ('-r', '--recursive'),
                                             ('-a', '--all')])
 def test_a_short_option_is_refused_with_the_long_one_to_write(short, written, capsys):
     with pytest.raises(SystemExit) as raised:

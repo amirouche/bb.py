@@ -178,7 +178,7 @@ Sometimes a name should go while the others stay. `bb remove 0xsha256xHASH@lang`
 
 ### Step 12: Remove the French name of get_pi
 ```bash
-$ bb remove $PI_HASH@fra --comment="nobody reads French here" | head -1
+$ bb remove $PI_HASH@fra --message="nobody reads French here" | head -1
 Removed: obtenir_pi@fra $PI_HASH
 ```
 
@@ -221,7 +221,7 @@ def obtenir_pi():
 ### Step 15: Try to remove get_pi while it is followed
 bb refuses to remove a name that current functions still follow, and lists them:
 ```bash
-$ (bb remove $PI_HASH --comment="cleanup" 2>&1 || true) | grep -c "still followed"
+$ (bb remove $PI_HASH --message="cleanup" 2>&1 || true) | grep -c "still followed"
 1
 ```
 
@@ -237,26 +237,26 @@ Callers go first: a name is removed once nothing current follows it.
 
 ### Step 16: Remove calculator_main
 ```bash
-$ bb remove $CALC_HASH --comment="cleanup" | head -1
+$ bb remove $CALC_HASH --message="cleanup" | head -1
 Removed: calculator_main@eng $CALC_HASH
 ```
 
 ### Step 17: Remove multiply_numbers
 ```bash
-$ bb remove $MUL_HASH --comment="cleanup" | head -1
+$ bb remove $MUL_HASH --message="cleanup" | head -1
 Removed: multiply_numbers@eng $MUL_HASH
 ```
 
 ### Step 18: Remove add_numbers
 ```bash
-$ bb remove $ADD_HASH --comment="cleanup" | head -1
+$ bb remove $ADD_HASH --message="cleanup" | head -1
 Removed: add_numbers@eng $ADD_HASH
 ```
 
 ### Step 19: Remove get_pi
 Nothing follows it any more:
 ```bash
-$ bb remove $PI_HASH --comment="cleanup" | head -1
+$ bb remove $PI_HASH --message="cleanup" | head -1
 Removed: get_pi@eng $PI_HASH
 ```
 
@@ -308,7 +308,7 @@ Before removing a function:
 1. **Remove callers first**: `bb caller 0xsha256xHASH` shows what uses it
 2. **Visualize dependencies**: `bb tree <each-caller>` shows what each caller uses
 3. **Consider removing one language only**: `bb remove 0xsha256xHASH@lang`
-4. **Say why**: `--comment` is what the next reader of `bb history` will see
+4. **Say why**: `--message` is what the next reader of `bb history` will see
 
 ## Notes
 

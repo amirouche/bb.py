@@ -75,7 +75,7 @@ def test_a_damaged_mapping_is_yours_to_delete_and_its_name_can_still_be_removed(
     alone = pool.bb('validate', func_hash)
     assert f'; damaged file: {path}\n' in alone.stderr and alone.stderr.endswith('when the pool is tracked).\n')
 
-    removed = pool.bb('remove', f'{func_hash}@eng', '--comment=damaged')
+    removed = pool.bb('remove', f'{func_hash}@eng', '--message=damaged')
 
     assert removed.returncode == 0 and 'Traceback' not in removed.stderr, removed.stderr
     assert path.exists()  # bb deletes nothing: the file is yours to delete

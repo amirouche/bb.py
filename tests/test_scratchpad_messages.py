@@ -51,9 +51,9 @@ def test_what_cannot_be_opened_or_saved_is_refused_in_so_many_words(tmp_path):
     for names in (['app'], ['app@eng', 'leaf@fra'], ['app@eng', 'leaf']):
         refused = pool.pad(*names)
         assert (refused.returncode, refused.stdout, refused.stderr) == (1, '', one_language)
-    comment = pool.pad('app@eng', '--preview', '--comment=x')
+    comment = pool.pad('app@eng', '--preview', '--message=x')
     assert (comment.returncode, comment.stdout) == (1, '')
-    assert comment.stderr == 'Error: --preview saves nothing: it goes without --comment\n'
+    assert comment.stderr == 'Error: --preview saves nothing: it goes without --message\n'
     nothing = pool.bb('scratchpad')
     assert nothing.returncode == 1 and nothing.stdout == ''
     assert 'bb scratchpad' in nothing.stderr
@@ -74,7 +74,7 @@ def test_a_section_is_saved_after_what_it_uses_and_the_report_says_what_each_one
     pool, leaf, app = pool_with_app(tmp_path)
     text = pool.shown('app@eng', 'leaf@eng').replace('return leaf(n)', 'return leaf(n) + 1')
 
-    saved = pool.pad('app@eng', 'leaf@eng', '--comment=plus one', text=text)
+    saved = pool.pad('app@eng', 'leaf@eng', '--message=plus one', text=text)
 
     assert saved.returncode == 0 and saved.stderr == ''
     lines = saved.stdout.splitlines()
@@ -86,7 +86,7 @@ def test_a_section_is_saved_after_what_it_uses_and_the_report_says_what_each_one
     assert '    plus one\n' in pool.bb('history', 'app@eng').stdout
 
     asked = pool.pad('app@eng', 'leaf@eng', text=pool.shown('app@eng', 'leaf@eng').replace('leaf(n) + 1', 'leaf(n) + 2'))
-    # no --comment and no terminal: none is asked for
+    # no --message and no terminal: none is asked for
     assert asked.returncode == 0 and asked.stdout.startswith('── leaf\nNo changes.\n── app\n')
 
 
@@ -96,7 +96,7 @@ def test_a_stale_section_stops_the_save_naming_the_section_and_where_the_text_is
     pool.edit('leaf', 'def leaf(n):\n    """Leaf."""\n    return n + 2\n')
     text = text.replace('return n + 1', 'return n + 9')
 
-    refused = pool.pad('app@eng', 'leaf@eng', '--comment=x', text=text)
+    refused = pool.pad('app@eng', 'leaf@eng', '--message=x', text=text)
 
     assert refused.returncode == 1 and refused.stdout == '── leaf\n'
     error, stopped, where = normalized(refused.stderr).rstrip('\n').split('\n')
@@ -120,13 +120,13 @@ def test_a_check_that_fails_stops_after_its_function_and_the_rest_is_not_tried(t
     text = (f'# leaf\n\n## Implementation\n\n```python def\n{LEAF}```\n{check}\n'
             f'# other\n\n## Implementation\n\n```python def\n{other}```\n')
 
-    stopped = pool.pad('leaf@eng', 'other@eng', '--comment=x', text=text)
+    stopped = pool.pad('leaf@eng', 'other@eng', '--message=x', text=text)
 
     assert stopped.returncode == 1
     assert stopped.stdout == '── leaf\nFAIL five: assertion failed: leaf(1) == 5 (2 == 5)\n1 checks: 1 failed\n'
     assert normalized(stopped.stderr) == ('Stopped at leaf: saved nothing; not tried: other. PAD keeps your text for leaf and those.\n'
                                           'Your scratchpad is kept in PAD\n')
-    alone = pool.pad('leaf@eng', '--comment=x', text=f'# leaf\n\n## Implementation\n\n```python def\n{LEAF}```\n{check}')
+    alone = pool.pad('leaf@eng', '--message=x', text=f'# leaf\n\n## Implementation\n\n```python def\n{LEAF}```\n{check}')
     assert normalized(alone.stderr).startswith('Stopped at leaf: saved nothing. PAD keeps your text for leaf.\n')
 
 
@@ -137,7 +137,7 @@ def test_a_section_repeated_as_a_check_is_a_note_and_a_different_one_an_error(tm
     text = (f'# leaf\n\n## Implementation\n\n```python def\n{LEAF}```\n{check}\n'
             f'# positive\n\n## Implementation\n\n```python def\n{copy}```\n')
 
-    saved = pool.pad('leaf@eng', '--comment=x', text=text)
+    saved = pool.pad('leaf@eng', '--message=x', text=text)
 
     assert saved.returncode == 0, saved.stderr
     assert normalized(saved.stdout.splitlines()[0]) == (
@@ -147,7 +147,7 @@ def test_a_section_repeated_as_a_check_is_a_note_and_a_different_one_an_error(tm
 
     text = (pool.shown('leaf@eng') + '\n# positive\n\n## Implementation\n\n```python def\n'
             'def positive(leaf):\n    assert leaf(2) > 0\n```\n')
-    refused = pool.pad('leaf@eng', '--comment=y', text=text)
+    refused = pool.pad('leaf@eng', '--message=y', text=text)
     assert refused.returncode == 1 and refused.stdout == ''
     assert normalized(refused.stderr).startswith(
         'Error: positive is in PAD twice: as a section of its own and as a check of leaf (### positive), and the '
@@ -159,7 +159,7 @@ def test_a_check_named_as_a_function_is_written_under_the_function_with_a_note(t
     pool = Pool(tmp_path)
     text = (f'# leaf\n\n## Implementation\n\n```python def\n{LEAF}```\n\n## Checks\n\n### positive\n\n'
             '```python def\ndef positive(leaf):\n    assert leaf(1) > 0\n```\n')
-    assert pool.pad('leaf@eng', '--comment=x', text=text).returncode == 0
+    assert pool.pad('leaf@eng', '--message=x', text=text).returncode == 0
 
     written = pool.pad('leaf@eng', 'positive@eng')
 
@@ -174,11 +174,11 @@ def test_sections_that_use_each_other_or_repeat_are_refused_before_anything_is_s
     two = 'import bb\none = bb.resolve("one")\n\n\ndef two(n):\n    """Two."""\n    return one(n)\n'
     block = '# {}\n\n## Implementation\n\n```python def\n{}```\n'
 
-    cycle = pool.pad('one@eng', '--comment=x', text=block.format('one', one) + '\n' + block.format('two', two))
+    cycle = pool.pad('one@eng', '--message=x', text=block.format('one', one) + '\n' + block.format('two', two))
     assert (cycle.returncode, cycle.stdout) == (1, '')
     assert normalized(cycle.stderr).startswith('Error: these sections use each other, so none can be saved first: one, two\n')
 
-    twice = pool.pad('one@eng', '--comment=x', text=block.format('one', 'def one(n):\n    """One."""\n    return n\n') * 2)
+    twice = pool.pad('one@eng', '--message=x', text=block.format('one', 'def one(n):\n    """One."""\n    return n\n') * 2)
     assert normalized(twice.stderr).startswith('Error: PAD has the same function twice\n')
 
 
@@ -189,7 +189,7 @@ def test_names_with_two_meanings_are_listed_one_per_line_and_preview_says_not_re
     block = '# {}\n\n## Implementation\n\n```python def\n{}```\n'
     text = block.format('here', here) + '\n' + block.format('there', there)
 
-    refused = pool.pad('here@eng', '--comment=new', text=text)
+    refused = pool.pad('here@eng', '--message=new', text=text)
 
     assert (refused.returncode, refused.stdout) == (1, '')
     assert normalized(refused.stderr).startswith(
@@ -225,10 +225,10 @@ def test_a_preview_with_nothing_to_choose_says_the_scratchpad_by_name(tmp_path):
 def test_a_pick_or_a_term_that_nothing_in_the_scratchpad_uses_is_refused(tmp_path):
     pool, leaf, app = pool_with_app(tmp_path)
 
-    term = pool.pad('app@eng', 'leaf@eng', '--comment=x', '--term=zzz=none')
+    term = pool.pad('app@eng', 'leaf@eng', '--message=x', '--term=zzz=none')
     assert (term.returncode, term.stdout) == (1, '')
     assert normalized(term.stderr).startswith('Error: --term=zzz: nothing in PAD has that name. Nothing saved.\n')
-    pick = pool.pad('app@eng', 'leaf@eng', '--comment=x', '--pick=zzz=0xabcdef')
+    pick = pool.pad('app@eng', 'leaf@eng', '--message=x', '--pick=zzz=0xabcdef')
     assert (pick.returncode, pick.stdout) == (1, '')
     assert normalized(pick.stderr).startswith('Error: --pick=zzz=0xabcdef: nothing in PAD is written bb.resolve("zzz") '
                                               '(it names: leaf). Nothing saved.\n')
@@ -248,7 +248,7 @@ def test_several_sections_that_repeat_checks_are_all_listed_and_dropped(tmp_path
             '# positive\n\n## Implementation\n\n```python def\ndef positive(leaf):\n    assert leaf(1) > 0\n```\n\n'
             '# small\n\n## Implementation\n\n```python def\ndef small(leaf):\n    assert leaf(1) < 100\n```\n')
 
-    saved = pool.pad('leaf@eng', '--comment=x', text=text)
+    saved = pool.pad('leaf@eng', '--message=x', text=text)
 
     assert saved.returncode == 0, saved.stderr
     lines = saved.stdout.splitlines()
@@ -266,6 +266,6 @@ def test_two_copies_of_a_check_that_differ_only_in_their_words_are_refused(tmp_p
             '# positive\n\n## Implementation\n\nOther words.\n\n```python def\n'
             'def positive(leaf):\n    assert leaf(1) > 0\n```\n')
 
-    refused = pool.pad('leaf@eng', '--comment=x', text=text)
+    refused = pool.pad('leaf@eng', '--message=x', text=text)
 
     assert refused.returncode == 1 and 'and the two differ.' in refused.stderr

@@ -18,7 +18,7 @@ def edit_by_hash(pool, tmp_path, func_hash, code, name='draft.md'):
     draft = tmp_path / name
     pool.bb('edit', f'{func_hash}@eng', str(draft))
     set_code(draft, code)
-    return pool.bb('edit', f'{func_hash}@eng', str(draft), '--comment=change')
+    return pool.bb('edit', f'{func_hash}@eng', str(draft), '--message=change')
 
 
 def add(pool, name, code, *args, answer=None, piped=False):
@@ -59,7 +59,7 @@ def reword(pool, tmp_path, *args, name='opening.md'):
     draft = tmp_path / name
     pool.bb('edit', 'opening@eng', str(draft))
     draft.write_text(draft.read_text().replace('Open on working days', 'Open when people work'))
-    return pool.bb('edit', 'opening@eng', str(draft), '--comment=words', *args)
+    return pool.bb('edit', 'opening@eng', str(draft), '--message=words', *args)
 
 
 def outdated(pool):
@@ -143,7 +143,7 @@ def test_a_pick_moves_a_caller_to_another_fork(tmp_path):
     other = hash_of(fork(pool, tmp_path, 'is_weekend@eng', WEEKEND.format(days='(4, 5)'), 'Friday and Saturday'))
     draft = tmp_path / 'move.md'
     pool.bb('edit', 'opening@eng', str(draft))
-    moved = pool.bb('edit', 'opening@eng', str(draft), '--comment=the other weekend', f'--pick=is_weekend={bb.hash_short(other, 12)}')
+    moved = pool.bb('edit', 'opening@eng', str(draft), '--message=the other weekend', f'--pick=is_weekend={bb.hash_short(other, 12)}')
     assert moved.returncode == 0, moved.stderr
     assert f'Import: is_weekend -> {other} (was {origin})' in moved.stdout
     shown = pool.bb('show', 'opening@eng').stdout
@@ -231,12 +231,12 @@ def test_a_hash_inside_the_body_gets_a_draft_that_saves(tmp_path):
     draft = tmp_path / 'opening.md'
     pool.bb('edit', 'opening@eng', str(draft))
     draft.write_text(draft.read_text().replace('Open on working days', 'Open when people work'))
-    again = pool.bb('edit', 'opening@eng', str(draft), '--comment=words')
+    again = pool.bb('edit', 'opening@eng', str(draft), '--message=words')
     assert again.returncode == 0, again.stderr
     # Bound above the def, it follows by name again
     draft.write_text(draft.read_text().replace(f"    is_weekend = bb.ref('{weekend}')\n", '')
                      .replace('def opening', 'is_weekend = bb.resolve("is_weekend")\n\n\ndef opening'))
-    moved = pool.bb('edit', 'opening@eng', str(draft), '--comment=by name')
+    moved = pool.bb('edit', 'opening@eng', str(draft), '--message=by name')
     assert moved.returncode == 0, moved.stderr
     shown = pool.bb('show', 'opening@eng').stdout
     assert "is_weekend = bb.resolve('is_weekend')" in shown and '# bb:' not in shown
@@ -271,7 +271,7 @@ def test_update_follows_the_lineage_a_step_stands_on(tmp_path):
     pool.add('opening', BY_NAME.format(name='opening'))
     new = hash_of(edit_by_hash(pool, tmp_path, old, WEEKEND.format(days='(6, 5)')))
     fork(pool, tmp_path, f'{new}@eng', WEEKEND.format(days='(5, 6)'), 'as it was')
-    updated = pool.bb('update', 'opening@eng', '--comment=follow')
+    updated = pool.bb('update', 'opening@eng', '--message=follow')
     assert updated.returncode == 0, updated.stderr
     assert outdated(pool) == [] and 'out of date' not in pool.bb('show', 'opening@eng').stdout
     assert pool.run(pool.bb('search', 'resolve', 'opening@eng', '--hash').stdout.strip(), 5) == 'False'
@@ -337,7 +337,7 @@ def test_a_pick_moves_a_caller_to_a_fork_holding_the_code_it_already_uses(tmp_pa
     # The fork holds the code opening uses: picking it changes no code, only the lineage followed
     draft = tmp_path / 'move.md'
     pool.bb('edit', 'opening@eng', str(draft))
-    moved = pool.bb('edit', 'opening@eng', str(draft), '--comment=as it was', f'--pick=is_weekend={bb.hash_short(old, 12)}')
+    moved = pool.bb('edit', 'opening@eng', str(draft), '--message=as it was', f'--pick=is_weekend={bb.hash_short(old, 12)}')
     assert moved.returncode == 0, moved.stderr
     assert 'No changes.' not in moved.stdout and f'Follows: is_weekend {old}' in moved.stdout
     assert pool.bb('search', 'resolve', 'opening@eng', '--hash').stdout.split() == [opening]
@@ -364,7 +364,7 @@ def test_update_pays_the_debt_of_the_name_asked_and_leaves_a_name_that_pins(tmp_
     assert hash_of(pool.add('closing', OPENING.format(ref=f'bb.ref("{old}")', name='closing'))) == both
     edit_by_hash(pool, tmp_path, old, WEEKEND.format(days='(6, 5)'))
     assert outdated(pool) == ['opening']
-    updated = pool.bb('update', 'opening@eng', '--comment=catch up')
+    updated = pool.bb('update', 'opening@eng', '--message=catch up')
     assert updated.returncode == 0 and 'Updated 1 function(s)' in updated.stdout, updated.stdout + updated.stderr
     assert outdated(pool) == []
     assert latest(pool, 'opening@eng') == [hash_of(updated)] != [both]
@@ -381,12 +381,12 @@ def test_update_moves_only_the_language_asked(tmp_path):
                       '    """Ouvert les jours ouvrables."""\n    return not is_weekend(jour)\n')
     assert hash_of(pool.bb('add', f'{french}@fra')) == both
     edit_by_hash(pool, tmp_path, old, WEEKEND.format(days='(6, 5)'))
-    updated = pool.bb('update', 'opening@eng', '--comment=catch up')
+    updated = pool.bb('update', 'opening@eng', '--message=catch up')
     assert updated.returncode == 0, updated.stderr
     # Whoever updates cannot sign the other languages' names: they stay, and can be updated in turn
     assert latest(pool, 'opening@eng') == [hash_of(updated)] != [both]
     assert latest(pool, 'ouverture@fra') == [both]
-    again = pool.bb('update', 'ouverture@fra', '--comment=rattraper')
+    again = pool.bb('update', 'ouverture@fra', '--message=rattraper')
     assert again.returncode == 0 and latest(pool, 'ouverture@fra') == [hash_of(updated)], again.stdout + again.stderr
 
 
@@ -404,7 +404,7 @@ def test_update_follows_what_it_uses_through_a_rename(tmp_path):
     new = hash_of(edit_by_hash(pool, tmp_path, old, WEEKEND.format(days='(6, 5)')))
     fork(pool, tmp_path, f'{new}@eng', WEEKEND.format(days='(5, 6)'), 'as it was')
     assert sorted(outdated(pool)) == ['hours', 'week']
-    updated = pool.bb('update', 'week@eng', '--comment=catch up')
+    updated = pool.bb('update', 'week@eng', '--message=catch up')
     assert updated.returncode == 0 and 'Updated 2 function(s)' in updated.stdout, updated.stdout + updated.stderr
     assert outdated(pool) == []
     assert pool.run(hash_of(updated)) == '[0, 1, 2, 3, 4]'
@@ -423,16 +423,16 @@ def test_update_follows_the_step_a_caller_stands_on_when_one_code_has_two(tmp_pa
     draft = tmp_path / 'back.md'
     pool.bb('edit', f'{always}@eng', str(draft))
     set_code(draft, BY_NAME.format(name='opening'))
-    same = pool.bb('edit', f'{always}@eng', str(draft), '--fork', '--comment=closed again', f'--pick=is_weekend={bb.hash_short(old, 12)}')
+    same = pool.bb('edit', f'{always}@eng', str(draft), '--fork', '--message=closed again', f'--pick=is_weekend={bb.hash_short(old, 12)}')
     assert same.returncode == 1 and f'opening@eng is already this code: {opening}' in same.stderr
     set_code(draft, BY_NAME.format(name='hours'))
-    back = pool.bb('edit', f'{always}@eng', str(draft), '--fork', '--comment=closed again', f'--pick=is_weekend={bb.hash_short(old, 12)}')
+    back = pool.bb('edit', f'{always}@eng', str(draft), '--fork', '--message=closed again', f'--pick=is_weekend={bb.hash_short(old, 12)}')
     assert back.returncode == 0 and hash_of(back) == opening, back.stdout + back.stderr
     behind = load_bb_json(pool.bb('search', 'query', '--outdated', '--json').stdout)
     assert [list(r['outdated_as'].values()) for r in behind] == [[['opening@eng']]]  # one code: only that name of it
     # week stands on the first lineage (not a fork's): that one is brought up to date
     assert add(pool, 'week', WEEK, f'--pick=opening={bb.hash_short(opening, 12)}').returncode == 0
-    updated = pool.bb('update', 'week@eng', '--comment=catch up')
+    updated = pool.bb('update', 'week@eng', '--message=catch up')
     assert updated.returncode == 0 and 'Updated 2 function(s)' in updated.stdout, updated.stdout + updated.stderr
     assert outdated(pool) == []
     assert pool.run(hash_of(updated)) == '[0, 1, 2, 3, 4]'
@@ -495,7 +495,7 @@ def test_a_pick_is_given_by_the_name_searched_whatever_the_code_calls_it(tmp_pat
     assert outdated(pool) == ['opening']
     draft = tmp_path / 'move.md'
     pool.bb('edit', 'opening@eng', str(draft))
-    moved = pool.bb('edit', 'opening@eng', str(draft), '--comment=as it was', f'--pick=is_weekend={bb.hash_short(old, 12)}')
+    moved = pool.bb('edit', 'opening@eng', str(draft), '--message=as it was', f'--pick=is_weekend={bb.hash_short(old, 12)}')
     assert moved.returncode == 0, moved.stderr
     assert 'No changes.' not in moved.stdout and f'Follows: rest {old}' in moved.stdout
     assert pool.bb('search', 'resolve', 'opening@eng', '--hash').stdout.split() == [opening]
@@ -515,17 +515,17 @@ def test_a_pick_for_a_name_nothing_searches_for_is_refused(tmp_path):
     draft = tmp_path / 'opening.md'
     pool.bb('edit', 'opening@eng', str(draft))
     draft.write_text(draft.read_text().replace('Open on working days', 'Open when people work'))
-    refused = pool.bb('edit', 'opening@eng', str(draft), '--comment=words', f'--pick=weekend={bb.hash_short(weekend, 12)}')
+    refused = pool.bb('edit', 'opening@eng', str(draft), '--message=words', f'--pick=weekend={bb.hash_short(weekend, 12)}')
     assert refused.returncode == 1 and 'Nothing saved' in refused.stderr
     assert pool.bb('search', 'resolve', 'opening@eng', '--hash').stdout.split() == [opening]
     assert 'Open on working days' in pool.bb('show', 'opening@eng').stdout
     # bb scratchpad gives its picks to every section: one is enough to use it, none is refused
     pair = ('is_weekend@eng', 'opening@eng')
     text = pool.shown(*pair).replace('Open on working days', 'Open when people work')
-    unused = pool.pad(*pair, '--comment=words', f'--pick=weekend={bb.hash_short(weekend, 12)}', text=text)
+    unused = pool.pad(*pair, '--message=words', f'--pick=weekend={bb.hash_short(weekend, 12)}', text=text)
     assert unused.returncode == 1 and 'Nothing saved' in unused.stderr
     assert 'Open on working days' in pool.bb('show', 'opening@eng').stdout
-    used = pool.pad(*pair, '--comment=words', f'--pick=is_weekend={bb.hash_short(weekend, 12)}', text=text)
+    used = pool.pad(*pair, '--message=words', f'--pick=is_weekend={bb.hash_short(weekend, 12)}', text=text)
     assert used.returncode == 0 and 'saved opening' in used.stdout, used.stdout + used.stderr
 
 
@@ -565,7 +565,7 @@ def test_show_says_what_saving_a_draft_would_do_and_saves_nothing(tmp_path):
     assert pool.bb('search', 'resolve', 'opening@eng', '--hash').stdout.split() == [opening]
     assert pool.pad('opening@eng', '--preview', f'--pick=weekend={bb.hash_short(two, 12)}', text=text).returncode == 1
     # And the save it prepared goes through: closing on the fork, opening where it was
-    saved = pool.pad('opening@eng', '--comment=closing', f'--pick=is_weekend={bb.hash_short(two, 12)}', text=text)
+    saved = pool.pad('opening@eng', '--message=closing', f'--pick=is_weekend={bb.hash_short(two, 12)}', text=text)
     assert saved.returncode == 0, saved.stdout + saved.stderr
     assert two in pool.bb('show', 'closing@eng').stdout or f'follows {bb.hash_short(two, 12)}' in pool.bb('show', 'closing@eng').stdout
 

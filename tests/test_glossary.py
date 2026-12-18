@@ -101,7 +101,7 @@ def test_the_document_step_of_a_relink_comes_after_the_add_step_for_the_same_fun
     pool = Pool(tmp_path)
     func = hash_of(add(pool, tmp_path, CHARGE))
     money = sense(pool, 'sum@eng', 'A sum of money.')
-    assert add(pool, tmp_path, CHARGE, f'--term=amount={bb.hash_short(money, 12)}', '--comment=link').returncode == 0
+    assert add(pool, tmp_path, CHARGE, f'--term=amount={bb.hash_short(money, 12)}', '--message=link').returncode == 0
 
     ids = {bb.hash_from_path(p.parts[-3], p.parts[-2], p.stem): json.loads(p.read_text()) for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*/*.json')}
     [(first_id, first)] = [(i, s) for i, s in ids.items() if s['relation'] == 'add']
@@ -122,7 +122,7 @@ def test_a_term_relinks_through_edit_and_an_untouched_draft_does_not(tmp_path):
     draft = tmp_path / 'charge.md'
     pool.bb('edit', 'charge@eng', str(draft))
     assert 'No changes.' in pool.bb('edit', 'charge@eng', str(draft)).stdout
-    saved = pool.bb('edit', 'charge@eng', str(draft), f'--term=amount={money}', '--comment=link')
+    saved = pool.bb('edit', 'charge@eng', str(draft), f'--term=amount={money}', '--message=link')
     assert saved.returncode == 0, saved.stderr
     assert {'amount': money} in terms_of(tmp_path, func)
     assert sorted(s['relation'] for s in steps_of(tmp_path)) == ['add', 'document']
@@ -157,13 +157,13 @@ def test_show_says_what_names_mean_and_how_to_link_them(tmp_path):
     assert '# bb: term amount: not linked' in draft.read_text()
     previewed =pool.bb('edit', 'charge@eng', str(draft), '--preview', f'--term=amount={money}').stdout
     assert f'# bb: term amount: {bb.hash_short(money, 12)}' in previewed and 'not linked' not in previewed
-    assert pool.bb('edit', 'charge@eng', str(draft), f'--term=amount={money}', '--comment=link').returncode == 0
+    assert pool.bb('edit', 'charge@eng', str(draft), f'--term=amount={money}', '--message=link').returncode == 0
     assert f'# bb: term amount: {bb.hash_short(money, 12)}' in pool.bb('show', 'charge@eng').stdout
 
 
 def test_a_definition_cannot_write_code_into_a_draft(tmp_path):
     pool = Pool(tmp_path)
-    sense(pool, 'amount@eng', 'Money.\nimport os', '--comment=a\rimport sys')
+    sense(pool, 'amount@eng', 'Money.\nimport os', '--message=a\rimport sys')
     add(pool, tmp_path, CHARGE)
     shown = pool.bb('show', 'charge@eng').stdout
     assert not any(line.startswith('import') for line in shown.splitlines())
@@ -219,7 +219,7 @@ def test_update_keeps_links(tmp_path):
     add(pool, tmp_path, 'import bb\ndouble = bb.resolve("double")\n\n\ndef charge(amount):\n'
                         '    """Charge."""\n    return double(amount)\n')
     assert pool.edit('double', 'def double(n):\n    """Twice."""\n    return n + n\n').returncode == 0
-    updated = pool.bb('update', 'charge@eng', '--comment=update')
+    updated = pool.bb('update', 'charge@eng', '--message=update')
     assert updated.returncode == 0, updated.stderr
     shown = pool.bb('show', 'charge@eng').stdout
     assert first not in shown and f'# bb: term amount: {bb.hash_short(money, 12)}' in shown
@@ -229,7 +229,7 @@ def test_a_relink_with_a_comment_keeps_one_current_mapping(tmp_path):
     pool = Pool(tmp_path)
     add(pool, tmp_path, CHARGE)
     money = sense(pool, 'amount@eng', 'A sum of money.')
-    linked = add(pool, tmp_path, CHARGE, f'--term=amount={money}', '--comment=link')
+    linked = add(pool, tmp_path, CHARGE, f'--term=amount={money}', '--message=link')
     assert linked.returncode == 0, linked.stderr
     assert sorted(s['relation'] for s in steps_of(tmp_path)) == ['add', 'document']
     assert 'Multiple mappings' not in pool.bb('show', 'charge@eng').stdout
@@ -262,7 +262,7 @@ def test_a_term_through_scratchpad(tmp_path):
     pool = Pool(tmp_path)
     func = hash_of(add(pool, tmp_path, CHARGE))
     money = sense(pool, 'amount@eng', 'A sum of money.')
-    saved = pool.pad('charge@eng', f'--term=amount={money}', '--comment=link')
+    saved = pool.pad('charge@eng', f'--term=amount={money}', '--message=link')
     assert saved.returncode == 0, saved.stderr
     assert {'amount': money} in terms_of(tmp_path, func)
 

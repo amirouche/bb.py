@@ -139,7 +139,7 @@ def test_names_that_would_clash_get_the_start_of_their_hash_and_the_others_keep_
     pool.bb('edit', 'leaf@eng', str(forked))
     text = forked.read_text().replace('return n + 1', 'return n + 2')
     forked.write_text(text)
-    other = hash_of(pool.bb('edit', 'leaf@eng', str(forked), '--fork', '--comment=two'))
+    other = hash_of(pool.bb('edit', 'leaf@eng', str(forked), '--fork', '--message=two'))
     saved = pool.edit('entry', ('import bb\nimport json as stdjson\nfirst = bb.ref("{}")\nsecond = bb.ref("{}")\n'
                       'jsn = bb.ref("{}")\nprt = bb.ref("{}")\n\n\ndef entry(n):\n    """All."""\n'
                       '    return first(n) + second(n) + jsn(n) + prt(n)\n').format(leaf, other, json_function, print_function))

@@ -56,7 +56,7 @@ def test_removing_a_name_ends_it_with_a_step_and_deletes_nothing(tmp_path):
     before = files(tmp_path)
     [first] = steps(tmp_path)
 
-    removed = pool.bb('remove', 'leaf@eng', '--comment=a duplicate')
+    removed = pool.bb('remove', 'leaf@eng', '--message=a duplicate')
 
     assert (removed.returncode, removed.stderr) == (0, '')
     assert removed.stdout == (f'Removed: leaf@eng {leaf}\n'
@@ -74,7 +74,7 @@ def test_removing_a_name_ends_it_with_a_step_and_deletes_nothing(tmp_path):
 def test_a_removed_name_has_no_current_version_and_every_report_says_who_removed_it(tmp_path):
     pool = ada(tmp_path)
     leaf = hash_of(pool.edit('leaf', LEAF))
-    assert pool.bb('remove', 'leaf@eng', '--comment=a duplicate').returncode == 0
+    assert pool.bb('remove', 'leaf@eng', '--message=a duplicate').returncode == 0
     said = removed_on(pool, 'leaf@eng') + ': a duplicate'
 
     resolved = pool.bb('search', 'resolve', 'leaf@eng')
@@ -94,7 +94,7 @@ def test_a_removed_name_has_no_current_version_and_every_report_says_who_removed
     assert pool.bb('tree', f'{leaf}').stdout == 'leaf — Leaf.  [removed]\n'
     history = pool.bb('history', f'{leaf}').stdout
     assert f'\nRemove: leaf@eng {leaf}\nFrom: leaf@eng {leaf}\n' in history and '\n    a duplicate\n' in history
-    update = pool.bb('update', f'{leaf}', '--comment=x')
+    update = pool.bb('update', f'{leaf}', '--message=x')
     assert (update.returncode, update.stdout, update.stderr) == (1, '', f'Error: {said}: nothing to update\n')
     assert pool.bb('validate').returncode == 0
 
@@ -102,14 +102,14 @@ def test_a_removed_name_has_no_current_version_and_every_report_says_who_removed
 def test_removing_one_language_leaves_the_names_of_the_others(tmp_path):
     pool, func = pool_with_two_languages(tmp_path)
 
-    removed = pool.bb('remove', f'{func}@fra', '--comment=x')
+    removed = pool.bb('remove', f'{func}@fra', '--message=x')
 
     assert (removed.returncode, removed.stderr) == (0, '')
     assert removed.stdout == f'Removed: doubler@fra {func}\nStill called: double@eng\n'
     assert pool.bb('search', 'resolve', 'double@eng', '--hash').stdout.strip() == f'{func}'
     assert pool.bb('search', 'resolve', 'doubler@fra').returncode == 1
 
-    again = pool.bb('remove', f'{func}@fra', '--comment=x')
+    again = pool.bb('remove', f'{func}@fra', '--message=x')
     assert (again.returncode, again.stdout) == (1, '')
     assert again.stderr.startswith(f'Error: {func} has no current name in fra: nothing to remove\n'
                                    '  doubler@fra was removed by ')
@@ -119,7 +119,7 @@ def test_removing_a_function_removes_every_name_it_has_and_its_files_stay(tmp_pa
     pool, func = pool_with_two_languages(tmp_path)
     before = files(tmp_path)
 
-    removed = pool.bb('remove', f'{func}', '--comment=gone')
+    removed = pool.bb('remove', f'{func}', '--message=gone')
 
     assert (removed.returncode, removed.stderr) == (0, '')
     assert sorted(removed.stdout.splitlines()[:2]) == [f'Removed: double@eng {func}', f'Removed: doubler@fra {func}']
@@ -130,7 +130,7 @@ def test_removing_a_function_removes_every_name_it_has_and_its_files_stay(tmp_pa
     assert sorted(s['lang'] for s in steps(tmp_path).values() if s['relation'] == 'remove') == ['eng', 'fra']
     assert {s['comment'] for s in steps(tmp_path).values() if s['relation'] == 'remove'} == {'gone'}
 
-    again = pool.bb('remove', f'{func}', '--comment=x')
+    again = pool.bb('remove', f'{func}', '--message=x')
     assert (again.returncode, again.stdout) == (1, '')
     assert again.stderr.startswith(f'Error: {func} has no current name: nothing to remove\n  double')
 
@@ -138,7 +138,7 @@ def test_removing_a_function_removes_every_name_it_has_and_its_files_stay(tmp_pa
 def test_a_name_without_a_language_removes_every_name_of_the_function(tmp_path):
     pool, func = pool_with_two_languages(tmp_path)
 
-    removed = pool.bb('remove', 'double', '--comment=x')
+    removed = pool.bb('remove', 'double', '--message=x')
 
     assert removed.returncode == 0, removed.stderr
     assert pool.bb('search', 'query').stdout.startswith('Functions (0 current versions)\n')
@@ -152,7 +152,7 @@ def test_a_name_current_functions_follow_is_not_removed_and_they_are_listed(tmp_
     before = files(tmp_path)
 
     for identifier in ('leaf@eng', f'{leaf}@eng', f'{leaf}', 'leaf'):
-        refused = pool.bb('remove', identifier, '--comment=x')
+        refused = pool.bb('remove', identifier, '--message=x')
         assert (refused.returncode, refused.stdout) == (1, '')
         assert refused.stderr.splitlines()[0] == f'Error: leaf@eng ({leaf}) is still followed; nothing removed:'
         assert sorted(refused.stderr.splitlines()[1:3]) == sorted([f'  used by app@eng {app}',
@@ -160,9 +160,9 @@ def test_a_name_current_functions_follow_is_not_removed_and_they_are_listed(tmp_
         assert refused.stderr.splitlines()[3:] == ['Change those references (bb edit) or pin them with bb.ref first.']
     assert files(tmp_path) == before
 
-    assert pool.bb('remove', 'app@eng', '--comment=x').returncode == 0
-    assert pool.bb('remove', 'other@eng', '--comment=x').returncode == 0
-    assert pool.bb('remove', 'leaf@eng', '--comment=x').returncode == 0  # nothing current follows it now
+    assert pool.bb('remove', 'app@eng', '--message=x').returncode == 0
+    assert pool.bb('remove', 'other@eng', '--message=x').returncode == 0
+    assert pool.bb('remove', 'leaf@eng', '--message=x').returncode == 0  # nothing current follows it now
 
 
 def test_a_pinned_use_and_an_older_version_do_not_stand_in_the_way(tmp_path):
@@ -173,7 +173,7 @@ def test_a_pinned_use_and_an_older_version_do_not_stand_in_the_way(tmp_path):
     pool.edit('app', user('app', 'leaf', 'leaf(n)'))
     pool.edit('app', 'def app(n):\n    """APP."""\n    return n\n')  # app no longer uses leaf
 
-    removed = pool.bb('remove', 'leaf@eng', '--comment=x')
+    removed = pool.bb('remove', 'leaf@eng', '--message=x')
 
     assert removed.returncode == 0, removed.stderr
     assert pool.run(pinner, 1) == '2'  # what uses it by hash keeps running
@@ -186,10 +186,10 @@ def test_a_fork_stays_when_what_it_left_is_removed_and_the_name_then_means_the_f
     origin = hash_of(pool.edit('leaf', LEAF))
     forked = hash_of(fork(pool, tmp_path, f'{origin}@eng', LEAF.replace('+ 1', '+ 3'), 'plus three'))
 
-    by_name = pool.bb('remove', 'leaf@eng', '--comment=x')
+    by_name = pool.bb('remove', 'leaf@eng', '--message=x')
     assert by_name.returncode == 1 and by_name.stderr.startswith("Error: 2 functions answer to 'leaf@eng'.")
 
-    removed = pool.bb('remove', f'{origin}@eng', '--comment=x')
+    removed = pool.bb('remove', f'{origin}@eng', '--message=x')
 
     assert removed.returncode == 0, removed.stderr
     assert pool.bb('search', 'resolve', 'leaf@eng', '--hash').stdout.strip() == f'{forked}'
@@ -200,7 +200,7 @@ def test_a_fork_stays_when_what_it_left_is_removed_and_the_name_then_means_the_f
     (tmp_path / 'second').mkdir()
     origin = hash_of(other.edit('leaf', LEAF))
     forked = hash_of(fork(other, tmp_path / 'second', f'{origin}@eng', LEAF.replace('+ 1', '+ 3'), 'plus three'))
-    assert other.bb('remove', f'{forked}@eng', '--comment=x').returncode == 0
+    assert other.bb('remove', f'{forked}@eng', '--message=x').returncode == 0
     assert other.bb('search', 'resolve', 'leaf@eng', '--hash').stdout.strip() == f'{origin}'
 
 
@@ -211,25 +211,25 @@ def test_saving_a_removed_name_again_starts_a_new_lineage_and_an_older_draft_is_
     assert pool.bb('edit', 'leaf@eng', str(old)).returncode == 0
     by_hash = tmp_path / 'by_hash.md'
     assert pool.bb('edit', f'{leaf}@eng', str(by_hash)).returncode == 0
-    assert pool.bb('remove', 'leaf@eng', '--comment=x').returncode == 0
+    assert pool.bb('remove', 'leaf@eng', '--message=x').returncode == 0
     said = removed_on(pool, 'leaf@eng') + ': x'
 
     set_code(old, LEAF.replace('+ 1', '+ 9'))
-    stale = pool.bb('edit', 'leaf@eng', str(old), '--comment=y')
+    stale = pool.bb('edit', 'leaf@eng', str(old), '--message=y')
     assert (stale.returncode, stale.stdout) == (1, '')
     assert stale.stderr.startswith(f'Error: the edit was drafted from {leaf} (step 0x')
     assert f'but leaf has no version ({said}). Nothing saved' in stale.stderr
 
     set_code(by_hash, LEAF.replace('+ 1', '+ 9'))
-    continued = pool.bb('edit', f'{leaf}@eng', str(by_hash), '--comment=y')
+    continued = pool.bb('edit', f'{leaf}@eng', str(by_hash), '--message=y')
     assert continued.returncode == 1
     assert continued.stderr == (f'Error: {said}. Nothing saved: a removed name is not continued. bb edit leaf@eng '
                                 f'starts it again, and bb edit {leaf}@eng --fork leaves from what it was.\n')
 
-    forked = pool.bb('edit', f'{leaf}@eng', str(by_hash), '--comment=y', '--fork')
+    forked = pool.bb('edit', f'{leaf}@eng', str(by_hash), '--message=y', '--fork')
     assert forked.returncode == 0, forked.stderr
     assert f'Forked from: {leaf} (removed)\n' in forked.stdout
-    assert pool.bb('remove', 'leaf@eng', '--comment=the fork too').returncode == 0
+    assert pool.bb('remove', 'leaf@eng', '--message=the fork too').returncode == 0
 
     again = pool.edit('leaf', LEAF)  # the same code under the same name: a new lineage
     assert again.returncode == 0, again.stderr
@@ -241,7 +241,7 @@ def test_saving_a_removed_name_again_starts_a_new_lineage_and_an_older_draft_is_
 def test_a_name_saved_again_with_the_same_code_is_current_and_no_report_calls_it_removed(tmp_path):
     pool = ada(tmp_path)
     leaf = hash_of(pool.edit('leaf', LEAF))
-    assert pool.bb('remove', 'leaf@eng', '--comment=x').returncode == 0
+    assert pool.bb('remove', 'leaf@eng', '--message=x').returncode == 0
 
     again = pool.edit('leaf', LEAF)  # at once: the same record but for its date, which is after the removal
 
@@ -264,7 +264,7 @@ def test_a_name_saved_again_with_the_same_code_is_current_and_no_report_calls_it
 def test_a_new_reference_to_a_removed_name_is_refused_saying_who_removed_it(tmp_path):
     pool = ada(tmp_path)
     pool.edit('leaf', LEAF)
-    assert pool.bb('remove', 'leaf@eng', '--comment=x').returncode == 0
+    assert pool.bb('remove', 'leaf@eng', '--message=x').returncode == 0
     said = removed_on(pool, 'leaf@eng') + ': x'
     source = tmp_path / 'app.py'
     source.write_text(user('app', 'leaf', 'leaf(n)'))
@@ -294,7 +294,7 @@ def test_a_language_the_function_has_no_name_in_is_refused(tmp_path):
     pool = Pool(tmp_path)
     func = hash_of(pool.add('double', DOUBLE))
 
-    removed = pool.bb('remove', f'{func}@fra', '--comment=x')
+    removed = pool.bb('remove', f'{func}@fra', '--message=x')
 
     assert (removed.returncode, removed.stdout) == (1, '')
     assert removed.stderr == f'Error: {func} has no current name in fra: nothing to remove\n'
@@ -306,7 +306,7 @@ def test_a_function_that_is_not_in_the_pool_is_refused(tmp_path):
     pool.add('double', DOUBLE)
     missing = bb.hash_format_id('ab' * 32)
 
-    refused = pool.bb('remove', f'{missing}', '--comment=x')
+    refused = pool.bb('remove', f'{missing}', '--message=x')
 
     assert (refused.returncode, refused.stdout, refused.stderr) == (1, '', f'Error: Function not found: {missing}\n')
 
@@ -315,7 +315,7 @@ def test_a_command_that_needs_a_language_refuses_a_name_without_one(tmp_path):
     pool = Pool(tmp_path)
     func = hash_of(pool.add('double', DOUBLE))
 
-    removed = pool.bb('remove', f'{func}@', '--comment=x')
+    removed = pool.bb('remove', f'{func}@', '--message=x')
 
     assert (removed.returncode, removed.stdout) == (1, '')
     assert removed.stderr == f'Error: Missing language suffix: {func}@ (use name@lang or 0x<hash>@lang)\n'
@@ -400,7 +400,7 @@ def test_translating_the_code_of_a_removed_name_by_hash_says_so_and_a_live_name_
     live = pool.bb('translate', 'leaf@eng', 'fra', str(draft))
     assert (live.returncode, live.stderr) == (0, '')
     draft.unlink()
-    assert pool.bb('remove', 'leaf@eng', '--comment=a duplicate').returncode == 0
+    assert pool.bb('remove', 'leaf@eng', '--message=a duplicate').returncode == 0
     said = removed_on(pool, 'leaf@eng') + ': a duplicate'
 
     by_name = pool.bb('translate', 'leaf@eng', 'fra', str(draft))

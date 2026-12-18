@@ -52,11 +52,11 @@ def test_a_save_that_changes_nothing_or_only_the_words_says_so(tmp_path):
     draft = tmp_path / 'mine.md'
     assert pool.bb('edit', 'leaf@eng', str(draft)).returncode == 0
 
-    unchanged = pool.bb('edit', 'leaf@eng', str(draft), '--comment=x')
+    unchanged = pool.bb('edit', 'leaf@eng', str(draft), '--message=x')
     assert (unchanged.returncode, unchanged.stdout) == (0, 'No checks.\nNo changes.\n')
 
     set_code(draft, 'def leaf(n):\n    """Leaf, documented."""\n    return n + 1\n')
-    words = pool.bb('edit', 'leaf@eng', str(draft), '--comment=docs')
+    words = pool.bb('edit', 'leaf@eng', str(draft), '--message=docs')
     assert words.stdout == ('No checks.\nDocumentation saved: the code did not change, so the hash stays the same.\n'
                             f'Hash: {leaf}\n')
 
@@ -69,7 +69,7 @@ def test_going_back_to_an_older_version_is_a_restore_and_a_rename_says_the_old_n
     pool.bb('edit', 'leaf@eng', str(draft))
     set_code(draft, LEAF)
 
-    restored = pool.bb('edit', 'leaf@eng', str(draft), '--comment=back')
+    restored = pool.bb('edit', 'leaf@eng', str(draft), '--message=back')
 
     assert restored.stdout == f'No checks.\nRestored: {one}\nSupersedes: {two}\n'
 
@@ -77,7 +77,7 @@ def test_going_back_to_an_older_version_is_a_restore_and_a_rename_says_the_old_n
     pool.bb('edit', 'leaf@eng', str(renamed))
     renamed.write_text(renamed.read_text().replace('# leaf', '# sheet', 1))
     set_code(renamed, 'def sheet(n):\n    """Leaf."""\n    return n + 1\n')
-    done = pool.bb('edit', 'leaf@eng', str(renamed), '--comment=rename')
+    done = pool.bb('edit', 'leaf@eng', str(renamed), '--message=rename')
     assert done.stdout == ('No checks.\nRenamed: leaf -> sheet (the old name is superseded)\n'
                            f'Documentation saved: the code did not change, so the hash stays the same.\nHash: {one}\n')
 
@@ -88,11 +88,11 @@ def test_a_fork_says_where_it_left_from_and_one_that_changes_only_the_words_is_r
     draft = tmp_path / 'mine.md'
     pool.bb('edit', 'leaf@eng', str(draft))
 
-    unchanged = pool.bb('edit', 'leaf@eng', str(draft), '--fork', '--comment=same')
+    unchanged = pool.bb('edit', 'leaf@eng', str(draft), '--fork', '--message=same')
     assert (unchanged.returncode, unchanged.stdout) == (0, 'No checks.\nNo changes.\n')
 
     set_code(draft, 'def leaf(n):\n    """Leaf, reworded."""\n    return n + 1\n')
-    refused = pool.bb('edit', 'leaf@eng', str(draft), '--fork', '--comment=same')
+    refused = pool.bb('edit', 'leaf@eng', str(draft), '--fork', '--message=same')
     assert refused.returncode == 1 and refused.stdout == 'No checks.\n'
     assert refused.stderr.startswith('Error: a fork is another function: change the code or the checks. Nothing saved; '
                                      'your edit is kept in ')
@@ -112,14 +112,14 @@ def test_a_comment_is_not_asked_for_without_a_terminal(tmp_path):
     assert pool.bb('edit', 'leaf@eng', str(draft)).returncode == 0
     set_code(draft, LEAF2)
 
-    asked = pool.bb('edit', 'leaf@eng', str(draft))  # no --comment, and nobody to answer
+    asked = pool.bb('edit', 'leaf@eng', str(draft))  # no --message, and nobody to answer
 
     assert asked.returncode == 0, asked.stderr
     assert asked.stdout.startswith('No checks.\nParent: 0x') and 'press Enter' not in asked.stdout + asked.stderr
     given = tmp_path / 'given.md'
     assert pool.bb('edit', 'leaf@eng', str(given)).returncode == 0
     set_code(given, 'def leaf(n):\n    """Leaf."""\n    return n + 3\n')
-    assert 'Comment' not in pool.bb('edit', 'leaf@eng', str(given), '--comment=three').stdout
+    assert 'Comment' not in pool.bb('edit', 'leaf@eng', str(given), '--message=three').stdout
 
 
 def test_a_draft_older_than_the_function_is_refused_saying_which_version_it_came_from(tmp_path):
@@ -131,7 +131,7 @@ def test_a_draft_older_than_the_function_is_refused_saying_which_version_it_came
     two = hash_of(pool.edit('leaf', LEAF2))
     set_code(mine, 'def leaf(n):\n    """Leaf."""\n    return n + 9\n')
 
-    stale = pool.bb('edit', 'leaf@eng', str(mine), '--comment=x')
+    stale = pool.bb('edit', 'leaf@eng', str(mine), '--message=x')
 
     current = pool.bb('search', 'resolve', 'leaf@eng').stdout
     assert (stale.returncode, stale.stdout) == (1, '')
@@ -151,7 +151,7 @@ def test_a_name_that_two_functions_would_share_on_one_code_is_refused(tmp_path):
     assert pool.bb('edit', f'{one}@eng', str(draft)).returncode == 0
     set_code(draft, LEAF2)
 
-    refused = pool.bb('edit', f'{one}@eng', str(draft), '--comment=same code')
+    refused = pool.bb('edit', f'{one}@eng', str(draft), '--message=same code')
 
     assert refused.returncode == 1
     assert refused.stderr.startswith(f'Error: leaf@eng is already this code: {other} (')
@@ -169,7 +169,7 @@ def test_a_check_that_fails_keeps_the_draft_and_says_where(tmp_path):
     check = '### five\n\n```python def\ndef check(leaf):\n    assert leaf(1) == 2\n```\n'
     draft.write_text(text.replace('## Checks\n', '## Checks\n\n' + check, 1))
 
-    done = pool.bb('edit', 'leaf@eng', str(draft), '--comment=five')
+    done = pool.bb('edit', 'leaf@eng', str(draft), '--message=five')
 
     assert done.returncode == 1
     assert done.stdout == 'FAIL check: assertion failed: leaf(1) == 2 (6 == 2)\n1 checks: 1 failed\n'
@@ -206,7 +206,7 @@ def test_an_edit_that_fails_without_a_file_is_kept_where_bb_keeps_edits(tmp_path
     bad.write_text(bad.read_text().replace(
         '## Checks\n', '## Checks\n\n### five\n\n```python def\ndef check(leaf):\n    assert leaf(1) == 2\n```\n', 1))
 
-    done = pool.bb('edit', 'leaf@eng', '--comment=x', editor=f'cp {bad}')
+    done = pool.bb('edit', 'leaf@eng', '--message=x', editor=f'cp {bad}')
 
     assert done.returncode == 1
     assert done.stdout == 'FAIL check: assertion failed: leaf(1) == 2 (6 == 2)\n1 checks: 1 failed\n'
@@ -225,7 +225,7 @@ def test_a_check_is_a_step_of_its_own_and_a_draft_carries_where_it_came_from(tmp
     draft.write_text(draft.read_text().replace(
         '## Checks\n', '## Checks\n\n### six\n\n```python def\ndef check(leaf):\n    assert leaf(1) == 6\n```\n', 1))
 
-    saved = pool.bb('edit', 'leaf@eng', str(draft), '--comment=five')
+    saved = pool.bb('edit', 'leaf@eng', str(draft), '--message=five')
 
     assert saved.returncode == 0, saved.stderr
     lines = saved.stdout.splitlines()

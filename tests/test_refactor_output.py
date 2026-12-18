@@ -35,7 +35,7 @@ def diamond(pool):
 
 
 def refactor(pool, *hashes, comment='swap'):
-    return pool.bb('refactor', *(f'{h}' for h in hashes), f'--comment={comment}')
+    return pool.bb('refactor', *(f'{h}' for h in hashes), f'--message={comment}')
 
 
 def new_hash(done):
@@ -50,10 +50,10 @@ def test_a_hash_that_is_not_written_as_one_is_refused_for_each_argument(tmp_path
     for position, name in enumerate(full):
         arguments = list(full.values())
         arguments[position] = 'nope'
-        refused = pool.bb('refactor', *arguments, '--comment=x')
+        refused = pool.bb('refactor', *arguments, '--message=x')
         assert refused.returncode == 1 and refused.stdout == ''
         assert refused.stderr == f'Error: Invalid {name} hash format. Expected 0x and hex characters. Got: nope\n'
-    refused = pool.bb('refactor', *full.values(), 'nope', '--comment=x')
+    refused = pool.bb('refactor', *full.values(), 'nope', '--message=x')
     assert refused.returncode == 1
     assert refused.stderr == 'Error: Invalid at hash format. Expected 0x and hex characters. Got: nope\n'
 
@@ -202,7 +202,7 @@ def test_a_pin_that_moved_on_is_named_with_the_advice_and_rewriting_it_is_said(t
         f'Nothing saved: bb refactor of {bb.hash_short(main, 12)}... needs all of this first.\n'
         f'  mid {bb.hash_short(mid1, 12)}... is pinned and has moved on: bb edit what pins it, or --rewrite-pins '
         f'for a second current version\n')
-    done = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--comment=x', '--rewrite-pins')
+    done = pool.bb('refactor', f'{main}', f'{leaf}', f'{other}', '--message=x', '--rewrite-pins')
     assert done.returncode == 0 and 'Rewrote 1 function(s) on the way, deepest first:' in done.stdout.splitlines()
     assert pool.run(new_hash(done), 1) == '22'  # the pinned version, rewritten: (1 + 10) * 2
 

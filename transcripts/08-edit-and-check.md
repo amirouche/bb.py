@@ -145,7 +145,7 @@ checks. The five checks are added to the pool too. The documentation
 paragraph is not part of the hash; it is stored in the English mapping.
 
 ```bash
-$ EDITOR="cp pi_checks.md" bb edit compute_pi@eng --comment="Attach the Leibniz checks"
+$ EDITOR="cp pi_checks.md" bb edit compute_pi@eng --message="Attach the Leibniz checks"
 PASS check_pi_n1
 PASS check_pi_n2
 PASS check_pi_n3
@@ -287,7 +287,7 @@ def check_pi_n8(compute_pi):
 
 ### Step 6: Try to save the broken version
 ```bash
-$ (EDITOR="cp pi_broken.md" bb edit compute_pi@eng --comment="Skip the first term" 2>/dev/null || true)
+$ (EDITOR="cp pi_broken.md" bb edit compute_pi@eng --message="Skip the first term" 2>/dev/null || true)
 FAIL check_pi_n1: assertion failed: compute_pi(1) == 4.0 (0.0 == 4.0)
 PASS check_pi_n2
 FAIL check_pi_n3: assertion failed: compute_pi(3) > 3.0 (-0.5333333333333332 > 3.0)
@@ -301,7 +301,7 @@ A check passes when it runs without raising, so it needs at least one `assert`. 
 
 ```bash
 $ sed 's/    assert compute_pi(1) == 4.0/    return compute_pi(1) == 4.0/' pi_checks.md > pi_returns.md
-$ (EDITOR="cp pi_returns.md" bb edit compute_pi@eng --comment="Return instead of assert" 2>&1 || true) | grep '^Error'
+$ (EDITOR="cp pi_returns.md" bb edit compute_pi@eng --message="Return instead of assert" 2>&1 || true) | grep '^Error'
 Error: check 'check_pi_n1' has no assert: a check passes when it runs without raising, so it needs at least one assert (assert f(2) == 4); rewrite it with bb edit
 ```
 
@@ -401,7 +401,7 @@ def check_pi_n8(compute_pi):
 
 ### Step 8: Save the rewrite
 ```bash
-$ EDITOR="cp pi_sum.md" bb edit compute_pi@eng --comment="Sum a generator instead of looping"
+$ EDITOR="cp pi_sum.md" bb edit compute_pi@eng --message="Sum a generator instead of looping"
 PASS check_pi_n1
 PASS check_pi_n2
 PASS check_pi_n3
@@ -446,7 +446,7 @@ so `bb show` uses it.
 
 ```bash
 $ sed 's/More terms give a closer approximation/Each extra term gets closer/' pi_sum.md > pi_doc.md
-$ EDITOR="cp pi_doc.md" bb edit 0xsha256xc626d5d2b700a4bb1c14550de7383d2432b72c0e76ac53aa6fa441c1d4af74ea@eng --comment="Reword the documentation"
+$ EDITOR="cp pi_doc.md" bb edit 0xsha256xc626d5d2b700a4bb1c14550de7383d2432b72c0e76ac53aa6fa441c1d4af74ea@eng --message="Reword the documentation"
 PASS check_pi_n1
 PASS check_pi_n2
 PASS check_pi_n3
@@ -494,7 +494,7 @@ def check_pi_n8(compute_pi):
 
 ### Step 11: Edit the check
 ```bash
-$ EDITOR="cp n8_tighter.md" bb edit check_pi_n8@eng --comment="Tighter bound"
+$ EDITOR="cp n8_tighter.md" bb edit check_pi_n8@eng --message="Tighter bound"
 No checks.
 Parent: 0xsha256x5f8de2e0762a54b00e9c4147e65a2a18ec640bcf9bb8bd42a9dc8ec1c7e7bd48
 Hash: 0xsha256x8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865
@@ -527,7 +527,7 @@ commands that take a name refuse it and ask for a hash.
 ### Step 13: A second edit of the checked version
 ```bash
 $ sed 's/sum((-1)/sum([(-1)/; s/range(n))$/range(n)])/' pi_sum.md > pi_list.md
-$ EDITOR="cp pi_list.md" bb edit 0xsha256xda8875c126ccd6a73bdb8c36b2b4f86ba3ded3a8fd8ccdc8b0d36643f5a4824c@eng --comment="Sum a list"
+$ EDITOR="cp pi_list.md" bb edit 0xsha256xda8875c126ccd6a73bdb8c36b2b4f86ba3ded3a8fd8ccdc8b0d36643f5a4824c@eng --message="Sum a list"
 PASS check_pi_n1
 PASS check_pi_n2
 PASS check_pi_n3
@@ -568,7 +568,7 @@ $ bb validate --checks --dangerously-unreviewed | grep -c "5 checks: 5 passed"
 | Command | Purpose |
 |---------|---------|
 | `bb edit (name\|hash)@lang` | Edit a function and its checks in one markdown file, save a new version when all checks pass |
-| `bb edit ... --comment="comment"` | Give the comment up front instead of being asked |
+| `bb edit ... --message="comment"` | Give the comment up front instead of being asked |
 | `bb review do (name\|hash)@lang` | Read dependencies and checks first, then each function with its checks; run them, then approve |
 | `bb validate --checks [name\|hash]` | Run the checks of reviewed functions, one or the whole pool |
 | `bb validate --checks --dangerously-unreviewed` | On a disposable machine such as CI: run every check |

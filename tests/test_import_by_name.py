@@ -48,7 +48,7 @@ class Pool:
         start = text.index('```python def\n') + len('```python def\n')
         end = text.index('```', start)
         self.draft.write_text(text[:start] + code + text[end:])
-        return self.bb('edit', f'{name}@eng', '--comment=change', *args, editor=f'cp {self.draft}')
+        return self.bb('edit', f'{name}@eng', '--message=change', *args, editor=f'cp {self.draft}')
 
     def pad(self, *args, text=None):
         """

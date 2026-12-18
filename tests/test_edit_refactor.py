@@ -16,7 +16,7 @@ def test_refactor_updates_everything_between_the_root_and_the_edited_function(tm
     assert pool.run(old_app, 1) == '5'
     old = pool.bb('search', 'resolve', 'double@eng', '--hash').stdout.strip()
     new = hash_of(pool.edit('double', 'def double(n):\n    """Twice n, plus ten."""\n    return 2 * n + 10\n'))
-    changed = pool.bb('refactor', f'{old_app}', f'{old}', f'{new}', '--comment=plus ten')
+    changed = pool.bb('refactor', f'{old_app}', f'{old}', f'{new}', '--message=plus ten')
     assert changed.returncode == 0, changed.stderr
     latest = pool.bb('search', 'resolve', 'app@eng')
     assert "Current versions of 'app@eng': 1" in latest.stdout and old_app not in latest.stdout.split('Hash:')[1].split()[0]

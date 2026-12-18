@@ -103,7 +103,7 @@ def test_checks_are_audited_only_when_asked(tmp_path):
     set_code(draft, 'def is_weekend(day):\n    """A day of rest."""\n    return day in (5, 6)\n')
     draft.write_text(draft.read_text() + '\n### saturday\n\n```python def\ndef saturday(f):\n'
                      '    """Saturday rests."""\n    assert f(5)\n```\n')
-    saved = pool.bb('edit', 'is_weekend@eng', str(draft), '--comment=with a check')
+    saved = pool.bb('edit', 'is_weekend@eng', str(draft), '--message=with a check')
     assert saved.returncode == 0, saved.stderr
     check = pool.bb('search', 'resolve', 'saturday@eng', '--hash').stdout.split()[0]
 

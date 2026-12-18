@@ -146,7 +146,7 @@ graph TD
 
 ### Step 7: Run global refactor
 ```bash
-$ CEREMONY_GLOBAL=$(bb refactor $CEREMONY $FORMAT $FORMAT_V2 --comment="Use the new formatter everywhere" | grep '^new hash:' | awk '{print $3}')
+$ CEREMONY_GLOBAL=$(bb refactor $CEREMONY $FORMAT $FORMAT_V2 --message="Use the new formatter everywhere" | grep '^new hash:' | awk '{print $3}')
 ```
 
 ### Step 8: The refactored ceremony is different from the original
@@ -200,7 +200,7 @@ graph TD
 ### Step 12: Run surgical refactor (only the greet path)
 ```bash
 # greet is pinned and the global refactor moved it on: asking for a second version of it
-$ CEREMONY_SURGICAL=$(bb refactor $CEREMONY $FORMAT $FORMAT_V2 $GREET --rewrite-pins --comment="Use the new formatter for greetings only" | grep '^new hash:' | awk '{print $3}')
+$ CEREMONY_SURGICAL=$(bb refactor $CEREMONY $FORMAT $FORMAT_V2 $GREET --rewrite-pins --message="Use the new formatter for greetings only" | grep '^new hash:' | awk '{print $3}')
 ```
 
 ### Step 13: Surgical result differs from global result

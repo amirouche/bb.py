@@ -90,7 +90,7 @@ def dashboard(text):
 $ bb add sort_numbers_eng.py@eng > /dev/null
 $ yes | bb review do sort_numbers@eng > /dev/null
 $ bb add top_eng.py@eng > /dev/null
-$ EDITOR="cp count_distinct.md" bb edit count_distinct@eng --comment="count" | head -2
+$ EDITOR="cp count_distinct.md" bb edit count_distinct@eng --message="count" | head -2
 PASS check_count_distinct
 1 checks: 1 passed
 $ bb add dashboard_eng.py@eng > /dev/null
@@ -133,7 +133,7 @@ def sort_numbers(numbers):
 ```bash
 $ PARENT=$(EDITOR=cat bb scratchpad sort_numbers@eng | grep -m1 'bb:parent' | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" fix.md > pad.md
-$ EDITOR="cp pad.md" bb scratchpad sort_numbers@eng --comment="keep duplicates" | tail -1
+$ EDITOR="cp pad.md" bb scratchpad sort_numbers@eng --message="keep duplicates" | tail -1
 Scratchpad: saved sort_numbers
 ```
 
@@ -155,7 +155,7 @@ Name: top (eng)
 
 ### Step 5: Update, and see what could not be
 ```bash
-$ (bb update dashboard@eng --comment="follow the fix" 2>&1 || true) | sed 's/0xsha256x[0-9a-f]\{64\}/HASH/; s/0xsha256x[0-9a-f]\{12\}\.\.\./HASH.../g'
+$ (bb update dashboard@eng --message="follow the fix" 2>&1 || true) | sed 's/0xsha256x[0-9a-f]\{64\}/HASH/; s/0xsha256x[0-9a-f]\{12\}\.\.\./HASH.../g'
 Nothing saved: bb update dashboard@eng needs all of this first.
   count_distinct: HASH... -> HASH...
     FAIL check_count_distinct: assertion failed: count_distinct([1, 1, 2]) == 2 (3 == 2)
@@ -218,7 +218,7 @@ def check_count_distinct(count_distinct):
 $ EDITOR=true bb edit count_distinct@eng --preview > draft.md 2> /dev/null
 $ PARENT=$(grep -m1 'bb:parent' draft.md | awk '{print $3}')
 $ sed "s/^## Implementation$/## Implementation\n\n<!-- bb:parent $PARENT -->/" adapted.md > draft.md
-$ EDITOR="cp draft.md" bb edit count_distinct@eng --comment="count the set of the sorted numbers" | head -2
+$ EDITOR="cp draft.md" bb edit count_distinct@eng --message="count the set of the sorted numbers" | head -2
 PASS check_count_distinct
 1 checks: 1 passed
 ```
@@ -227,7 +227,7 @@ PASS check_count_distinct
 `top` and `dashboard` move together, onto the fixed sort and the adapted `count_distinct`.
 
 ```bash
-$ bb update dashboard@eng --comment="follow count_distinct" | head -1
+$ bb update dashboard@eng --message="follow count_distinct" | head -1
 Updated 2 function(s), deepest first:
 $ bb search query --outdated | tail -1
 No matches found: nothing outdated
