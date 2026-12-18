@@ -101,7 +101,7 @@ def test_a_stale_section_stops_the_save_naming_the_section_and_where_the_text_is
     assert refused.returncode == 1 and refused.stdout == '── leaf\n'
     error, stopped, where = normalized(refused.stderr).rstrip('\n').split('\n')
     assert error.startswith(f'Error: PAD (section leaf) was drafted from {leaf} (step 0xsha256x')
-    assert error.endswith('...). Nothing saved: write a new draft with bb scratchpad app@eng leaf@eng and '
+    assert error.endswith('...). Nothing saved: draft again from the current version with bb scratchpad app@eng leaf@eng and '
                           'make your change there.')
     assert stopped == 'Stopped at leaf: saved nothing; not tried: app. PAD keeps your text for leaf and those.'
     assert where == 'Your scratchpad is kept in PAD'

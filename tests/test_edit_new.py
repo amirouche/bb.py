@@ -52,7 +52,7 @@ def test_a_new_function_needs_its_language_and_the_template_alone_saves_nothing(
 
 def test_saving_runs_nothing_without_checks_and_checks_need_reviewed_imports(tmp_path):
     draft = tmp_path / 'draft.md'
-    read = editor_env(tmp_path, f'sh -c \'cp "$0" {draft}\'')
+    read = editor_env(tmp_path, f'sh -c \'cp "$0" {draft}; exit 1\'')
     write = editor_env(tmp_path, f'cp {draft}')
     bb(read, 'edit', 'double@eng')
     draft.write_text(draft.read_text().replace(
@@ -80,7 +80,8 @@ def test_saving_runs_nothing_without_checks_and_checks_need_reviewed_imports(tmp
 
     # Someone else's double (here: another user's private state) is not reviewed: refused, or the flag
     other = {**write, 'BB_STATE_DIRECTORY': str(tmp_path / 'other-state')}
-    draft.write_text(with_check.replace('quadruple(1) == 4', 'quadruple(2) == 8'))
+    bb(read, 'edit', 'quadruple@eng')  # drafted again: from the version just saved
+    draft.write_text(draft.read_text().replace('quadruple(1) == 4', 'quadruple(2) == 8'))
     refused = bb(other, 'edit', 'quadruple@eng', '--comment=their check')
     assert refused.returncode == 1 and 'not reviewed' in refused.stderr
     allowed = bb(other, 'edit', 'quadruple@eng', '--comment=their check', '--dangerously-unreviewed')
@@ -89,7 +90,7 @@ def test_saving_runs_nothing_without_checks_and_checks_need_reviewed_imports(tmp
 
 def test_latest_takes_name_at_lang_like_every_other_command(tmp_path):
     draft = tmp_path / 'draft.md'
-    read = editor_env(tmp_path, f'sh -c \'cp "$0" {draft}\'')
+    read = editor_env(tmp_path, f'sh -c \'cp "$0" {draft}; exit 1\'')
     bb(read, 'edit', 'slugify@eng')
     draft.write_text(draft.read_text().replace('raise NotImplementedError', 'return 1'))
     assert bb(editor_env(tmp_path, f'cp {draft}'), 'edit', 'slugify@eng', '--comment=new').returncode == 0
@@ -98,7 +99,7 @@ def test_latest_takes_name_at_lang_like_every_other_command(tmp_path):
 
 def test_search_alone_lists_functions_log_names_them_latest_hash_prints_hashes(tmp_path):
     draft = tmp_path / 'draft.md'
-    read = editor_env(tmp_path, f'sh -c \'cp "$0" {draft}\'')
+    read = editor_env(tmp_path, f'sh -c \'cp "$0" {draft}; exit 1\'')
     bb(read, 'edit', 'slugify@eng')
     draft.write_text(draft.read_text().replace('raise NotImplementedError', 'return 1'))
     saved = bb(editor_env(tmp_path, f'cp {draft}'), 'edit', 'slugify@eng', '--comment=new')

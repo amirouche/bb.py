@@ -26,7 +26,7 @@ WRITE
     --no-ask                  never ask: refuse and list the choices
     --no-glossary             link no new name to a sense
 
-  bb edit FUNCTION [FILE]                 FILE: write a draft, then save it
+  bb edit FUNCTION                        edit in $EDITOR (EDITOR="cp FILE" for a script)
     --comment=TEXT            comment on the new version
     --preview                 save nothing: show the --pick and --term choices
     --fork                    save another function; this one stays current
@@ -67,6 +67,10 @@ RUN
 FIND
 
   bb show FUNCTION
+    --tree                    FUNCTION and all it uses as a scratchpad, nothing saved
+    --pick=NAME=0xHASH        the function NAME means (with --tree); repeatable
+    --term=NAME=0xHASH        the sense of NAME, or NAME=none (with --tree)
+    --no-glossary             link no new name to a sense (with --tree)
 
   bb search query [WORD...]               functions holding every word
     --all                     include superseded versions
@@ -10626,7 +10630,7 @@ def edit_save_section(section: Dict[str, Any], prepared: Dict[str, Any], lang: s
         was = lineage_index()['steps'][removal]
         print(f"Error: {lineage_describe_removal(removal)}. Nothing saved: a removed name is not continued. "
               f"bb edit {was['name']}@{was['lang']} starts it again, and "
-              f"bb edit {was['function']}@{was['lang']} FILE --fork leaves from what it was.", file=sys.stderr)
+              f"bb edit {was['function']}@{was['lang']} --fork leaves from what it was.", file=sys.stderr)
         sys.exit(1)
     object_save(func_hash, prepared['normalized_code'], checks=checks)
     steps = lineage_index()['steps']
@@ -10753,11 +10757,13 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
     that another name has is fine: two names may share one code, each
     following its own lineage.
 
-    With FILE, no editor opens: when FILE is missing, the edit file is
-    written there and nothing is saved; when it exists, it is saved (and
-    rewritten to the saved version, so editing can go on in it). A FILE
-    drafted from another version than the current one is refused, so a
-    stale draft never undoes changes made since.
+    There is no FILE argument, as in bb scratchpad: bb writes the edit
+    file itself and gives its path to $EDITOR. An agent or a script points
+    EDITOR at a program that rewrites the file it is given, e.g.
+    EDITOR="cp my-edit.md" (the path follows the program's arguments), and
+    reads the draft first with --preview (below). A file drafted from
+    another version than the current one is refused, so a stale draft
+    never undoes changes made since.
 
     A name no function has yet (in any language) starts a new function
     from a template; it is saved with no parent. The language is then
@@ -10796,17 +10802,17 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
     reference stays on the function it follows. A --pick for a name the
     function does not search for (a typo) is refused too: nothing is saved.
 
-    --preview saves nothing and runs nothing: it prints what a save would
-    read, to prepare one. Without FILE (or before it exists) that is the
-    draft bb edit would write, as bb show with the checks. With FILE, it
-    is FILE with `# bb:` lines above each NAME = bb.resolve("NAME")
-    saying which function the reference would be saved on and why (a
-    --pick, the one it follows, the only one called so), with the others
-    answering to the name and the --pick for each; and, where saving
-    would be refused, why. --pick is taken into account, so a choice can
-    be read back before it is saved. The draft goes to standard output; a
-    summary (what still needs a --pick, a stale draft) goes to standard
-    error. The exit status is 0 whenever FILE could be read.
+    --preview saves nothing and runs nothing: the editor opens as usual,
+    then bb prints the edit file as a save would read it, with `# bb:`
+    lines above each NAME = bb.resolve("NAME") saying which function the
+    reference would be saved on and why (a --pick, the one it follows,
+    the only one called so), with the others answering to the name and
+    the --pick for each; and, where saving would be refused, why. --pick
+    is taken into account, so a choice can be read back before it is
+    saved. The draft goes to standard output; a summary (what still needs
+    a --pick, a stale draft) goes to standard error. The exit status is 0
+    whenever the file could be read. With EDITOR=true, that is the draft
+    bb edit would open, as bb show with the checks.
 
     Examples:
 
@@ -10814,9 +10820,10 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
     bb edit compute_pi@eng
     bb edit compute_pi@eng --comment="Faster convergence"
     bb edit slugify@eng          # a new function
-    bb edit slugify@eng slugify.md                # write slugify.md; run again to save it
+    EDITOR=true bb edit opening@eng --preview > opening.md      # read the draft
+    EDITOR="cp opening.md" bb edit opening@eng --preview        # what saving opening.md would do
+    EDITOR="cp opening.md" bb edit opening@eng --no-ask --comment="reworded"
     bb edit is_weekend@kab --fork --comment="Friday and Saturday, as in Algeria"
-    bb edit opening@eng opening.md --preview         # what saving opening.md would do
     ```
 
     Returns:
@@ -10869,33 +10876,49 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
         what = (f"the current version of {name} is {edit_describe_step(original['parent'])}" if hash_value
                 else f"{name} has no version"
                 + ''.join(f" ({lineage_describe_removal(removal)})" for removal in lineage_removed_called(name, lang)[:1]))
-        since = (f"{file} was drafted from {edit_describe_step(drafted_from)}" if drafted_from
-                 else f"{file} has no bb:parent marker")
+        what_file = file or "the edit"
+        since = (f"{what_file} was drafted from {edit_describe_step(drafted_from)}" if drafted_from
+                 else f"{what_file} has no bb:parent marker")
         return f"{since}, but {what}"
 
     if show:
-        if file is None or not os.path.exists(file):
-            print(text, end='')
-            report = {'searched': {}, 'stale': None}
-        else:
+        scratch = None
+        if file is None:
+            # No FILE on the command line: the editor writes the edit, as for a save
+            edit_dir = storage_get_bb_directory() / 'edit'
+            edit_dir.mkdir(parents=True, exist_ok=True)
+            fd, scratch = tempfile.mkstemp(prefix=f"{original['title']}-", suffix='.md', dir=edit_dir)
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                f.write(text)
             try:
-                with open(file, 'r', encoding='utf-8') as f:
-                    edited = f.read()
-                parsed = markdown_parse_edit(edited)
-                report = {'searched': {}, 'stale': stale(edited)}
+                helper_run_editor(scratch)
             except ValueError as e:
-                print(f"Error: {file}: {e}", file=sys.stderr)
+                os.unlink(scratch)
+                print(f"Error: {e}", file=sys.stderr)
                 sys.exit(1)
-            for shown in [parsed['implementation']] + parsed['checks']:
-                shown['source'], searched = code_annotate_pool_names(
-                    shown['source'], lang, lineage_step_references(shown.get('parent')), picks, pending)
-                shown['source'] = glossary_preview(shown, lang, term_picks or {}, picks or {}, glossary)
-                report['searched'].update(searched)
-            heading = next((line[2:].strip() for line in edited.split('\n') if line.startswith('# ')), original['title'])
-            print(markdown_render_edit(heading, parsed['implementation'], parsed['checks']), end='')
+            file = scratch
+        try:
+            with open(file, 'r', encoding='utf-8') as f:
+                edited = f.read()
+            parsed = markdown_parse_edit(edited)
+            report = {'searched': {}, 'stale': stale(edited)}
+        except ValueError as e:
+            print(f"Error: {file}: {e}", file=sys.stderr)
+            if scratch:
+                os.unlink(scratch)
+            sys.exit(1)
+        for shown in [parsed['implementation']] + parsed['checks']:
+            shown['source'], searched = code_annotate_pool_names(
+                shown['source'], lang, lineage_step_references(shown.get('parent')), picks, pending)
+            shown['source'] = glossary_preview(shown, lang, term_picks or {}, picks or {}, glossary)
+            report['searched'].update(searched)
+        heading = next((line[2:].strip() for line in edited.split('\n') if line.startswith('# ')), original['title'])
+        print(markdown_render_edit(heading, parsed['implementation'], parsed['checks']), end='')
+        if scratch:
+            os.unlink(scratch)
         if not picks_shared:
-            helper_refuse_unused_picks(picks, set(report['searched']), file or identifier)
-            helper_report_show(report, file or identifier)
+            helper_refuse_unused_picks(picks, set(report['searched']), identifier if scratch else file)
+            helper_report_show(report, identifier if scratch else file)
         return report
 
     if file is not None:
@@ -10927,8 +10950,8 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
             # A stale file is refused before anything runs
             why = stale(edited)
             if why:
-                print(f"Error: {why}. Nothing saved: write a new draft with "
-                      f"bb edit {identifier} NEW_FILE and make your change there.", file=sys.stderr)
+                print(f"Error: {why}. Nothing saved: draft again from the current version "
+                      f"with bb edit {identifier} and make your change there.", file=sys.stderr)
                 sys.exit(1)
             plan = edit_prepare(edited, lang, unreviewed, picks, ask)
             passed = check_report(plan['results'])
@@ -10944,6 +10967,13 @@ def command_edit(identifier: str, comment: str | None = None, unreviewed: bool =
             helper_run_editor(path)
             with open(path, 'r', encoding='utf-8') as f:
                 edited = f.read()
+            # An editor that brings a draft from elsewhere must not undo what was saved since
+            why = stale(edited) if edit_marker_step(markdown_parse_edit(edited)['implementation']['parent'], lang,
+                                                     original['title']) else None  # no marker: from the current one
+            if why:
+                print(f"Error: {why}. Nothing saved: draft again from the current version "
+                      f"with bb edit {identifier} and make your change there.", file=sys.stderr)
+                sys.exit(1)
             plan = edit_prepare(edited, lang, unreviewed, picks, ask)
             passed = check_report(plan['results'])
         except ValueError as e:
@@ -11272,6 +11302,35 @@ def scratchpad_write(names: List[str], work: Path) -> str:
     return '\n'.join(parts)
 
 
+def command_show_tree(identifier: str, picks: Dict[str, str] | None = None,
+                      term_picks: Dict[str, Optional[str]] | None = None, glossary: bool = True):
+    """
+    Show a function and everything it uses as a scratchpad would open them, nothing saved.
+
+    The same text as `bb scratchpad --tree NAME@lang --preview` prints,
+    without an editor: every function of the call tree, top down as bb tree
+    shows them, each as bb edit writes it, with `# bb:` lines above each
+    NAME = bb.resolve("NAME") saying which function the reference would
+    be saved on, the others answering to the name with the --pick for each,
+    what is out of date and what waits for a translation. --pick is taken
+    into account, to read a choice back. The scratchpad goes to standard
+    output, a summary (names that still need a --pick) to standard error.
+    """
+    names = scratchpad_tree_names(identifier)
+    langs = {n.rsplit('@', 1)[1] for n in names if '@' in n}
+    if '@' not in identifier or len(langs) != 1:
+        print("Error: name the function with its language, e.g. bb show --tree app@eng", file=sys.stderr)
+        sys.exit(1)
+    work = Path(tempfile.mkdtemp(prefix='bb-show-tree-'))
+    try:
+        text = scratchpad_write(names, work)
+        path = work / 'scratchpad.md'
+        path.write_text(text, encoding='utf-8')
+        scratchpad_save(names, str(path), picks=picks, show=True, term_picks=term_picks, glossary=glossary)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def scratchpad_save(names: List[str], file: str, comment: str | None = None,
                     unreviewed: bool = False, picks: Dict[str, str] | None = None,
                     show: bool = False, term_picks: Dict[str, Optional[str]] | None = None, glossary: bool = True):
@@ -11424,7 +11483,7 @@ def scratchpad_save(names: List[str], file: str, comment: str | None = None,
                 errors = io.StringIO(''.join(line for line in errors.getvalue().splitlines(True)
                                              if not line.startswith('Not saved: fix ')))
                 print(errors.getvalue().replace(str(draft), where).replace(
-                    f"bb edit {name}@{lang} NEW_FILE", f"bb scratchpad {' '.join(n for n in names) or name + '@' + lang}"),
+                    f"with bb edit {name}@{lang} and", f"with bb scratchpad {' '.join(n for n in names) or name + '@' + lang} and"),
                     end='', file=sys.stderr)
             if failed:
                 break
@@ -12478,7 +12537,7 @@ Writing functions for the pool:
     the hash are enough; a fork says what it left and why). `bb add`,
     `bb edit` and `bb scratchpad` take --pick; bb scratchpad never asks.
     To choose before saving, `bb scratchpad NAME@lang... --preview` (or `bb edit
-    NAME FILE --preview`) saves nothing and prints the draft with, above
+    NAME --preview`) saves nothing and prints the draft with, above
     each bb.resolve, the function it would be saved on and the --pick
     for every other one; add --pick to read a choice back.
   - bb.resolve("name@lang") searches that language only; drafts write
@@ -12581,20 +12640,30 @@ Writing functions for the pool:
   everything it uses in one file, a section per function not yet in
   TARGET: a function's first Names line is its name in every caller (no
   aliases to fill in), and nothing is saved until every section is right.
-- `bb edit name@lang FILE` works on an edit file instead of an editor:
-  when FILE is missing, bb writes the function there (a template for a
-  new name) and saves nothing; when it exists, bb saves it. The file is
-  markdown: a `## Implementation` section holding one ```python def
-  block, and an optional `## Checks` section.
-  - For a new name you may write FILE yourself in that format.
-  - For an existing function, start from the file bb writes and keep its
+- `bb edit name@lang` opens an edit file in $EDITOR (a template for a new
+  name) and saves it when the editor closes; it takes no FILE, and neither
+  does `bb scratchpad`. The file is markdown: a `## Implementation`
+  section holding one ```python def block, and an optional `## Checks`
+  section.
+  - Without a terminal (an agent, a script), point EDITOR at a program
+    that rewrites the file bb gives it: `EDITOR="cp my-edit.md" bb edit
+    name@lang --no-ask --comment=...` replaces bb's draft with my-edit.md
+    and saves it, `EDITOR=true bb edit name@lang --preview` prints the
+    draft (as it would be saved, with the `# bb:` lines) and saves
+    nothing; the same two work for `bb scratchpad` (`--tree` for the
+    whole call tree). So: read the draft with --preview, write my-edit.md
+    from it, run --preview again with EDITOR="cp my-edit.md" to read what
+    saving would do (and the --pick it needs), then save.
+  - For a new name you may write the file yourself in that format.
+  - For an existing function, start from the draft bb prints and keep its
     `<!-- bb:parent 0x<step> -->` line: it names the lineage step you
     drafted from (a step id from bb history, not the function's hash).
-    A file without it, or drafted from a version that is no longer the
-    current one, is refused: write a new file and make the change there.
-  - After a save, bb rewrites FILE in stored form (single quotes, its own
-    line breaks, `# bb:` notes) so you can go on editing it: read it again
-    before changing it rather than editing the text you remember.
+    A file drafted from a version that is no longer the current one is
+    refused: draft again and make the change there.
+  - A save leaves nothing to re-read in your file: bb stores the function
+    in its own form (single quotes, its own line breaks, `# bb:` notes),
+    so draft again (--preview) before the next change rather than editing
+    the text you remember.
   - The documentation is the prose under `## Implementation`, before the
     code (per language, outside the hash). Each check is a `###` section
     whose function takes the implementation as its only argument and
@@ -12664,6 +12733,11 @@ Writing functions for the pool:
   a ```python def block needs no `## Implementation` heading). Edit related functions
   together this way rather than one draft each. Without a terminal, point
   EDITOR at a program that rewrites the file it is given.
+- `bb show --tree name@lang` prints what `bb scratchpad --tree name@lang
+  --preview` would, with no editor: the function and everything it uses,
+  one section each, with the `# bb:` lines saying which function each
+  bb.resolve would be saved on and the --pick for the others (--pick is
+  taken into account). Read there before editing; nothing is saved.
 - Context: `bb tree name@lang` shows what a function uses, down to the
   leaves, with each one's docstring, and marks what is `[out of date]`,
   `[behind]`, `[pinned]` or `[newer in ..., not yet translated ...]`; `bb caller
@@ -12844,7 +12918,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('whoami', 'signing-key'): (command_whoami, 0, 1, {}),
     ('whoami', 'language'): (command_whoami, 0, None, {}),
     ('add',): (code_add, 1, 1, {'--comment': 'TEXT', '--no-ask': None, **_CLI_SAVE}),
-    ('edit',): (command_edit, 1, 2, {'--comment': 'TEXT', '--preview': None, '--fork': None,
+    ('edit',): (command_edit, 1, 1, {'--comment': 'TEXT', '--preview': None, '--fork': None,
                                      '--no-ask': None, '--dangerously-unreviewed': None,
                                      **_CLI_SAVE}),
     ('scratchpad',): (command_scratchpad, 1, None, {'--tree': None, '--comment': 'TEXT', '--preview': None,
@@ -12859,7 +12933,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('hooks', 'worklog'): (command_hooks_worklog, 0, 0, {}),
     ('run',): (command_run, 1, None, {}),
     ('compile',): (command_compile, 1, 1, {'--output': 'FILE', '--debug': None}),
-    ('show',): (code_show, 1, 1, {}),
+    ('show',): (code_show, 1, 1, {'--tree': None, **_CLI_SAVE}),
     ('search', 'query'): (command_search, 0, None, {
         '--all': None, '--untested': None, '--unreviewed': None, '--unused': None, '--pinned': None,
         '--outdated': None, '--diverged': None, '--compare': None, '--uses': 'X', **_CLI_JSON}),
@@ -13035,7 +13109,6 @@ def main_dispatch():
         case ('edit',):
             term_picks = glossary_parse_terms(option('--term'))
             command_edit(first, comment=comment, unreviewed=unreviewed, fork=option('--fork', False),
-                         file=second,
                          picks=helper_parse_picks(option('--pick')), ask=ask, show=option('--preview', False),
                          term_picks=term_picks, glossary=glossary)
         case ('scratchpad',):
@@ -13063,7 +13136,14 @@ def main_dispatch():
         case ('compile',):
             command_compile(first, debug_mode=option('--debug', False), output_path=option('--output'))
         case ('show',):
-            code_show(first)
+            if option('--tree'):
+                command_show_tree(first, picks=helper_parse_picks(option('--pick')),
+                                  term_picks=glossary_parse_terms(option('--term')), glossary=glossary)
+            elif option('--pick') or option('--term'):
+                print("Error: --pick and --term go with --tree", file=sys.stderr)
+                sys.exit(1)
+            else:
+                code_show(first)
         case ('search', 'query'):
             command_search(arguments, all_versions=option('--all', False), as_json=as_json,
                            untested=option('--untested', False), unreviewed=option('--unreviewed', False),

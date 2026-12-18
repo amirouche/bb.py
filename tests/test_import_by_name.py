@@ -12,16 +12,38 @@ class Pool:
     def __init__(self, tmp_path):
         self.tmp = tmp_path
         self.draft = tmp_path / 'draft.md'
-        self.env = {**os.environ, 'BB_DIRECTORY': str(tmp_path / 'bb'), 'BB_STATE_DIRECTORY': str(tmp_path / 'state')}
+        self.env = {**os.environ, 'BB_DIRECTORY': str(tmp_path / 'bb'), 'BB_STATE_DIRECTORY': str(tmp_path / 'state'),
+                    'EDITOR': 'true'}  # never a real editor: bb edit --preview opens one
 
     def bb(self, *args, editor=None):
+        if args[:1] == ('edit',):
+            files = [a for a in args[2:] if not a.startswith('--')]
+            if files:
+                return self.bb_edit_file(args[1], files[0], *[a for a in args[2:] if a != files[0]])
         env = {**self.env, 'EDITOR': editor} if editor else self.env
         return subprocess.run([sys.executable, str(BB), *args], capture_output=True, text=True, env=env,
                               stdin=subprocess.DEVNULL)
 
+    def bb_edit_file(self, identifier, file, *args):
+        """
+        The way an agent edits with `bb edit` (it takes no FILE): FILE is read through EDITOR. A FILE
+        that is missing is first written, from the draft bb opens (nothing is saved); one that
+        exists is saved, then written again from the version just saved so that editing can go on in it.
+        """
+        write = f'sh -c \'cp "$0" {file}; exit 1\''  # the editor fails: the draft is written, nothing is saved
+        if not Path(file).exists():
+            done = self.bb('edit', identifier, *args, editor=write)
+            if Path(file).exists() and 'Error: --fork' not in done.stderr:
+                done.returncode, done.stdout, done.stderr = 0, f'Wrote {file}. Change it, then run the same command again to save it.\n', ''
+            return done
+        saved = self.bb('edit', identifier, *args, editor=f'cp {file}')
+        if saved.returncode == 0 and '--preview' not in args:
+            self.bb('edit', identifier, editor=write)
+        return saved
+
     def edit(self, name, code, *args):
         """bb edit name@eng with the implementation replaced by code (a new name or a change)."""
-        self.bb('edit', f'{name}@eng', editor=f'sh -c \'cp "$0" {self.draft}\'')
+        self.bb('edit', f'{name}@eng', editor=f'sh -c \'cp "$0" {self.draft}; exit 1\'')
         text = self.draft.read_text()
         start = text.index('```python def\n') + len('```python def\n')
         end = text.index('```', start)

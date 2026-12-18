@@ -217,14 +217,14 @@ def test_saving_a_removed_name_again_starts_a_new_lineage_and_an_older_draft_is_
     set_code(old, LEAF.replace('+ 1', '+ 9'))
     stale = pool.bb('edit', 'leaf@eng', str(old), '--comment=y')
     assert (stale.returncode, stale.stdout) == (1, '')
-    assert stale.stderr.startswith(f'Error: {old} was drafted from {leaf} (step 0x')
+    assert stale.stderr.startswith(f'Error: the edit was drafted from {leaf} (step 0x')
     assert f'but leaf has no version ({said}). Nothing saved' in stale.stderr
 
     set_code(by_hash, LEAF.replace('+ 1', '+ 9'))
     continued = pool.bb('edit', f'{leaf}@eng', str(by_hash), '--comment=y')
     assert continued.returncode == 1
     assert continued.stderr == (f'Error: {said}. Nothing saved: a removed name is not continued. bb edit leaf@eng '
-                                f'starts it again, and bb edit {leaf}@eng FILE --fork leaves from what it was.\n')
+                                f'starts it again, and bb edit {leaf}@eng --fork leaves from what it was.\n')
 
     forked = pool.bb('edit', f'{leaf}@eng', str(by_hash), '--comment=y', '--fork')
     assert forked.returncode == 0, forked.stderr

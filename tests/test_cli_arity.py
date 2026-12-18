@@ -7,7 +7,7 @@ import bb
 # so that a changed limit is a failing test; the usage text (bb --help) says the same.
 ARGUMENTS = {
     ('init',): (0, 0), ('whoami', 'name'): (0, 1), ('whoami', 'email'): (0, 1), ('whoami', 'signing-key'): (0, 1),
-    ('whoami', 'language'): (0, None), ('add',): (1, 1), ('edit',): (1, 2), ('scratchpad',): (1, None),
+    ('whoami', 'language'): (0, None), ('add',): (1, 1), ('edit',): (1, 1), ('scratchpad',): (1, None),
     ('worklog', 'new'): (0, None), ('worklog', 'translate'): (2, 2), ('worklog', 'list'): (0, 0),
     ('worklog', 'show'): (1, 1), ('hooks', 'install'): (0, 1), ('hooks', 'remove'): (0, 1),
     ('hooks', 'worklog'): (0, 0), ('run',): (1, None), ('compile',): (1, 1), ('show',): (1, 1),
