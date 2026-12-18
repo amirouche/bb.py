@@ -12959,6 +12959,46 @@ def skills_handlers() -> Dict[Callable, List[Tuple[str, ...]]]:
     return handlers
 
 
+def skills_howto_commands() -> List[Tuple[str, List[str]]]:
+    """(how-to id, arguments of bb) for each command line of the how-tos: an indented line running bb."""
+    found = []
+    for identifier, _, answer in SKILLS_HOWTO:
+        for line in answer.splitlines():
+            words = shlex.split(line) if line.startswith('  ') and not line.startswith('   ') else []
+            while words and '=' in words[0] and words[0] != 'bb':  # EDITOR=... settings
+                words.pop(0)
+            if words[:1] == ['bb']:
+                found.append((identifier, words[1:words.index('>') if '>' in words else None]))
+    return found
+
+
+def cli_help(words: List[str]):
+    """
+    bb COMMAND --help: the usage lines of that command (or of every
+    command of a group), then the how-tos that run it.
+    """
+    commands = []
+    for length in (2, 1):
+        commands = [c for c in CLI_COMMANDS if len(words) >= length and c[:length] == tuple(words[:length])]
+        if commands:
+            break
+    if not commands:
+        print((__doc__ or '').strip())
+        return
+    print('\n'.join(skills_usage(command) for command in commands).replace('\n  bb ', '\n\n  bb ').strip('\n'))
+    howtos = dict((identifier, question) for identifier, question, _ in SKILLS_HOWTO)
+    related = list(dict.fromkeys(identifier for identifier, arguments in skills_howto_commands()
+                                 if any(tuple(arguments[:len(c)]) == c for c in commands)))
+    name = ' '.join(commands[0][:length])
+    if related:
+        width = max(len(identifier) for identifier in related)
+        print("\nHow to, with the exact command lines (bb skills ID prints one):\n")
+        for identifier in related:
+            print(f"  {identifier:<{width}}  {howtos[identifier]}")
+    print(f"\nbb skills {name} prints {'these commands' if len(commands) > 1 else 'it'} in full; "
+          f"bb --help lists every command.")
+
+
 def command_skills(words: List[str], everything: bool = False):
     """
     What an agent needs to use bb, a little at a time.
@@ -13197,7 +13237,7 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
     """
     keywords, standalone, extra = cli_read(argv)
     if not argv or any(key == '--help' for key, _ in keywords):
-        print(__doc__.strip())
+        cli_help(standalone)
         sys.exit(0)
     words = standalone + extra
     short = next((key for key, _ in keywords if key in CLI_SHORT_OPTIONS), None)
