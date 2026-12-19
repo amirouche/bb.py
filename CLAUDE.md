@@ -98,6 +98,10 @@ Store in $HOME/.local/bb/pool/ (or $BB_DIRECTORY/pool/) with:
 
 Run `make lint` and `make types` before any commit, and fix what they report. Run the test suite too (see CONTRIBUTING.md).
 
+### Commit Messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`, where `type` is one of `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `perf`, `build`, `ci`; `scope` is optional (a command or area, e.g. `review`, `skills`); the summary is imperative, lowercase, without a final period. Mark a breaking change with `!` (`feat(review)!: ...`) and a `BREAKING CHANGE:` footer. A change to the stored JSON format is breaking in kind: say so in the footer (no migrations before v1). Pull request titles follow the same form.
+
 ### Important Invariants
 
 1. **Function name always `_bb_v_0`**: First entry in name mapping
