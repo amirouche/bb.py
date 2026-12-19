@@ -147,6 +147,8 @@ TRUST
   bb trust publish                        add yourself to the shared list
   bb trust import                         import peers from the shared list
 
+  bb sign HASH                            sign what was saved unsigned (mapping, message, sense, step)
+
   bb anchor stamp [FUNCTION]              anchor what has no proof yet
   bb anchor upgrade [FUNCTION]            complete the pending proofs
   bb anchor status [FUNCTION]             count what is anchored, offline
@@ -2496,7 +2498,7 @@ def signature_author() -> Optional[Tuple[str, str, str]]:
     return identity
 
 
-def signature_sign(path: Path, namespace: str, key_path: str) -> bool:
+def signature_sign(path: Path, namespace: str, key_path: str, later: bool = True) -> bool:
     """
     Sign a file: writes FILE.<id>.sig, next to any signature already there.
 
@@ -2505,6 +2507,10 @@ def signature_sign(path: Path, namespace: str, key_path: str) -> bool:
     that cannot be read, output that is not text. An exception let
     through here would leave a record naming its key ('public_key') with
     no signature next to it: invalid for everyone, half a save.
+
+    Args:
+        later: The signature is part of a save, which goes on unsigned when
+            signing fails (False for bb sign, where failing is the error)
 
     Returns:
         False, with a warning, when it could not be signed (a save never
@@ -2530,7 +2536,11 @@ def signature_sign(path: Path, namespace: str, key_path: str) -> bool:
         with contextlib.suppress(OSError):
             if signature.exists():
                 signature.unlink()
-        signature_warn(f"could not sign what you save ({detail}); it is saved unsigned.")
+        if later:
+            signature_warn(f"could not sign what you save ({detail}); it is saved unsigned "
+                           "(bb sign HASH signs it later, once the key is available).")
+        else:
+            signature_warn(f"could not sign ({detail}).")
         return False
     return True
 
@@ -3132,6 +3142,145 @@ def command_trust_publish():
     _, public_key, email = identity
     trust_publish_entry(email, public_key)
     print(f"Published: {email} {public_key.split()[0]} {public_key.split()[1][:16]}...")
+
+
+def sign_targets(kind: str, written: str) -> List[Tuple[Path, str]]:
+    """
+    The files a hash names that carry signatures of a kind with no author
+    (bb sign): a mapping, a worklog message or a sense, each with its
+    namespace. A file whose content is not what its hash names is left out.
+    """
+    found: List[Tuple[Path, str]] = []
+    if kind == 'mapping':
+        for path in log_mapping_paths():
+            try:
+                data = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if path.stem == written and hash_compute(json.dumps(data, sort_keys=True, ensure_ascii=False)) == written:
+                found.append((path, MAPPING_SIGNATURE_NAMESPACE))
+    elif kind == 'message':
+        for worklog in worklog_list():
+            for lang, translations in worklog['messages'].items():
+                for message_hash, _ in translations:
+                    path = worklog_message_path(worklog['uuid'], lang, message_hash)
+                    if message_hash == written and path.exists() and written in {
+                            worklog_compute_message_hash(*(json.loads(path.read_text(encoding='utf-8'))[k]
+                                                           for k in ('language', 'message')))}:
+                        found.append((path, MESSAGE_SIGNATURE_NAMESPACE))
+    elif kind == 'sense' and written in glossary_scan():
+        found.append((storage_sense_path(glossary_scan()[written]['lang'], written), GLOSSARY_SIGNATURE_NAMESPACE))
+    return found
+
+
+def sign_has_mine(path: Path, namespace: str, public_key: str) -> bool:
+    """Whether a file already has a valid signature of your key."""
+    return any(signature_read_key(signature) == public_key and signature_verify(path, signature, namespace, public_key)
+               for signature in signature_paths(path))
+
+
+def sign_step(step_id: str, identity: Tuple[str, str, str]):
+    """
+    Sign a lineage step you wrote and saved unsigned (see command_sign).
+
+    The key is part of a step's id, so the step itself cannot take a
+    signature: a new step 'sign' comes after it, with the same function,
+    mapping, name and follows, naming your key and signed.
+    """
+    key_path, public_key, email = identity
+    steps = lineage_index()['steps']
+    record = steps[step_id]
+    metadata = record.get('metadata') or {}
+    if 'public_key' in record:
+        print(f"Nothing to do: step {step_id} names a key already ({', '.join(f'{s} {w}'.strip() for s, w in lineage_signatures(step_id))}).")
+        return
+    if record['relation'] == 'remove':
+        print(f"Error: step {step_id} removed a name: nothing to sign", file=sys.stderr)
+        sys.exit(1)
+    if (metadata.get('email') or '') != email:
+        print(f"Error: step {step_id} is by {helper_format_author(metadata)}, not by {email}: "
+              "a signature would vouch for a record you did not write. Nothing signed.", file=sys.stderr)
+        sys.exit(1)
+    if step_id not in lineage_index()['current']:
+        print(f"Error: step {step_id} is not current: a step comes after it. Sign the one that does "
+              "(bb history NAME lists them). Nothing signed.", file=sys.stderr)
+        sys.exit(1)
+    print(f"Step: {step_id}")
+    print(f"{record['relation'].capitalize()}: {record['name']}@{record['lang']} {record['function']}")
+    print(f"Author: {helper_format_author(metadata)}")
+    print(f"Date: {metadata.get('created') or 'unknown'}")
+    new = {
+        'from': step_id,
+        'function': record['function'],
+        'lang': record['lang'],
+        'mapping': record['mapping'],
+        'name': record['name'],
+        'relation': 'sign',
+        'comment': f"signed later: the signer vouches for {step_id} now",
+        'metadata': code_create_metadata(),
+    }
+    if record.get('follows'):
+        new['follows'] = dict(record['follows'])
+    signed = dict(new, public_key=public_key)
+    new_id = lineage_step_id(signed)
+    if not lineage_write(new_id, signed, key_path, later=False):
+        print("Error: could not sign. Nothing written.", file=sys.stderr)
+        sys.exit(1)
+    print(f"Signed: new step {new_id} after it, same function and mapping")
+
+
+def command_sign(identifier: str):
+    """
+    Sign a record you saved while signing was not available.
+
+    A save never fails because signing did: it warns and saves unsigned.
+    Once your key is available, bb sign HASH adds the signature, with the
+    hash (or a prefix of it) of what bb history lists:
+
+    - A mapping, a worklog message or a sense: a signature is added next
+      to the file. They name no author, so nothing else changes.
+    - A lineage step: the key is part of a step's id, so it cannot be
+      signed in place. A new step, relation sign, is saved after it with
+      the same function, mapping and name, naming your key and signed.
+      Function hashes and reviews do not change. Only a current step of
+      yours (your email) is signed; a step by someone else is refused.
+    - A function, a review or a snapshot: nothing to sign (the step names
+      a function, and a review is signed when it is written).
+
+    Before signing it prints what it signs. It exits 1 when signing fails,
+    with nothing written. A late signature means "I vouch for this now",
+    not "I wrote this then": the date is that of the record, and bb anchor
+    stamp is what says when it existed.
+    """
+    kind, written = history_resolve_hash(identifier)
+    identity = helper_signing_identity()
+    if identity is None or not identity[2]:
+        print("Error: set a signing key and an email first "
+              "(bb whoami signing-key PATH, bb whoami email ADDRESS)", file=sys.stderr)
+        sys.exit(1)
+    if kind == 'step':
+        sign_step(written, identity)
+        return
+    if kind not in ('mapping', 'message', 'sense'):
+        print(f"Error: a {kind} is not signed with bb sign: "
+              f"{'a function names no author; the step that names it is signed' if kind == 'function' else 'nothing to sign'}",
+              file=sys.stderr)
+        sys.exit(1)
+    targets = sign_targets(kind, written)
+    if not targets:
+        print(f"Error: no {kind} file whose content is {written}; nothing signed", file=sys.stderr)
+        sys.exit(1)
+    for path, namespace in targets:
+        print(f"{kind.capitalize()}: {written}")
+        print(f"File: {path}")
+        print(f"Date: {created_load(written) or 'unknown'}")
+        if sign_has_mine(path, namespace, identity[1]):
+            print("Nothing to do: already signed by your key.")
+        elif signature_sign(path, namespace, identity[0], later=False):
+            print("Signed: by your key")
+        else:
+            print("Error: could not sign. Nothing written.", file=sys.stderr)
+            sys.exit(1)
 
 
 def command_trust_import():
@@ -5028,7 +5177,7 @@ def helper_format_author(metadata: Dict[str, Any]) -> str:
 # translates the English edit.
 
 LINEAGE_RELATIONS = ('add', 'edit', 'document', 'rename', 'refactor', 'restore', 'translate', 'fork', 'follow',
-                     'remove')
+                     'remove', 'sign')
 
 
 def storage_scan_lineage() -> Dict[str, Dict[str, Any]]:
@@ -5115,7 +5264,7 @@ def lineage_save(previous: Optional[str], func_hash: str, lang: str, mapping_has
     return step_id
 
 
-def lineage_write(step_id: str, record: Dict[str, Any], key_path: str | None = None) -> bool:
+def lineage_write(step_id: str, record: Dict[str, Any], key_path: str | None = None, later: bool = True) -> bool:
     """
     Write a lineage step, once, and sign it when given a private key.
 
@@ -5132,7 +5281,7 @@ def lineage_write(step_id: str, record: Dict[str, Any], key_path: str | None = N
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(record, f, indent=2, ensure_ascii=False)
-    if key_path and not signature_sign(path, LINEAGE_SIGNATURE_NAMESPACE, key_path):
+    if key_path and not signature_sign(path, LINEAGE_SIGNATURE_NAMESPACE, key_path, later):
         path.unlink()
         return False
     storage_cache_clear()
@@ -12913,6 +13062,18 @@ then Bitcoin):
   bb anchor status
   bb anchor verify"""),
 
+    ('sign', "Sign what was saved unsigned", """\
+A save never fails because signing did: with a locked key it warns and
+saves unsigned. Once the key is available (ssh-add), sign the record by
+its hash, as bb history lists it:
+
+  bb sign 0xsha256x0123456789ab
+
+A mapping, a worklog message or a sense gets a signature next to its
+file. A lineage step of yours gets a new step after it (same function
+and mapping), signed. Steps by other emails are refused. A late
+signature says "I vouch for this now", not "I wrote this then"."""),
+
     ('validate', "Check the pool", """\
   bb validate
   bb validate tighzi@kab
@@ -13328,6 +13489,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('trust', 'remove'): (command_trust_remove, 1, 1, {}),
     ('trust', 'list'): (command_trust_list, 0, 0, {}),
     ('trust', 'publish'): (command_trust_publish, 0, 0, {}),
+    ('sign',): (command_sign, 1, 1, {}),
     ('trust', 'import'): (command_trust_import, 0, 0, {}),
     ('anchor', 'stamp'): (command_anchor, 0, 1, {}),
     ('anchor', 'upgrade'): (command_anchor, 0, 1, {}),
@@ -13531,6 +13693,8 @@ def main_dispatch():
             command_latest(name, lang or None, as_json=as_json, hash_only=option('--hash', False))
         case ('history',):
             command_history(first)
+        case ('sign',):
+            command_sign(first)
         case ('tree',):
             command_tree(first, as_json=as_json, complexity=option('--complexity', False), checks=option('--checks', False))
         case ('caller',):
