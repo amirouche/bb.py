@@ -11,7 +11,7 @@ ARGUMENTS = {
     ('worklog', 'new'): (0, None), ('worklog', 'translate'): (2, 2), ('worklog', 'list'): (0, 0),
     ('worklog', 'show'): (1, 1), ('hooks', 'install'): (0, 1), ('hooks', 'remove'): (0, 1),
     ('hooks', 'worklog'): (0, 0), ('run',): (1, None), ('compile',): (1, 1), ('show',): (1, 1),
-    ('search', 'query'): (0, None), ('search', 'near'): (1, 1), ('search', 'resolve'): (1, 1),
+    ('search', 'query'): (0, None), ('search', 'near'): (1, 1), ('search', 'name'): (1, 1), ('search', 'resolve'): (1, 1),
     ('history',): (0, 1), ('tree',): (1, 1), ('caller',): (1, 1), ('audit',): (0, 0), ('translate',): (2, 3),
     ('glossary', 'new'): (2, 2), ('glossary', 'show'): (1, 1), ('glossary', 'synonyms'): (0, 1),
     ('glossary', 'homonyms'): (0, 1), ('update',): (1, 1), ('refactor',): (3, 4), ('review', 'do'): (1, 1),
