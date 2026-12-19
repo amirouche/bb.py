@@ -19,7 +19,7 @@ ARGUMENTS = {
     ('trust', 'publish'): (0, 0), ('trust', 'import'): (0, 0), ('anchor', 'stamp'): (0, 1),
     ('anchor', 'upgrade'): (0, 1), ('anchor', 'status'): (0, 1), ('anchor', 'verify'): (0, 1),
     ('anchor', 'snapshots'): (0, 0), ('validate',): (0, 1), ('remove',): (1, 1), ('skills',): (0, None),
-    ('self',): (0, 1),
+    ('self',): (0, 1), ('sign',): (1, 1),
 }
 
 
