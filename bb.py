@@ -86,6 +86,8 @@ FIND
   bb search near X                        closest to name@lang, 0xHASH, FILE.py
     --limit=N                 how many [default: 10]
     --json                    machine-readable output
+  bb search name PREFIX[@LANG]            current names starting with PREFIX
+    --json                    machine-readable output
   bb search resolve NAME[@LANG]           current versions of a name
     --hash                    print only the hashes
     --json                    machine-readable output
@@ -7729,6 +7731,46 @@ def command_search_near(identifier: str, limit: int = 10, as_json: bool = False)
         print(f"View: bb show {r['hash']}@{r['lang']}")
 
 
+def command_search_name(prefix: str, as_json: bool = False):
+    """
+    The current names that start with PREFIX, in one language.
+
+    PREFIX[@LANG] is the start of a name; LANG is 3 letters, or your first
+    bb whoami language. A full name is a prefix of itself, so it also lists
+    the longer names (`request` lists `request_fetch`). The namespace lives
+    in the name, first, in every language (`requete_recuperer`,
+    `request_fetch`): a view over the functions, per language, that a
+    rename changes and a hash never does. Only the current names of that
+    language are searched, and a name is case sensitive. Results are
+    sorted by name, one line per name and function: a function with two
+    names under the prefix is listed twice. Nothing is saved or run.
+    """
+    start, _, lang = prefix.partition('@')
+    if not lang:
+        languages = storage_read_config()['user'].get('languages') or []
+        if not languages:
+            print(f"Error: say the language ({start}@eng), or set yours with bb whoami language", file=sys.stderr)
+            sys.exit(1)
+        lang = languages[0]
+    if not re.fullmatch(r'[a-z]{3}', lang):
+        print(f"Error: a language is 3 letters (eng, fra...), not '{lang}'", file=sys.stderr)
+        sys.exit(1)
+    start = unicodedata.normalize('NFKC', start)
+    steps = lineage_index()['steps']
+    functions = storage_scan_functions()
+    found = sorted({(steps[s]['name'], steps[s]['function']) for s in lineage_current_steps(lang)
+                    if steps[s]['name'].startswith(start) and steps[s]['function'] in functions})
+    if as_json:
+        helper_print_json([{'name': name, 'lang': lang, 'hash': func_hash} for name, func_hash in found])
+        return
+    if not found:
+        print(f"No current name starts with '{start}' in {lang}", file=sys.stderr)
+        sys.exit(1)
+    width = max(len(name) for name, _ in found)
+    for name, func_hash in found:
+        print(f"{name.ljust(width)}  {func_hash}")
+
+
 def command_audit(as_json: bool = False):
     """
     The near duplicates of the functions in your languages.
@@ -12779,6 +12821,13 @@ any language), and those closest to a draft, with why:
   bb search query amount cents
   bb search near draft.py@kab
 
+Everything in a namespace: names start with it, in every language
+(requete_recuperer, request_fetch). Only the names of one language are
+searched, yours first (bb whoami language) or the one after @:
+
+  bb search name requete@fra
+  bb search name request@eng --json
+
 The current hash of a name, for scripts (several lines: several
 functions answer to it), then the function, its history and the near
 duplicates in your languages:
@@ -13257,6 +13306,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
         '--all': None, '--untested': None, '--unreviewed': None, '--unused': None, '--pinned': None,
         '--outdated': None, '--diverged': None, '--compare': None, '--uses': 'X', **_CLI_JSON}),
     ('search', 'near'): (command_search_near, 1, 1, {'--limit': 'N', **_CLI_JSON}),
+    ('search', 'name'): (command_search_name, 1, 1, _CLI_JSON),
     ('search', 'resolve'): (command_latest, 1, 1, {'--hash': None, **_CLI_JSON}),
     ('history',): (command_history, 0, 1, {}),
     ('tree',): (command_tree, 1, 1, {'--complexity': None, '--checks': None, **_CLI_JSON}),
@@ -13335,11 +13385,11 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
         if gone:
             cli_refuse(f"there is no {gone}: save first, then bb update app@LANG (all that app uses) "
                        f"or bb refactor 0xAPP 0xOLD 0xNEW (that change only)")
-    if words[:1] == ['search'] and words[1:2] not in (['query'], ['near'], ['resolve']):
+    if words[:1] == ['search'] and words[1:2] not in (['query'], ['near'], ['name'], ['resolve']):
         if any(key == '--near' for key, _ in keywords):
             cli_refuse("there is no --near: use bb search near X")
         if len(words) > 1 or keywords:
-            cli_refuse("use bb search query [WORD...], bb search near X or bb search resolve NAME[@LANG]")
+            cli_refuse("use bb search query [WORD...], bb search near X, bb search name PREFIX[@LANG] or bb search resolve NAME[@LANG]")
     if not words:
         cli_refuse("no command given")
     command = tuple(words[:1])
@@ -13474,6 +13524,8 @@ def main_dispatch():
             except ValueError:
                 cli_refuse(f"--limit takes a number, not '{option('--limit')}'")
             command_search_near(first, limit=limit, as_json=as_json)
+        case ('search', 'name'):
+            command_search_name(first, as_json=as_json)
         case ('search', 'resolve'):
             name, _, lang = first.partition('@')
             command_latest(name, lang or None, as_json=as_json, hash_only=option('--hash', False))
