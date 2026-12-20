@@ -135,7 +135,7 @@ def test_sign_a_worklog_and_its_original_message(tmp_path):
     with_key(pool, tmp_path)
     assert 'igned:' not in pool.bb('worklog', 'show', worklog_id).stdout
 
-    res = pool.bb('sign', worklog_id[:8])
+    res = pool.bb('sign')
     assert res.returncode == 0, res.stderr
     assert res.stderr == ''
     after = json.loads(path.read_text(encoding='utf-8'))
@@ -147,8 +147,8 @@ def test_sign_a_worklog_and_its_original_message(tmp_path):
 
     # Signing again changes nothing
     files = worklog_files(tmp_path)
-    res = pool.bb('sign', worklog_id)
-    assert res.returncode == 0 and 'names a key already (trusted' in res.stdout
+    res = pool.bb('sign')
+    assert res.returncode == 0 and 'Worklogs signed: 0' in res.stdout
     assert worklog_files(tmp_path) == files
 
 
@@ -156,7 +156,7 @@ def test_a_worklog_whose_signature_fails_is_unchanged(tmp_path):
     pool, worklog_id, _ = unsigned_worklog(tmp_path)
     assert pool.bb('whoami', 'signing-key', str(broken_key(tmp_path))).returncode == 0
     files = worklog_files(tmp_path)
-    res = pool.bb('sign', worklog_id)
+    res = pool.bb('sign')
     assert res.returncode == 1
     assert 'could not sign' in res.stderr
     assert worklog_files(tmp_path) == files
@@ -167,9 +167,9 @@ def test_a_worklog_by_someone_else_is_not_signed(tmp_path):
     assert pool.bb('whoami', 'email', 'b@example.org').returncode == 0
     assert pool.bb('whoami', 'signing-key', str(broken_key(tmp_path))).returncode == 0
     files = worklog_files(tmp_path)
-    res = pool.bb('sign', worklog_id)
-    assert res.returncode == 1
-    assert 'not by b@example.org' in res.stderr
+    res = pool.bb('sign')
+    assert res.returncode == 0
+    assert 'Worklogs signed: 0 (1 unsigned not by b@example.org, left alone)' in res.stdout
     assert worklog_files(tmp_path) == files
 
 
@@ -187,12 +187,12 @@ def test_signing_an_old_worklog_names_its_original_message(tmp_path):
     other.parent.mkdir(parents=True)
     other.write_text(json.dumps({'language': 'eng', 'message': 'another'}), encoding='utf-8')
     files = worklog_files(tmp_path)
-    res = pool.bb('sign', worklog_id)
+    res = pool.bb('sign')
     assert res.returncode == 1 and 'does not say which message' in res.stderr
     assert worklog_files(tmp_path) == files
 
     other.unlink()
-    res = pool.bb('sign', worklog_id)
+    res = pool.bb('sign')
     assert res.returncode == 0, res.stderr
     signed = json.loads(path.read_text(encoding='utf-8'))
     assert (signed['schema_version'], signed['message']) == (2, message)
@@ -206,7 +206,7 @@ def test_a_worklog_with_an_altered_message_is_not_signed(tmp_path):
     (message,) = path.parent.rglob('message.json')
     message.write_text(json.dumps({'language': 'eng', 'message': 'forged'}), encoding='utf-8')
     files = worklog_files(tmp_path)
-    res = pool.bb('sign', worklog_id)
+    res = pool.bb('sign')
     assert res.returncode == 1 and 'missing or altered' in res.stderr
     assert worklog_files(tmp_path) == files
 
@@ -222,8 +222,34 @@ def test_signing_an_anchored_worklog_warns_that_its_proof_no_longer_matches(tmp_
     assert res.returncode == 0, res.stderr
     assert bb.anchor_state(path)[0] == 'pending'
 
-    res = pool.bb('sign', worklog_id)
+    res = pool.bb('sign')
     assert res.returncode == 0, res.stderr
     assert 'its proof is now of other content' in res.stderr
     assert bb.anchor_state(path)[0] == 'stale'
     assert 'Signed: trusted' in pool.bb('worklog', 'show', worklog_id).stdout
+
+
+@needs_ssh_keygen
+def test_sign_signs_every_worklog_of_yours(tmp_path):
+    pool, _, theirs = unsigned_worklog(tmp_path, 'b@example.org')
+    before = theirs.read_bytes()
+    assert pool.bb('whoami', 'email', 'a@example.org').returncode == 0
+    for note in ('one', 'two', 'three'):
+        assert pool.bb('worklog', 'new', f'--message={note}').returncode == 0
+    with_key(pool, tmp_path)
+    mine = [p for p in (tmp_path / 'bb' / 'worklog').glob('*/worklog.json') if p != theirs]
+
+    # One that cannot be signed does not stop the others, and is an error
+    (message,) = mine[0].parent.rglob('message.json')
+    original = message.read_bytes()
+    message.write_text(json.dumps({'language': 'eng', 'message': 'forged'}), encoding='utf-8')
+    res = pool.bb('sign')
+    assert res.returncode == 1
+    assert 'Worklogs signed: 2 (1 unsigned' in res.stdout
+
+    message.write_bytes(original)
+    res = pool.bb('sign')
+    assert res.returncode == 0 and 'Worklogs signed: 1 (1 unsigned' in res.stdout
+    for path in mine:
+        assert 'Signed: trusted' in pool.bb('worklog', 'show', path.parent.name).stdout
+    assert theirs.read_bytes() == before
