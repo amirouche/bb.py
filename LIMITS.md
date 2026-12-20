@@ -42,7 +42,7 @@ hash determines. Its author and date are those of its earliest lineage step, by 
 date each step claims. A mapping, a sense and a worklog message name no author either,
 so removing their signatures leaves them looking unsigned; a signed step, or worklog,
 that names the hash of a mapping or a message is what vouches for it. A worklog names its original message only, not its
-translations. Records saved before signing existed, or while it failed, stay unsigned until `bb sign HASH`: a late signature says "I vouch for this now", not "I wrote this then".
+translations. Records saved before signing existed, or while it failed, stay unsigned until `bb sign HASH` (`bb sign WORKLOG` for a worklog, whose `worklog.json` is written again to name your key: a proof it had no longer matches): a late signature says "I vouch for this now", not "I wrote this then".
 
 ## Potential Enhancements
 

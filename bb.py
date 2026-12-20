@@ -146,6 +146,7 @@ TRUST
   bb trust import                         import peers from the shared list
 
   bb sign HASH                            sign what was saved unsigned (mapping, message, sense, step)
+  bb sign WORKLOG                         sign a worklog, and its original message
 
   bb anchor stamp [FUNCTION]              anchor what has no proof yet
   bb anchor upgrade [FUNCTION]            complete the pending proofs
@@ -2536,7 +2537,7 @@ def signature_sign(path: Path, namespace: str, key_path: str, later: bool = True
                 signature.unlink()
         if later:
             signature_warn(f"could not sign what you save ({detail}); it is saved unsigned "
-                           "(bb sign HASH signs it later, once the key is available).")
+                           "(bb sign HASH, or bb sign WORKLOG, signs it later, once the key is available).")
         else:
             signature_warn(f"could not sign ({detail}).")
         return False
@@ -3227,13 +3228,82 @@ def sign_step(step_id: str, identity: Tuple[str, str, str]):
     print(f"Signed: new step {new_id} after it, same function and mapping")
 
 
+def sign_worklog(worklog_id: str, identity: Tuple[str, str, str]):
+    """
+    Sign a worklog you wrote and saved unsigned (see command_sign).
+
+    worklog.json names the key it is signed with, so it is written again,
+    with 'public_key'. The new content is signed in a temporary directory
+    and put in place last: whatever fails before, the worklog is as it was.
+    """
+    key_path, public_key, email = identity
+    path = storage_get_worklog_directory() / worklog_id / 'worklog.json'
+    worklog = worklog_load(worklog_id)
+    metadata = worklog.get('metadata') or {}
+    if 'public_key' in worklog:
+        signed = ', '.join(signature_describe(*found) or found[0] for found in worklog_signatures(worklog))
+        print(f"Nothing to do: worklog {worklog_id} names a key already ({signed}).")
+        return
+    if (metadata.get('email') or '') != email:
+        print(f"Error: worklog {worklog_id} is by {helper_format_author(metadata)}, not by {email}: "
+              "a signature would vouch for a record you did not write. Nothing signed.", file=sys.stderr)
+        sys.exit(1)
+
+    # The signature covers the original message through its hash: worklogs of
+    # schema 1 do not name it, and only a lone message is surely the original
+    lang = worklog['language']
+    originals = worklog['messages'].get(lang, [])
+    message_hash = worklog.get('message')
+    if message_hash is None:
+        if len(originals) != 1:
+            print(f"Error: worklog {worklog_id} does not say which message is its original, and has "
+                  f"{len(originals)} in {lang}. Nothing signed.", file=sys.stderr)
+            sys.exit(1)
+        message_hash = originals[0][0]
+    text = dict(originals).get(message_hash)
+    if text is None or worklog_compute_message_hash(lang, text) != message_hash:
+        print(f"Error: the original message of worklog {worklog_id} is missing or altered "
+              f"({message_hash}). Nothing signed.", file=sys.stderr)
+        sys.exit(1)
+
+    print(f"Worklog: {worklog_id}")
+    print(f"Author: {helper_format_author(metadata)}")
+    print(f"Date: {metadata.get('created') or 'unknown'}")
+    print(f"Message: {message_hash} ({lang})")
+    anchored = anchor_state(path)[0] in ('pending', 'complete')
+
+    data = {key: value for key, value in worklog.items() if key != 'messages'}
+    data.update(schema_version=2, message=message_hash, public_key=public_key)
+    message_path = worklog_message_path(worklog_id, lang, message_hash)
+    with tempfile.TemporaryDirectory() as tmp:
+        new = Path(tmp) / path.name
+        with open(new, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        if (not signature_sign(new, WORKLOG_SIGNATURE_NAMESPACE, key_path, later=False)
+                or not (sign_has_mine(message_path, MESSAGE_SIGNATURE_NAMESPACE, public_key)
+                        or signature_sign(message_path, MESSAGE_SIGNATURE_NAMESPACE, key_path, later=False))):
+            print("Error: could not sign. The worklog is unchanged.", file=sys.stderr)
+            sys.exit(1)
+        for signature in signature_paths(new):
+            shutil.copyfile(signature, path.parent / signature.name)
+        # Next to the file, so that it is replaced in one step
+        staged = path.with_name(path.name + '.tmp')
+        shutil.copyfile(new, staged)
+        staged.replace(path)
+    print("Signed: the worklog and its original message, by your key")
+    if anchored:
+        print("Warning: worklog.json was anchored; signing changed it, so its proof is now of other content "
+              "and bb anchor will report it", file=sys.stderr)
+
+
 def command_sign(identifier: str):
     """
     Sign a record you saved while signing was not available.
 
     A save never fails because signing did: it warns and saves unsigned.
     Once your key is available, bb sign HASH adds the signature, with the
-    hash (or a prefix of it) of what bb history lists:
+    hash (or a prefix of it) of what bb history lists, and bb sign WORKLOG
+    does with the uuid (or a prefix of it) that bb worklog list prints:
 
     - A mapping, a worklog message or a sense: a signature is added next
       to the file. They name no author, so nothing else changes.
@@ -3242,6 +3312,12 @@ def command_sign(identifier: str):
       the same function, mapping and name, naming your key and signed.
       Function hashes and reviews do not change. Only a current step of
       yours (your email) is signed; a step by someone else is refused.
+    - A worklog: it names the key it is signed with, so worklog.json is
+      written again, naming your key, and signed; its original message is
+      signed too, its translations are not. Only a worklog of yours (your
+      email) is signed, and one that names a key already is left alone. If
+      worklog.json was anchored, its proof no longer matches: a warning
+      says so.
     - A function, a review or a snapshot: nothing to sign (the step names
       a function, and a review is signed when it is written).
 
@@ -3250,7 +3326,11 @@ def command_sign(identifier: str):
     not "I wrote this then": the date is that of the record, and bb anchor
     stamp is what says when it existed.
     """
-    kind, written = history_resolve_hash(identifier)
+    # A uuid is hex and dashes; a hash starts with 0x, and one without it is refused
+    if len(identifier) >= 64:
+        helper_refuse_bare_hash(identifier)
+    worklog_id = worklog_resolve(identifier) if re.fullmatch(r'[0-9a-fA-F-]+', identifier) else None
+    kind, written = ('worklog', worklog_id) if worklog_id else history_resolve_hash(identifier)
     identity = helper_signing_identity()
     if identity is None or not identity[2]:
         print("Error: set a signing key and an email first "
@@ -3258,6 +3338,9 @@ def command_sign(identifier: str):
         sys.exit(1)
     if kind == 'step':
         sign_step(written, identity)
+        return
+    if kind == 'worklog':
+        sign_worklog(written, identity)
         return
     if kind not in ('mapping', 'message', 'sense'):
         print(f"Error: a {kind} is not signed with bb sign: "
@@ -13020,9 +13103,15 @@ its hash, as bb history lists it:
 
   bb sign 0xsha256x0123456789ab
 
+or a worklog by its uuid, as bb worklog list prints it:
+
+  bb sign 0193d2a4
+
 A mapping, a worklog message or a sense gets a signature next to its
 file. A lineage step of yours gets a new step after it (same function
-and mapping), signed. Steps by other emails are refused. A late
+and mapping), signed. A worklog of yours is written again, naming your
+key, and signed with its original message; if it was anchored, its proof
+no longer matches. Steps and worklogs by other emails are refused. A late
 signature says "I vouch for this now", not "I wrote this then"."""),
 
     ('validate', "Check the pool", """\

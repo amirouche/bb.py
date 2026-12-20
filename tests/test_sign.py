@@ -1,9 +1,11 @@
 """bb sign: signing a record that was saved unsigned."""
 import json
 import subprocess
+import sys
 
 import bb
 
+from tests.test_anchor import STAND_IN
 from tests.test_hash_prefix import ECHO_CODE, saved
 from tests.test_import_by_name import Pool
 from tests.test_internals import needs_ssh_keygen
@@ -102,3 +104,126 @@ def test_sign_adds_the_missing_signatures(tmp_path):
     assert pool.bb('show', 'echo@eng').returncode == 0
     # It is no longer current to sign the first step
     assert pool.bb('sign', step).returncode == 1
+
+
+def unsigned_worklog(tmp_path, email='a@example.org'):
+    """A worklog saved while you had an email and no signing key: (pool, uuid, path of worklog.json)."""
+    pool = Pool(tmp_path)
+    assert pool.bb('whoami', 'email', email).returncode == 0
+    assert pool.bb('worklog', 'new', '--message=a note').returncode == 0
+    (path,) = (tmp_path / 'bb' / 'worklog').glob('*/worklog.json')
+    return pool, path.parent.name, path
+
+
+def with_key(pool, tmp_path):
+    """Give the pool's user a working signing key."""
+    key = tmp_path / 'key'
+    subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
+    assert pool.bb('whoami', 'signing-key', str(key)).returncode == 0
+
+
+def worklog_files(tmp_path):
+    """Every file of the worklogs, {path: bytes}."""
+    return {p: p.read_bytes() for p in (tmp_path / 'bb' / 'worklog').rglob('*') if p.is_file()}
+
+
+@needs_ssh_keygen
+def test_sign_a_worklog_and_its_original_message(tmp_path):
+    pool, worklog_id, path = unsigned_worklog(tmp_path)
+    before = json.loads(path.read_text(encoding='utf-8'))
+    assert pool.bb('worklog', 'translate', worklog_id, 'fra', '--message=une note').returncode == 0
+    with_key(pool, tmp_path)
+    assert 'igned:' not in pool.bb('worklog', 'show', worklog_id).stdout
+
+    res = pool.bb('sign', worklog_id[:8])
+    assert res.returncode == 0, res.stderr
+    assert res.stderr == ''
+    after = json.loads(path.read_text(encoding='utf-8'))
+    assert after.pop('public_key').startswith('ssh-ed25519 ')
+    assert after == before
+    shown = pool.bb('worklog', 'show', f'{worklog_id}@eng').stdout
+    assert 'Signed: trusted' in shown and 'Message signed: trusted' in shown
+    assert 'Message signed:' not in pool.bb('worklog', 'show', f'{worklog_id}@fra').stdout
+
+    # Signing again changes nothing
+    files = worklog_files(tmp_path)
+    res = pool.bb('sign', worklog_id)
+    assert res.returncode == 0 and 'names a key already (trusted' in res.stdout
+    assert worklog_files(tmp_path) == files
+
+
+def test_a_worklog_whose_signature_fails_is_unchanged(tmp_path):
+    pool, worklog_id, _ = unsigned_worklog(tmp_path)
+    assert pool.bb('whoami', 'signing-key', str(broken_key(tmp_path))).returncode == 0
+    files = worklog_files(tmp_path)
+    res = pool.bb('sign', worklog_id)
+    assert res.returncode == 1
+    assert 'could not sign' in res.stderr
+    assert worklog_files(tmp_path) == files
+
+
+def test_a_worklog_by_someone_else_is_not_signed(tmp_path):
+    pool, worklog_id, _ = unsigned_worklog(tmp_path)
+    assert pool.bb('whoami', 'email', 'b@example.org').returncode == 0
+    assert pool.bb('whoami', 'signing-key', str(broken_key(tmp_path))).returncode == 0
+    files = worklog_files(tmp_path)
+    res = pool.bb('sign', worklog_id)
+    assert res.returncode == 1
+    assert 'not by b@example.org' in res.stderr
+    assert worklog_files(tmp_path) == files
+
+
+@needs_ssh_keygen
+def test_signing_an_old_worklog_names_its_original_message(tmp_path):
+    pool, worklog_id, path = unsigned_worklog(tmp_path)
+    data = json.loads(path.read_text(encoding='utf-8'))
+    message = data.pop('message')
+    path.write_text(json.dumps(dict(data, schema_version=1)), encoding='utf-8')
+    with_key(pool, tmp_path)
+
+    # Two messages in its language: nothing says which is the original
+    second = bb.worklog_compute_message_hash('eng', 'another')
+    other = path.parent / 'eng' / bb.hash_path(second) / 'message.json'
+    other.parent.mkdir(parents=True)
+    other.write_text(json.dumps({'language': 'eng', 'message': 'another'}), encoding='utf-8')
+    files = worklog_files(tmp_path)
+    res = pool.bb('sign', worklog_id)
+    assert res.returncode == 1 and 'does not say which message' in res.stderr
+    assert worklog_files(tmp_path) == files
+
+    other.unlink()
+    res = pool.bb('sign', worklog_id)
+    assert res.returncode == 0, res.stderr
+    signed = json.loads(path.read_text(encoding='utf-8'))
+    assert (signed['schema_version'], signed['message']) == (2, message)
+    assert 'Signed: trusted' in pool.bb('worklog', 'show', worklog_id).stdout
+
+
+@needs_ssh_keygen
+def test_a_worklog_with_an_altered_message_is_not_signed(tmp_path):
+    pool, worklog_id, path = unsigned_worklog(tmp_path)
+    with_key(pool, tmp_path)
+    (message,) = path.parent.rglob('message.json')
+    message.write_text(json.dumps({'language': 'eng', 'message': 'forged'}), encoding='utf-8')
+    files = worklog_files(tmp_path)
+    res = pool.bb('sign', worklog_id)
+    assert res.returncode == 1 and 'missing or altered' in res.stderr
+    assert worklog_files(tmp_path) == files
+
+
+@needs_ssh_keygen
+def test_signing_an_anchored_worklog_warns_that_its_proof_no_longer_matches(tmp_path):
+    pool, worklog_id, path = unsigned_worklog(tmp_path)
+    with_key(pool, tmp_path)
+    script = tmp_path / 'ots_stand_in.py'
+    script.write_text(STAND_IN, encoding='utf-8')
+    pool.env['BB_OTS'] = f'{sys.executable} {script}'
+    res = pool.bb('anchor', 'stamp')
+    assert res.returncode == 0, res.stderr
+    assert bb.anchor_state(path)[0] == 'pending'
+
+    res = pool.bb('sign', worklog_id)
+    assert res.returncode == 0, res.stderr
+    assert 'its proof is now of other content' in res.stderr
+    assert bb.anchor_state(path)[0] == 'stale'
+    assert 'Signed: trusted' in pool.bb('worklog', 'show', worklog_id).stdout
