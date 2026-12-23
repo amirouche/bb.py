@@ -124,6 +124,49 @@ def test_install_keeps_what_is_there_is_idempotent_and_remove_takes_only_ours(tm
                                                                            'hooks': {'PostToolUse': [other]}}
 
 
+def test_pi_installs_an_extension_it_keeps_to_itself_and_removes_it(tmp_path):
+    pool = Pool(tmp_path)
+    work = tmp_path / 'work'
+    (work / '.pi' / 'extensions').mkdir(parents=True)
+    other = work / '.pi' / 'extensions' / 'other.ts'
+    other.write_text('export default function (pi) {}\n')
+
+    def run(*args):
+        return subprocess.run([sys.executable, str(BB), 'hooks', *args], capture_output=True, text=True,
+                              env=pool.env, cwd=work)
+
+    installed = work / '.pi' / 'extensions' / 'bb-worklog.ts'
+    first = run('install', 'pi')
+    assert first.returncode == 0 and f'{installed}: installed' in first.stdout
+    extension = installed.read_text()
+    assert 'bb hooks worklog' in extension and 'session_compact' in extension
+    assert 'tool_execution_end' in extension
+    assert other.read_text() == 'export default function (pi) {}\n'  # another extension stays
+    assert f'{installed}: already installed' in run('install', 'pi').stdout
+
+    assert f'{installed}: removed' in run('remove', 'pi').stdout
+    assert not installed.exists() and other.exists()
+    assert f'{installed}: nothing to remove' in run('remove', 'pi').stdout
+    assert run('install', 'codex').returncode == 1
+
+
+def test_pi_never_touches_a_file_it_did_not_write(tmp_path):
+    pool = Pool(tmp_path)
+    work = tmp_path / 'work'
+    installed = work / '.pi' / 'extensions' / 'bb-worklog.ts'
+    installed.parent.mkdir(parents=True)
+    installed.write_text('// someone else was here first\n')
+
+    def run(*args):
+        return subprocess.run([sys.executable, str(BB), 'hooks', *args], capture_output=True, text=True,
+                              env=pool.env, cwd=work)
+
+    for command in ('install', 'remove'):
+        result = run(command, 'pi')
+        assert result.returncode == 1 and 'something else' in result.stderr
+    assert installed.read_text() == '// someone else was here first\n'
+
+
 def test_install_mistral_appends_to_hooks_toml_and_remove_takes_only_ours(tmp_path):
     pool = Pool(tmp_path)
     work = tmp_path / 'work'
