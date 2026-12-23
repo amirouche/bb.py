@@ -52,9 +52,10 @@ WRITE
   bb worklog list                         newest first
   bb worklog show ID                      show one worklog
 
-  bb hooks install [claude|mistral|pi]    ask your agent for worklogs (claude is the default)
-  bb hooks remove [claude|mistral|pi]     take those hooks out again
+  bb hooks install [claude|codex|mistral|pi]    ask your agent for worklogs (claude is the default)
+  bb hooks remove [claude|codex|mistral|pi]     take those hooks out again
   bb hooks worklog                        what the hooks call: the event JSON on stdin
+  bb hooks codex                          Codex adapter: the event JSON on stdin
 
 RUN
 
@@ -5067,6 +5068,13 @@ HOOKS_EVENTS = {  # Claude Code event: matcher
     'SessionStart': 'compact',
     'UserPromptSubmit': '',
 }
+HOOKS_CODEX_COMMAND = 'bb hooks codex'
+HOOKS_CODEX_EVENTS = {
+    'PostToolUse': '^Bash$',
+    'PreCompact': '',
+    'SessionStart': 'compact',
+    'UserPromptSubmit': '',
+}
 HOOKS_MISTRAL_EVENTS = {'pre_agent', 'pre_llm', 'post_llm', 'post_agent', 'pre_tool', 'post_tool',
                         'notification', 'session_start', 'session_end'}  # Mistral Vibe event names
 HOOKS_MISTRAL_BLOCK = f'''[[hooks]]
@@ -5176,6 +5184,46 @@ def hooks_ask(reason: str) -> str:
             "If nothing is worth keeping, say nothing.")
 
 
+def command_hooks_codex():
+    """
+    Read a Codex hook event on stdin and ask for a worklog when tests recover
+    or context was compacted. Installed by bb hooks install codex.
+
+    Codex reports shell failures through PostToolUse, not PostToolUseFailure.
+    Only a known final exit code counts as a test result; an unfinished command
+    or an unfamiliar response must not consume a remembered failure.
+    """
+    try:
+        event = json.loads(sys.stdin.read())
+        if not isinstance(event, dict):
+            return
+        name = event.get('hook_event_name')
+        if name == 'PostToolUse':
+            if event.get('tool_name') != 'Bash':
+                return
+            response = event.get('tool_response')
+            code = None
+            if isinstance(response, dict):
+                code = response.get('exit_code')
+                if code is None and isinstance(response.get('metadata'), dict):
+                    code = response['metadata'].get('exit_code')
+            elif isinstance(response, str):
+                match = re.search(r'^Process exited with code (-?\d+)\s*$', response, re.MULTILINE)
+                if match:
+                    code = int(match.group(1))
+            if type(code) is not int:
+                return
+            event = {**event, 'hook_event_name': 'PostToolUseFailure' if code else 'PostToolUse'}
+        elif name not in HOOKS_CODEX_EVENTS:
+            return
+        reason = hooks_decide(event)
+        if reason:
+            print(json.dumps({'hookSpecificOutput': {'hookEventName': name,
+                                                     'additionalContext': hooks_ask(reason)}}, ensure_ascii=False))
+    except Exception as e:  # noqa: BLE001 - whatever happens, the agent goes on
+        print(f"bb hooks: {e}", file=sys.stderr)
+
+
 def command_hooks_worklog():
     """
     What the hooks of your coding agent call: read the event as JSON on stdin.
@@ -5207,7 +5255,9 @@ def command_hooks_worklog():
 
 
 def hooks_settings_path(harness: str | None = None) -> Path:
-    """The file holding this project's hooks: claude's settings, or mistral's hooks.toml."""
+    """The file holding this project's hooks for the selected harness."""
+    if harness == 'codex':
+        return Path.cwd() / '.codex' / 'hooks.json'
     if harness == 'mistral':
         return Path.cwd() / '.vibe' / 'hooks.toml'
     return Path.cwd() / '.claude' / 'settings.json'
@@ -5215,8 +5265,8 @@ def hooks_settings_path(harness: str | None = None) -> Path:
 
 def hooks_check_harness(harness: str | None) -> str:
     """The harness bb hooks install or remove means; without an argument, Claude Code."""
-    if harness not in (None, 'claude', 'mistral', 'pi'):
-        print(f"Error: no hooks for '{harness}', only claude, mistral and pi", file=sys.stderr)
+    if harness not in (None, 'claude', 'codex', 'mistral', 'pi'):
+        print(f"Error: no hooks for '{harness}', only claude, codex, mistral and pi", file=sys.stderr)
         sys.exit(1)
     return harness or 'claude'
 
@@ -5273,6 +5323,9 @@ def command_hooks_install(harness: str | None = None):
 
     Claude Code (claude, the default): adds bb's hooks to .claude/settings.json
     of the current directory, keeping what is there, and prints what it added.
+    Codex (codex): adds bb's hooks to .codex/hooks.json, keeping what is there.
+    Trust the project and review the hooks with /hooks in Codex before use.
+    Codex observes tests recovering and compaction; it has no TaskUpdate event.
     Mistral Vibe (mistral): appends bb's hook to .vibe/hooks.toml of the current
     directory (Vibe must trust the folder), keeping what is there. pi: writes
     the extension .pi/extensions/bb-worklog.ts of the current directory, which
@@ -5287,23 +5340,25 @@ def command_hooks_install(harness: str | None = None):
     elif harness == 'pi':
         hooks_pi_install()
     else:
-        hooks_claude_install()
+        hooks_json_install(harness)
 
 
-def hooks_claude_install():
-    """Add bb's events to .claude/settings.json of the current directory, keeping what is there."""
-    path = hooks_settings_path()
+def hooks_json_install(harness: str):
+    """Install bb's hooks in the harness's JSON file, keeping other settings."""
+    path = hooks_settings_path(harness)
+    command = HOOKS_CODEX_COMMAND if harness == 'codex' else HOOKS_COMMAND
+    events = HOOKS_CODEX_EVENTS if harness == 'codex' else HOOKS_EVENTS
     try:
         settings = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
     except ValueError as e:
         print(f"Error: {path} is not JSON ({e}), nothing changed", file=sys.stderr)
         sys.exit(1)
     added = []
-    for event, matcher in HOOKS_EVENTS.items():
+    for event, matcher in events.items():
         groups = settings.setdefault('hooks', {}).setdefault(event, [])
-        if any(h.get('command') == HOOKS_COMMAND for g in groups for h in g.get('hooks', [])):
+        if any(h.get('command') == command for g in groups for h in g.get('hooks', [])):
             continue
-        group: Dict[str, Any] = {'hooks': [{'type': 'command', 'command': HOOKS_COMMAND}]}
+        group: Dict[str, Any] = {'hooks': [{'type': 'command', 'command': command}]}
         if matcher:
             group['matcher'] = matcher
         groups.append(group)
@@ -5430,7 +5485,7 @@ def command_hooks_remove(harness: str | None = None):
     """
     Take bb's hooks out of your coding agent.
 
-    Claude Code: whatever else is in .claude/settings.json stays. Mistral
+    Claude Code and Codex: other settings and hooks in their JSON file stay. Mistral
     Vibe: whatever else is in .vibe/hooks.toml stays. pi: the extension file
     bb wrote is taken out; one holding anything else is refused, whoever
     changed it.
@@ -5441,12 +5496,13 @@ def command_hooks_remove(harness: str | None = None):
     elif harness == 'pi':
         hooks_pi_remove()
     else:
-        hooks_claude_remove()
+        hooks_json_remove(harness)
 
 
-def hooks_claude_remove():
-    """Remove bb's events from .claude/settings.json; whatever else is there stays."""
-    path = hooks_settings_path()
+def hooks_json_remove(harness: str):
+    """Remove bb's hooks in the harness's JSON file, keeping other settings."""
+    path = hooks_settings_path(harness)
+    command = HOOKS_CODEX_COMMAND if harness == 'codex' else HOOKS_COMMAND
     if not path.exists():
         print(f"{path}: nothing to remove")
         return
@@ -5455,7 +5511,7 @@ def hooks_claude_remove():
     for event in list(settings.get('hooks', {})):
         kept = []
         for group in settings['hooks'][event]:
-            inside = [h for h in group.get('hooks', []) if h.get('command') != HOOKS_COMMAND]
+            inside = [h for h in group.get('hooks', []) if h.get('command') != command]
             if len(inside) != len(group.get('hooks', [])):
                 removed.append(event)
             if inside:
@@ -13370,9 +13426,10 @@ what runs."""),
 
 A worklog is like an empty git commit, attached to functions or to
 nothing. To have your coding agent asked for one at the right moments,
-in the current directory (Claude Code, Mistral Vibe, or pi):
+in the current directory (Claude Code, Codex, Mistral Vibe, or pi):
 
   bb hooks install claude
+  bb hooks install codex
   bb hooks install mistral
   bb hooks install pi"""),
 
@@ -13809,6 +13866,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('hooks', 'install'): (command_hooks_install, 0, 1, {}),
     ('hooks', 'remove'): (command_hooks_remove, 0, 1, {}),
     ('hooks', 'worklog'): (command_hooks_worklog, 0, 0, {}),
+    ('hooks', 'codex'): (command_hooks_codex, 0, 0, {}),
     ('run',): (command_run, 1, None, {}),
     ('compile',): (command_compile, 1, 1, {'--output': 'FILE', '--debug': None}),
     ('show',): (code_show, 1, 1, {'--tree': None, **_CLI_SAVE}),
@@ -14008,6 +14066,8 @@ def main_dispatch():
             command_hooks_install(first)
         case ('hooks', 'remove'):
             command_hooks_remove(first)
+        case ('hooks', 'codex'):
+            command_hooks_codex()
         case ('hooks', 'worklog'):
             command_hooks_worklog()
         case ('run',):

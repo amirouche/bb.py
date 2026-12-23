@@ -117,7 +117,7 @@ def test_install_keeps_what_is_there_is_idempotent_and_remove_takes_only_ours(tm
     assert set(settings['hooks']) == {'PostToolUse', 'PostToolUseFailure', 'PreCompact', 'SessionStart',
                                       'UserPromptSubmit'}
     assert 'already installed' in run('install', 'claude').stdout
-    assert run('install', 'codex').returncode == 1
+    assert run('install', 'unknown').returncode == 1
 
     assert run('remove').returncode == 0
     assert json.loads((work / '.claude' / 'settings.json').read_text()) == {'model': 'x',
@@ -147,7 +147,7 @@ def test_pi_installs_an_extension_it_keeps_to_itself_and_removes_it(tmp_path):
     assert f'{installed}: removed' in run('remove', 'pi').stdout
     assert not installed.exists() and other.exists()
     assert f'{installed}: nothing to remove' in run('remove', 'pi').stdout
-    assert run('install', 'codex').returncode == 1
+    assert run('install', 'unknown').returncode == 1
 
 
 def test_pi_never_touches_a_file_it_did_not_write(tmp_path):
@@ -188,7 +188,7 @@ def test_install_mistral_appends_to_hooks_toml_and_remove_takes_only_ours(tmp_pa
     assert hooks[2]['type'] == 'post_tool' and hooks[2]['command'] == 'bb hooks worklog'
     assert hooks[2]['match'] == 're:bash|process_start|agents_spawn'
     assert 'already installed' in run('install', 'mistral').stdout
-    assert run('install', 'codex').returncode == 1
+    assert run('install', 'unknown').returncode == 1
 
     removed = run('remove', 'mistral')
     assert removed.returncode == 0 and 'removed bb-worklog' in removed.stdout
@@ -207,3 +207,74 @@ def test_install_mistral_appends_to_hooks_toml_and_remove_takes_only_ours(tmp_pa
     (broken / '.vibe' / 'hooks.toml').write_text('not toml [[\n')
     assert run('install', 'mistral', cwd=broken).returncode == 1
     assert (broken / '.vibe' / 'hooks.toml').read_text() == 'not toml [[\n'
+
+
+def feed_codex(pool, event, raw=None):
+    return subprocess.run([sys.executable, str(BB), 'hooks', 'codex'], capture_output=True, text=True,
+                          env=pool.env, input=raw if raw is not None else json.dumps(event))
+
+
+def test_codex_recognizes_final_exit_codes_and_keeps_failures_until_success(tmp_path):
+    pool = Pool(tmp_path)
+    assert pool.bb('whoami', 'language', 'fra').returncode == 0
+    for failed, passed in [({'exit_code': 1}, {'exit_code': 0}),
+                           ({'metadata': {'exit_code': 1}}, {'metadata': {'exit_code': 0}}),
+                           ('Process exited with code 1\nFinal output:\nfailed',
+                            'Process exited with code 0\nFinal output:\npassed')]:
+        event = bash('PostToolUse')
+        assert asked(feed_codex(pool, {**event, 'tool_response': passed})) is None
+        assert asked(feed_codex(pool, {**event, 'tool_response': failed})) is None
+        for unknown in [None, {}, {'exit_code': None, 'session_id': 123}, {'exit_code': False},
+                        'Process running with session ID 123', 'unknown output']:
+            assert asked(feed_codex(pool, {**event, 'tool_response': unknown})) is None
+        assert asked(feed_codex(pool, {**bash('PostToolUse', session='other'), 'tool_response': passed})) is None
+        assert asked(feed_codex(pool, {**bash('PostToolUse', command='ls'), 'tool_response': passed})) is None
+        said = asked(feed_codex(pool, {**event, 'tool_response': passed}))
+        assert said['hookEventName'] == 'PostToolUse'
+        assert 'tests pass again' in said['additionalContext'] and 'in fra' in said['additionalContext']
+        assert asked(feed_codex(pool, {**event, 'tool_response': passed})) is None
+
+
+def test_codex_compaction_and_invalid_events(tmp_path):
+    pool = Pool(tmp_path)
+    assert asked(feed_codex(pool, {'hook_event_name': 'PreCompact', 'session_id': 's'})) is None
+    said = asked(feed_codex(pool, {'hook_event_name': 'SessionStart', 'session_id': 's', 'source': 'compact'}))
+    assert said['hookEventName'] == 'SessionStart' and 'compacted' in said['additionalContext']
+    assert asked(feed_codex(pool, {'hook_event_name': 'UserPromptSubmit', 'session_id': 's'})) is None
+    for raw in ['', 'not json', '[]', '{}', '{"hook_event_name": []}']:
+        result = feed_codex(pool, None, raw=raw)
+        assert result.returncode == 0 and result.stdout == ''
+
+
+def test_codex_install_remove_preserve_other_hooks_and_settings(tmp_path):
+    pool = Pool(tmp_path)
+    work = tmp_path / 'work'
+    work.mkdir()
+    path = work / '.codex' / 'hooks.json'
+
+    def run(*args):
+        return subprocess.run([sys.executable, str(BB), 'hooks', *args], capture_output=True, text=True,
+                              env=pool.env, cwd=work)
+
+    assert 'nothing to remove' in run('remove', 'codex').stdout
+    assert run('install', 'codex').returncode == 0
+    settings = json.loads(path.read_text())
+    assert set(settings['hooks']) == {'PostToolUse', 'PreCompact', 'SessionStart', 'UserPromptSubmit'}
+    assert settings['hooks']['PostToolUse'][0]['matcher'] == '^Bash$'
+    for groups in settings['hooks'].values():
+        assert groups[0]['hooks'] == [{'type': 'command', 'command': 'bb hooks codex'}]
+    other = {'type': 'command', 'command': 'echo keep me'}
+    settings['description'] = 'my hooks'
+    settings['hooks']['PostToolUse'][0]['hooks'].append(other)
+    path.write_text(json.dumps(settings))
+    before = path.read_text()
+    assert 'already installed' in run('install', 'codex').stdout
+    assert path.read_text() == before
+    assert run('remove', 'codex').returncode == 0
+    assert json.loads(path.read_text()) == {'description': 'my hooks', 'hooks': {
+        'PostToolUse': [{'matcher': '^Bash$', 'hooks': [other]}]}}
+    assert 'nothing to remove' in run('remove', 'codex').stdout
+    assert not (work / '.claude').exists()
+    path.write_text('broken json')
+    assert run('install', 'codex').returncode == 1
+    assert path.read_text() == 'broken json'
