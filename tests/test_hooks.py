@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+import tomllib
 
 from tests.test_import_by_name import BB, Pool
 
@@ -16,9 +17,21 @@ def bash(name, command='uv run pytest', session='s1'):
     return {'hook_event_name': name, 'session_id': session, 'tool_name': 'Bash', 'tool_input': {'command': command}}
 
 
+def vibe_post_tool(tool, command='uv run pytest', status='success', returncode=0, session='s1'):
+    """A Mistral Vibe post_tool event: one tool call that ran, success or failure."""
+    return {'hook_event_name': 'post_tool', 'session_id': session, 'tool_name': tool,
+            'tool_input': {'command': command}, 'tool_status': status,
+            'tool_output': {'returncode': returncode} if status == 'success' else None}
+
+
 def asked(result):
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)['hookSpecificOutput'] if result.stdout else None
+
+
+def asked_vibe(result):
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)['hook_specific_output']['additional_context'] if result.stdout else None
 
 
 def test_tests_going_green_after_red_ask_for_a_worklog_once(tmp_path):
@@ -63,6 +76,29 @@ def test_a_hook_never_fails_the_agent(tmp_path):
         assert result.returncode == 0 and result.stdout == ''
 
 
+def test_mistral_tests_going_green_after_red_ask_for_a_worklog_once(tmp_path):
+    pool = Pool(tmp_path)
+    assert pool.bb('whoami', 'language', 'fra').returncode == 0
+    shell = 'file_system.bash'
+    assert asked_vibe(feed(pool, vibe_post_tool(shell, returncode=0))) is None  # green, never red
+    assert asked_vibe(feed(pool, vibe_post_tool(shell, status='failure'))) is None  # tool error: red
+    assert asked_vibe(feed(pool, vibe_post_tool(shell, returncode=1))) is None  # non-zero exit: red
+    said = asked_vibe(feed(pool, vibe_post_tool(shell, returncode=0)))
+    assert 'bb worklog new' in said and 'in fra' in said
+    assert asked_vibe(feed(pool, vibe_post_tool(shell, returncode=0))) is None  # once
+    # a background process start is a shell too
+    assert asked_vibe(feed(pool, vibe_post_tool('process.start', returncode=1))) is None
+    assert asked_vibe(feed(pool, vibe_post_tool('process.start', returncode=0))) is not None
+
+
+def test_mistral_a_finished_subagent_asks_and_anything_else_is_ignored(tmp_path):
+    pool = Pool(tmp_path)
+    assert 'task' in asked_vibe(feed(pool, vibe_post_tool('agents.spawn', command='')))
+    assert asked_vibe(feed(pool, vibe_post_tool('file_system.read_file', command=''))) is None
+    assert asked_vibe(feed(pool, vibe_post_tool('file_system.bash', command='ls'))) is None
+    assert asked_vibe(feed(pool, {'hook_event_name': 'session_start', 'session_id': 's1', 'source': 'startup'})) is None
+
+
 def test_install_keeps_what_is_there_is_idempotent_and_remove_takes_only_ours(tmp_path, monkeypatch):
     pool = Pool(tmp_path)
     work = tmp_path / 'work'
@@ -86,3 +122,45 @@ def test_install_keeps_what_is_there_is_idempotent_and_remove_takes_only_ours(tm
     assert run('remove').returncode == 0
     assert json.loads((work / '.claude' / 'settings.json').read_text()) == {'model': 'x',
                                                                            'hooks': {'PostToolUse': [other]}}
+
+
+def test_install_mistral_appends_to_hooks_toml_and_remove_takes_only_ours(tmp_path):
+    pool = Pool(tmp_path)
+    work = tmp_path / 'work'
+    (work / '.vibe').mkdir(parents=True)
+    other = ('# my hooks\n[[hooks]]\nname = "lint"\ntype = "post_agent"\ncommand = "eslint --quiet ."\n\n'
+             '[[hooks]]\nname = "bb-mine"\ntype = "session_start"\ncommand = "bb worklog list"\n')
+    (work / '.vibe' / 'hooks.toml').write_text(other)
+
+    def run(*args, cwd=work):
+        return subprocess.run([sys.executable, str(BB), 'hooks', *args], capture_output=True, text=True,
+                              env=pool.env, cwd=cwd)
+
+    first = run('install', 'mistral')
+    assert first.returncode == 0 and 'added bb-worklog' in first.stdout
+    text = (work / '.vibe' / 'hooks.toml').read_text()
+    assert text.startswith(other)  # comments and hooks kept, ours appended
+    hooks = tomllib.loads(text)['hooks']
+    assert [h['name'] for h in hooks] == ['lint', 'bb-mine', 'bb-worklog']
+    assert hooks[2]['type'] == 'post_tool' and hooks[2]['command'] == 'bb hooks worklog'
+    assert hooks[2]['match'] == 're:bash|process_start|agents_spawn'
+    assert 'already installed' in run('install', 'mistral').stdout
+    assert run('install', 'codex').returncode == 1
+
+    removed = run('remove', 'mistral')
+    assert removed.returncode == 0 and 'removed bb-worklog' in removed.stdout
+    text = (work / '.vibe' / 'hooks.toml').read_text()
+    assert [h['name'] for h in tomllib.loads(text)['hooks']] == ['lint', 'bb-mine']
+    assert text.startswith('# my hooks\n')  # the comment survived
+    assert 'nothing to remove' in run('remove', 'mistral').stdout
+
+    fresh = tmp_path / 'fresh'
+    fresh.mkdir()
+    assert run('install', 'mistral', cwd=fresh).returncode == 0
+    assert tomllib.loads((fresh / '.vibe' / 'hooks.toml').read_text())['hooks'][0]['name'] == 'bb-worklog'
+
+    broken = tmp_path / 'broken'
+    (broken / '.vibe').mkdir(parents=True)
+    (broken / '.vibe' / 'hooks.toml').write_text('not toml [[\n')
+    assert run('install', 'mistral', cwd=broken).returncode == 1
+    assert (broken / '.vibe' / 'hooks.toml').read_text() == 'not toml [[\n'
