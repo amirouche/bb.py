@@ -1,8 +1,10 @@
 """A name several functions answer to: the caller's lineage step remembers which one it follows."""
 import bb
+import errno
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from tests.test_edit_file import fork, set_code
 from tests.test_import_by_name import BB, Pool, hash_of
@@ -21,6 +23,17 @@ def edit_by_hash(pool, tmp_path, func_hash, code, name='draft.md'):
     return pool.bb('edit', f'{func_hash}@eng', str(draft), '--message=change')
 
 
+def read_terminal(master):
+    shown = bytearray()
+    try:
+        while chunk := master.read(65536):
+            shown.extend(chunk)
+    except OSError as exc:
+        if exc.errno != errno.EIO:  # Linux signals EOF with EIO when the slave closes
+            raise
+    return shown.decode().replace('\r\n', '\n')
+
+
 def add(pool, name, code, *args, answer=None, piped=False):
     """
     bb add name with arguments; with answer, at a terminal (a pty) where answer is typed.
@@ -35,23 +48,16 @@ def add(pool, name, code, *args, answer=None, piped=False):
     if answer is None:
         return subprocess.run(command, capture_output=True, text=True, env=pool.env, stdin=subprocess.DEVNULL)
     master, slave = os.openpty()
-    try:
-        os.write(master, answer.encode())
-        if piped:
-            return subprocess.run(command, capture_output=True, text=True, env=pool.env, stdin=slave, timeout=60)
-        done = subprocess.run(command, stdin=slave, stdout=slave, stderr=slave, env=pool.env, timeout=60)
-        os.set_blocking(master, False)
-        shown = b''
-        try:
-            while chunk := os.read(master, 65536):
-                shown += chunk
-        except OSError:  # nothing more to read
-            pass
-        done.stdout = done.stderr = shown.decode().replace('\r\n', '\n')  # one screen
+    with os.fdopen(master, 'rb+', buffering=0) as screen, ThreadPoolExecutor(max_workers=1) as reader:
+        with os.fdopen(slave, 'rb+', buffering=0) as terminal:
+            screen.write(answer.encode())
+            if piped:
+                return subprocess.run(command, capture_output=True, text=True, env=pool.env, stdin=terminal, timeout=60)
+            # Drain the pty while bb runs. The prompt and refusal together can fill it on macOS.
+            shown = reader.submit(read_terminal, screen)
+            done = subprocess.run(command, stdin=terminal, stdout=terminal, stderr=terminal, env=pool.env, timeout=60)
+        done.stdout = done.stderr = shown.result()  # one screen
         return done
-    finally:
-        os.close(master)
-        os.close(slave)
 
 
 def reword(pool, tmp_path, *args, name='opening.md'):
@@ -128,7 +134,7 @@ def test_someone_at_the_terminal_is_asked_which_one(tmp_path):
     assert pool.bb('search', 'resolve', 'closing@eng').returncode == 1  # nothing saved
     # No answer: nothing is guessed
     silent = add(pool, 'closing', BY_NAME.format(name='closing'), answer='\n')
-    assert silent.returncode == 1 and '--pick=is_weekend=' in silent.stderr
+    assert silent.returncode == 1 and 'Which one?' in silent.stdout and '--pick=is_weekend=' in silent.stderr
     # Output piped or captured (`bb add ... | grep Hash`): the question would not be seen, so it is not asked
     unseen = add(pool, 'closing', BY_NAME.format(name='closing'), answer='2\n', piped=True)
     assert unseen.returncode == 1 and 'Which one?' not in unseen.stdout
