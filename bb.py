@@ -52,8 +52,9 @@ WRITE
   bb worklog list                         newest first
   bb worklog show ID                      show one worklog
 
-  bb hooks install [claude]               ask your agent for worklogs, in .claude/settings.json
-  bb hooks remove [claude]                take those hooks out again
+  bb hooks install [claude|mistral]       ask your agent for worklogs, in .claude/settings.json
+                                          or .vibe/hooks.toml
+  bb hooks remove [claude|mistral]        take those hooks out again
   bb hooks worklog                        what the hooks call: the event JSON on stdin
 
 RUN
@@ -214,6 +215,7 @@ import sysconfig
 import shutil
 import tempfile
 import time
+import tomllib
 import types
 import unicodedata
 import uuid
@@ -5042,6 +5044,13 @@ def command_worklog_show(identifier: str):
 #                                private state, said at the next SessionStart (compact)
 #                                or UserPromptSubmit
 #
+# For Mistral Vibe (mistral) there is no compaction event; one post_tool hook
+# sees the shell and the subagent spawns:
+#
+#   tests go green after red     post_tool of a test command (bash, process_start): failed is
+#                                tool_status failure or a non-zero returncode, green a zero one
+#   a task is completed          post_tool of agents_spawn
+#
 # State is per session, in $BB_STATE_DIRECTORY/hooks/<session id>.json.
 
 HOOKS_COMMAND = 'bb hooks worklog'
@@ -5053,6 +5062,15 @@ HOOKS_EVENTS = {  # Claude Code event: matcher
     'SessionStart': 'compact',
     'UserPromptSubmit': '',
 }
+HOOKS_MISTRAL_EVENTS = {'pre_agent', 'pre_llm', 'post_llm', 'post_agent', 'pre_tool', 'post_tool',
+                        'notification', 'session_start', 'session_end'}  # Mistral Vibe event names
+HOOKS_MISTRAL_BLOCK = f'''[[hooks]]
+name = "bb-worklog"
+type = "post_tool"
+match = "re:bash|process_start|agents_spawn"
+command = "{HOOKS_COMMAND}"
+description = "bb: ask your agent for a worklog when the tests pass again after failing, or a task is completed"
+'''
 
 
 def hooks_state_path(session: str) -> Path:
@@ -5088,6 +5106,29 @@ def hooks_is_test(event: Dict[str, Any]) -> bool:
     return any(runner in command for runner in HOOKS_TESTS)
 
 
+def hooks_mistral_event(event: Dict[str, Any]) -> Dict[str, Any] | None:
+    """
+    A Mistral Vibe hook event as the Claude-shaped one it marks, or None.
+
+    Vibe fires one post_tool per tool call that ran, success or not: a failed
+    test run is tool_status 'failure' or a non-zero returncode, a green one a
+    zero returncode. A subagent (agents_spawn) finishing is a task completed.
+    """
+    if event.get('hook_event_name') != 'post_tool':
+        return None
+    tool = str(event.get('tool_name') or '')
+    session = event.get('session_id')
+    if tool in ('agents_spawn', 'agents.spawn'):
+        return {'hook_event_name': 'PostToolUse', 'session_id': session, 'tool_name': 'TaskUpdate',
+                'tool_input': {'status': 'completed'}}
+    if tool.rsplit('.', 1)[-1] == 'bash' or tool in ('process_start', 'process.start'):
+        failed = event.get('tool_status') == 'failure' or bool((event.get('tool_output') or {}).get('returncode'))
+        command = str((event.get('tool_input') or {}).get('command', ''))
+        return {'hook_event_name': 'PostToolUseFailure' if failed else 'PostToolUse', 'session_id': session,
+                'tool_name': 'Bash', 'tool_input': {'command': command}}
+    return None
+
+
 def hooks_decide(event: Dict[str, Any]) -> str | None:
     """
     The moment this event marks, or None. Updates the session's state.
@@ -5098,6 +5139,12 @@ def hooks_decide(event: Dict[str, Any]) -> str | None:
     session = str(event.get('session_id') or 'unknown')
     state = hooks_load_state(session)
     reason = None
+    if name in HOOKS_MISTRAL_EVENTS:
+        event = hooks_mistral_event(event)
+        if event is None:
+            hooks_save_state(session, state)
+            return None
+        name = event['hook_event_name']
     if name == 'PostToolUseFailure' and hooks_is_test(event):
         state['red'] = True
     elif name == 'PostToolUse' and hooks_is_test(event) and state.pop('red', False):
@@ -5129,41 +5176,98 @@ def command_hooks_worklog():
 
     When the event marks a moment worth a worklog (the tests pass again after
     failing, a task is completed, the context was compacted), print what makes
-    the agent write one. A hook never fails the agent: on any error it warns
-    on stderr and exits 0.
+    the agent write one, in the harness's own answer shape: hookSpecificOutput
+    for Claude Code, hook_specific_output for Mistral Vibe. A hook never fails
+    the agent: on any error it warns on stderr and exits 0.
     """
     try:
         event = json.loads(sys.stdin.read())
+        mistral = isinstance(event, dict) and event.get('hook_event_name') in HOOKS_MISTRAL_EVENTS
         reason = hooks_decide(event) if isinstance(event, dict) else None
         if reason:
-            name = event['hook_event_name']
-            print(json.dumps({'hookSpecificOutput': {'hookEventName': name, 'additionalContext': hooks_ask(reason)}},
-                             ensure_ascii=False))
+            if mistral:
+                print(json.dumps({'hook_specific_output': {'additional_context': hooks_ask(reason)}},
+                                 ensure_ascii=False))
+            else:
+                name = event['hook_event_name']
+                print(json.dumps({'hookSpecificOutput': {'hookEventName': name, 'additionalContext': hooks_ask(reason)}},
+                                 ensure_ascii=False))
     except Exception as e:  # noqa: BLE001 - whatever happens, the agent goes on
         print(f"bb hooks: {e}", file=sys.stderr)
 
 
-def hooks_settings_path() -> Path:
-    """Claude Code's settings of this project."""
+def hooks_settings_path(harness: str | None = None) -> Path:
+    """The file holding this project's hooks: claude's settings, or mistral's hooks.toml."""
+    if harness == 'mistral':
+        return Path.cwd() / '.vibe' / 'hooks.toml'
     return Path.cwd() / '.claude' / 'settings.json'
 
 
 def hooks_check_harness(harness: str | None):
-    """Only claude is wired so far."""
-    if harness not in (None, 'claude'):
-        print(f"Error: no hooks for '{harness}' yet, only claude", file=sys.stderr)
+    """claude and mistral (Mistral Vibe) are wired."""
+    if harness not in (None, 'claude', 'mistral'):
+        print(f"Error: no hooks for '{harness}' yet, only claude and mistral", file=sys.stderr)
         sys.exit(1)
+
+
+def hooks_mistral_command_line() -> re.Pattern:
+    """The TOML line naming our command, in either quote style."""
+    return re.compile(r'^\s*command\s*=\s*["\']' + re.escape(HOOKS_COMMAND) + r'["\']\s*$', re.MULTILINE)
+
+
+def hooks_mistral_install():
+    """Append bb's hook to .vibe/hooks.toml, keeping what is there, comments included."""
+    path = hooks_settings_path('mistral')
+    text = path.read_text(encoding='utf-8') if path.exists() else ''
+    if text:
+        try:
+            tomllib.loads(text)
+        except tomllib.TOMLDecodeError as e:
+            print(f"Error: {path} is not TOML ({e}), nothing changed", file=sys.stderr)
+            sys.exit(1)
+    if hooks_mistral_command_line().search(text):
+        print(f"{path}: already installed")
+        return
+    if text:
+        text += '\n' if text.endswith('\n') else '\n\n'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text + HOOKS_MISTRAL_BLOCK, encoding='utf-8')
+    print(f"{path}: added bb-worklog")
+
+
+def hooks_mistral_remove():
+    """Take bb's [[hooks]] blocks out of .vibe/hooks.toml; whatever else is there stays."""
+    path = hooks_settings_path('mistral')
+    if not path.exists():
+        print(f"{path}: nothing to remove")
+        return
+    ours = hooks_mistral_command_line()
+    lines = path.read_text(encoding='utf-8').splitlines(keepends=True)
+    starts = [i for i, line in enumerate(lines) if re.match(r'\s*\[', line)] + [len(lines)]
+    kept, removed = lines[:starts[0]], []
+    for a, b in zip(starts, starts[1:]):
+        block = lines[a:b]
+        if block[0].strip() == '[[hooks]]' and any(ours.search(line) for line in block[1:]):
+            removed.append(next((m.group(1) for line in block[1:]
+                                 if (m := re.match(r'\s*name\s*=\s*"([^"]+)"\s*$', line))), 'hooks'))
+        else:
+            kept.extend(block)
+    path.write_text(''.join(kept), encoding='utf-8')
+    print(f"{path}: " + (f"removed {', '.join(removed)}" if removed else "nothing to remove"))
 
 
 def command_hooks_install(harness: str | None = None):
     """
     Ask your coding agent for a worklog at the right moments.
 
-    Adds bb's hooks to .claude/settings.json of the current directory, keeping
+    Adds bb's hooks to .claude/settings.json of the current directory, or with
+    mistral to Vibe's .vibe/hooks.toml (the folder must be trusted), keeping
     what is there, and prints what it added. Nothing is installed any other way.
-    Only Claude Code (claude) for now.
     """
     hooks_check_harness(harness)
+    if harness == 'mistral':
+        hooks_mistral_install()
+        return
     path = hooks_settings_path()
     try:
         settings = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
@@ -5188,11 +5292,15 @@ def command_hooks_install(harness: str | None = None):
 
 def command_hooks_remove(harness: str | None = None):
     """
-    Remove bb's hooks from .claude/settings.json of the current directory.
+    Remove bb's hooks from .claude/settings.json of the current directory, or
+    with mistral from Vibe's .vibe/hooks.toml.
 
     Whatever else is there stays.
     """
     hooks_check_harness(harness)
+    if harness == 'mistral':
+        hooks_mistral_remove()
+        return
     path = hooks_settings_path()
     if not path.exists():
         print(f"{path}: nothing to remove")
