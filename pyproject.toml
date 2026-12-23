@@ -7,7 +7,7 @@ name = "beyondbabel"
 version = "0.10.0"
 description = "A function pool manager for Python that enables multilingual function sharing through AST normalization"
 readme = "README.md"
-license = "MIT"
+license = "CC0-1.0"
 requires-python = ">=3.11"
 authors = [
     {name = "Amirouche Amazigh BOUBEKKI"}
