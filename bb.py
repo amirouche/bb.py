@@ -52,9 +52,8 @@ WRITE
   bb worklog list                         newest first
   bb worklog show ID                      show one worklog
 
-  bb hooks install [claude|mistral]       ask your agent for worklogs, in .claude/settings.json
-                                          or .vibe/hooks.toml
-  bb hooks remove [claude|mistral]        take those hooks out again
+  bb hooks install [claude|mistral|pi]    ask your agent for worklogs (claude is the default)
+  bb hooks remove [claude|mistral|pi]     take those hooks out again
   bb hooks worklog                        what the hooks call: the event JSON on stdin
 
 RUN
@@ -5035,21 +5034,27 @@ def command_worklog_show(identifier: str):
 # ----- Hooks: a coding agent is asked for a worklog at observable moments -----
 #
 # The hook detects a moment and asks; it never decides what the worklog says,
-# the agent writes the text (bb worklog new). What a harness lets a hook see
-# decides the signals. For Claude Code:
+# the agent writes the text (bb worklog new). Every harness speaks one
+# contract: `bb hooks worklog`, called with one event as JSON on stdin (the
+# events are named after Claude Code's), answering with what makes the agent
+# write, and never failing it. What a harness lets a hook see decides the
+# signals:
 #
-#   tests go green after red     PostToolUseFailure then PostToolUse of a test command (Bash)
-#   a task is completed          PostToolUse of TaskUpdate with status completed
-#   before compaction            PreCompact cannot speak to the agent: it leaves a note in
-#                                private state, said at the next SessionStart (compact)
-#                                or UserPromptSubmit
-#
-# For Mistral Vibe (mistral) there is no compaction event; one post_tool hook
-# sees the shell and the subagent spawns:
-#
-#   tests go green after red     post_tool of a test command (bash, process_start): failed is
-#                                tool_status failure or a non-zero returncode, green a zero one
-#   a task is completed          post_tool of agents_spawn
+#   tests go green after red     claude: PostToolUseFailure then PostToolUse of a test
+#                                command (Bash). mistral: post_tool of a test command (bash,
+#                                process_start), failed being tool_status failure or a
+#                                non-zero returncode. pi names its events otherwise, so the
+#                                extension bb hooks install pi writes translates:
+#                                tool_execution_end of bash, an error or not, with the
+#                                arguments remembered from tool_execution_start, stands for
+#                                the pair.
+#   a task is completed          claude: PostToolUse of TaskUpdate with status completed.
+#                                mistral: post_tool of agents_spawn. pi has no task tool: never.
+#   before compaction            claude: PreCompact cannot speak to the agent: it leaves a note
+#                                in private state, said at the next SessionStart (compact) or
+#                                UserPromptSubmit. pi: session_compact, and input (or
+#                                session_start after a resume) is the moment that says it.
+#                                mistral has no compaction event.
 #
 # State is per session, in $BB_STATE_DIRECTORY/hooks/<session id>.json.
 
@@ -5140,10 +5145,11 @@ def hooks_decide(event: Dict[str, Any]) -> str | None:
     state = hooks_load_state(session)
     reason = None
     if name in HOOKS_MISTRAL_EVENTS:
-        event = hooks_mistral_event(event)
-        if event is None:
+        translated = hooks_mistral_event(event)
+        if translated is None:
             hooks_save_state(session, state)
             return None
+        event = translated
         name = event['hook_event_name']
     if name == 'PostToolUseFailure' and hooks_is_test(event):
         state['red'] = True
@@ -5172,13 +5178,17 @@ def hooks_ask(reason: str) -> str:
 
 def command_hooks_worklog():
     """
-    What the hooks of your coding agent call: read the event JSON on stdin.
+    What the hooks of your coding agent call: read the event as JSON on stdin.
 
-    When the event marks a moment worth a worklog (the tests pass again after
-    failing, a task is completed, the context was compacted), print what makes
-    the agent write one, in the harness's own answer shape: hookSpecificOutput
-    for Claude Code, hook_specific_output for Mistral Vibe. A hook never fails
-    the agent: on any error it warns on stderr and exits 0.
+    Claude Code runs it from .claude/settings.json, Mistral Vibe from
+    .vibe/hooks.toml, and the extension bb hooks install pi writes from
+    .pi/extensions; the events are named after Claude Code's, and each
+    harness translates its own to them. When the event marks a moment worth
+    a worklog (the tests pass again after failing, a task is completed, the
+    context was compacted), print what makes the agent write one, in the
+    harness's own answer shape: hookSpecificOutput for Claude Code (pi's
+    extension reads it), hook_specific_output for Mistral Vibe. A hook never
+    fails the agent: on any error it warns on stderr and exits 0.
     """
     try:
         event = json.loads(sys.stdin.read())
@@ -5203,11 +5213,12 @@ def hooks_settings_path(harness: str | None = None) -> Path:
     return Path.cwd() / '.claude' / 'settings.json'
 
 
-def hooks_check_harness(harness: str | None):
-    """claude and mistral (Mistral Vibe) are wired."""
-    if harness not in (None, 'claude', 'mistral'):
-        print(f"Error: no hooks for '{harness}' yet, only claude and mistral", file=sys.stderr)
+def hooks_check_harness(harness: str | None) -> str:
+    """The harness bb hooks install or remove means; without an argument, Claude Code."""
+    if harness not in (None, 'claude', 'mistral', 'pi'):
+        print(f"Error: no hooks for '{harness}', only claude, mistral and pi", file=sys.stderr)
         sys.exit(1)
+    return harness or 'claude'
 
 
 def hooks_mistral_command_line() -> re.Pattern:
@@ -5245,7 +5256,7 @@ def hooks_mistral_remove():
     lines = path.read_text(encoding='utf-8').splitlines(keepends=True)
     starts = [i for i, line in enumerate(lines) if re.match(r'\s*\[', line)] + [len(lines)]
     kept, removed = lines[:starts[0]], []
-    for a, b in zip(starts, starts[1:]):
+    for a, b in zip(starts, starts[1:], strict=False):
         block = lines[a:b]
         if block[0].strip() == '[[hooks]]' and any(ours.search(line) for line in block[1:]):
             removed.append(next((m.group(1) for line in block[1:]
@@ -5260,14 +5271,27 @@ def command_hooks_install(harness: str | None = None):
     """
     Ask your coding agent for a worklog at the right moments.
 
-    Adds bb's hooks to .claude/settings.json of the current directory, or with
-    mistral to Vibe's .vibe/hooks.toml (the folder must be trusted), keeping
-    what is there, and prints what it added. Nothing is installed any other way.
+    Claude Code (claude, the default): adds bb's hooks to .claude/settings.json
+    of the current directory, keeping what is there, and prints what it added.
+    Mistral Vibe (mistral): appends bb's hook to .vibe/hooks.toml of the current
+    directory (Vibe must trust the folder), keeping what is there. pi: writes
+    the extension .pi/extensions/bb-worklog.ts of the current directory, which
+    pi loads once the project is trusted (start pi again, or /reload). Each
+    only translates what its harness shows into bb hooks worklog, which
+    decides the moments and writes the words: pi has no task tool, so nothing
+    marks a completed task there. Nothing is installed any other way.
     """
-    hooks_check_harness(harness)
+    harness = hooks_check_harness(harness)
     if harness == 'mistral':
         hooks_mistral_install()
-        return
+    elif harness == 'pi':
+        hooks_pi_install()
+    else:
+        hooks_claude_install()
+
+
+def hooks_claude_install():
+    """Add bb's events to .claude/settings.json of the current directory, keeping what is there."""
     path = hooks_settings_path()
     try:
         settings = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
@@ -5290,17 +5314,138 @@ def command_hooks_install(harness: str | None = None):
     print(f"{path}: " + (f"added {', '.join(added)}" if added else "already installed"))
 
 
+# The extension bb hooks install pi writes whole: pi discovers it in .pi/extensions
+# of the current directory once the project is trusted. It carries the shape of
+# pi's events (the start and the end of a tool call, a compaction, the start of
+# a session, an input) but decides nothing: bb hooks worklog does. When bb asks
+# for a worklog, pi speaks it to the agent (triggerTurn); where no turn may be
+# started (a session just began), the request waits in the context, the way
+# Claude Code's additionalContext does.
+HOOKS_PI_EXTENSION = '''/* The pi worklog hooks of bb, written by `bb hooks install pi`; `bb hooks remove pi`
+ * takes this file out. The moments and the words are decided by bb, through the
+ * one hook contract every harness shares: `bb hooks worklog`, one event as JSON
+ * on stdin, the request on stdout, and never a failure of the agent. */
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { spawn } from "node:child_process";
+
+function askBB(event: Record<string, unknown>): Promise<string | undefined> {
+    /* bb on one event: what it asks the agent to hear, when anything is worth saying. */
+    return new Promise((resolve, reject) => {
+        const bb = spawn("bb", ["hooks", "worklog"]);
+        let answer = "";
+        bb.stdout.setEncoding("utf8");
+        bb.stdout.on("data", (chunk: string) => (answer += chunk));
+        bb.on("error", reject);
+        bb.on("close", () => {
+            try {
+                resolve(answer ? JSON.parse(answer).hookSpecificOutput?.additionalContext : undefined);
+            } catch (error) {
+                reject(error);
+            }
+        });
+        bb.stdin.on("error", () => {});  // bb may be gone before the event is said
+        bb.stdin.end(JSON.stringify(event));
+    });
+}
+
+export default function (pi: ExtensionAPI) {
+    const bashArguments = new Map<string, unknown>();  // tool call -> its arguments, until it ends
+    let complained = false;  // bb not running: told once, then quietly, the agent goes on working
+
+    async function ask(ctx: ExtensionContext, event: Record<string, unknown>, mayStartATurn: boolean) {
+        /* bb decides the moment and writes the request; a turn of its own to
+         * hear it is started only when one may (triggerTurn): a session that
+         * just began keeps it as context, the way additionalContext would. */
+        try {
+            const request = await askBB({ ...event, session_id: ctx.sessionManager.getSessionId() });
+            if (request) {
+                await pi.sendMessage({ customType: "bb", content: request, display: true },
+                    { triggerTurn: mayStartATurn });
+            }
+        } catch (error) {
+            if (!complained) {
+                complained = true;
+                ctx.ui.notify(`bb hooks: ${error}`, "error");
+            }
+        }
+    }
+
+    /* Tests go green after red: the shell ends a command; its arguments were
+     * remembered at the start. pi has no task tool, so this is every signal. */
+    pi.on("tool_execution_start", (event) => bashArguments.set(event.toolCallId, event.args));
+    pi.on("tool_execution_end", (event, ctx) => {
+        const args = bashArguments.get(event.toolCallId);
+        bashArguments.delete(event.toolCallId);
+        if (event.toolName !== "bash") return;
+        return ask(ctx, {
+            hook_event_name: event.isError ? "PostToolUseFailure" : "PostToolUse",
+            tool_name: "Bash",
+            tool_input: args,
+        }, true);
+    });
+
+    /* The context was compacted: bb keeps the note in its private state until the
+     * agent can hear it (an input, or the start of a session that resumes one). */
+    pi.on("session_compact", (_event, ctx) => ask(ctx, { hook_event_name: "PreCompact" }, true));
+    pi.on("input", (_event, ctx) => ask(ctx, { hook_event_name: "UserPromptSubmit" }, true));
+    pi.on("session_start", (event, ctx) =>
+        ask(ctx, { hook_event_name: "SessionStart", source: event.reason }, false));
+}
+'''
+
+
+def hooks_pi_extension_path() -> Path:
+    """The extension bb hooks install pi writes, in the current directory."""
+    return Path.cwd() / '.pi' / 'extensions' / 'bb-worklog.ts'
+
+
+def hooks_pi_install():
+    """Write the pi extension that asks for worklogs, in .pi/extensions of the current directory."""
+    path = hooks_pi_extension_path()
+    if path.exists():
+        if path.read_text(encoding='utf-8') == HOOKS_PI_EXTENSION:
+            print(f"{path}: already installed")
+            return
+        print(f"Error: {path} holds something else: bb wrote none of it, nothing changed", file=sys.stderr)
+        sys.exit(1)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(HOOKS_PI_EXTENSION, encoding='utf-8')
+    print(f"{path}: installed; pi loads it when it starts, or on /reload")
+
+
+def hooks_pi_remove():
+    """Remove the pi extension bb wrote, in .pi/extensions of the current directory."""
+    path = hooks_pi_extension_path()
+    if not path.exists():
+        print(f"{path}: nothing to remove")
+        return
+    if path.read_text(encoding='utf-8') != HOOKS_PI_EXTENSION:
+        print(f"Error: {path} holds something else: bb wrote none of it, nothing removed", file=sys.stderr)
+        sys.exit(1)
+    path.unlink()
+    print(f"{path}: removed; pi forgets it when it starts, or on /reload")
+
+
 def command_hooks_remove(harness: str | None = None):
     """
-    Remove bb's hooks from .claude/settings.json of the current directory, or
-    with mistral from Vibe's .vibe/hooks.toml.
+    Take bb's hooks out of your coding agent.
 
-    Whatever else is there stays.
+    Claude Code: whatever else is in .claude/settings.json stays. Mistral
+    Vibe: whatever else is in .vibe/hooks.toml stays. pi: the extension file
+    bb wrote is taken out; one holding anything else is refused, whoever
+    changed it.
     """
-    hooks_check_harness(harness)
+    harness = hooks_check_harness(harness)
     if harness == 'mistral':
         hooks_mistral_remove()
-        return
+    elif harness == 'pi':
+        hooks_pi_remove()
+    else:
+        hooks_claude_remove()
+
+
+def hooks_claude_remove():
+    """Remove bb's events from .claude/settings.json; whatever else is there stays."""
     path = hooks_settings_path()
     if not path.exists():
         print(f"{path}: nothing to remove")
@@ -13224,10 +13369,12 @@ what runs."""),
   bb worklog list
 
 A worklog is like an empty git commit, attached to functions or to
-nothing. To have Claude Code asked for one at the right moments, in the
-current directory:
+nothing. To have your coding agent asked for one at the right moments,
+in the current directory (Claude Code, Mistral Vibe, or pi):
 
-  bb hooks install claude"""),
+  bb hooks install claude
+  bb hooks install mistral
+  bb hooks install pi"""),
 
     ('remove', "Stop using a name", """\
   bb remove old_name@kab --message="a duplicate of sheet"
