@@ -55,12 +55,4 @@ jobs:
     - name: Run transcript tests with coverage (append)
       if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
       run: |
-        uv run pytest tests/transcript/ -v --cov=bb --cov-append --cov-report=term --cov-report=xml
-
-    - name: Upload coverage to Codecov
-      if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
-      uses: codecov/codecov-action@v7
-      with:
-        token: ${{ secrets.CODECOV_TOKEN }}
-        files: ./coverage.xml
-        fail_ci_if_error: false
+        uv run pytest tests/transcript/ -v --cov=bb --cov-append --cov-report=term
