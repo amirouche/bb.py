@@ -210,8 +210,7 @@ def test_install_mistral_appends_to_hooks_toml_and_remove_takes_only_ours(tmp_pa
 
 
 def feed_codex(pool, event, raw=None):
-    return subprocess.run([sys.executable, str(BB), 'hooks', 'codex'], capture_output=True, text=True,
-                          env=pool.env, input=raw if raw is not None else json.dumps(event))
+    return feed(pool, {**event, 'model': 'codex-model'} if isinstance(event, dict) else event, raw=raw)
 
 
 def test_codex_recognizes_final_exit_codes_and_keeps_failures_until_success(tmp_path):
@@ -262,7 +261,7 @@ def test_codex_install_remove_preserve_other_hooks_and_settings(tmp_path):
     assert set(settings['hooks']) == {'PostToolUse', 'PreCompact', 'SessionStart', 'UserPromptSubmit'}
     assert settings['hooks']['PostToolUse'][0]['matcher'] == '^Bash$'
     for groups in settings['hooks'].values():
-        assert groups[0]['hooks'] == [{'type': 'command', 'command': 'bb hooks codex'}]
+        assert groups[0]['hooks'] == [{'type': 'command', 'command': 'bb hooks worklog'}]
     other = {'type': 'command', 'command': 'echo keep me'}
     settings['description'] = 'my hooks'
     settings['hooks']['PostToolUse'][0]['hooks'].append(other)

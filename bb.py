@@ -55,7 +55,6 @@ WRITE
   bb hooks install [claude|codex|mistral|pi]    ask your agent for worklogs (claude is the default)
   bb hooks remove [claude|codex|mistral|pi]     take those hooks out again
   bb hooks worklog                        what the hooks call: the event JSON on stdin
-  bb hooks codex                          Codex adapter: the event JSON on stdin
 
 RUN
 
@@ -5068,7 +5067,6 @@ HOOKS_EVENTS = {  # Claude Code event: matcher
     'SessionStart': 'compact',
     'UserPromptSubmit': '',
 }
-HOOKS_CODEX_COMMAND = 'bb hooks codex'
 HOOKS_CODEX_EVENTS = {
     'PostToolUse': '^Bash$',
     'PreCompact': '',
@@ -5148,6 +5146,12 @@ def hooks_decide(event: Dict[str, Any]) -> str | None:
 
     Returns: why a worklog is worth writing now, e.g. 'the tests pass again'.
     """
+    # Codex supplies model as a common input field; Claude and pi do not.
+    if 'model' in event:
+        translated = hooks_codex_event(event)
+        if translated is None:
+            return None
+        event = translated
     name = event.get('hook_event_name')
     session = str(event.get('session_id') or 'unknown')
     state = hooks_load_state(session)
@@ -5184,51 +5188,31 @@ def hooks_ask(reason: str) -> str:
             "If nothing is worth keeping, say nothing.")
 
 
-def command_hooks_codex():
-    """
-    Read a Codex hook event on stdin and ask for a worklog when tests recover
-    or context was compacted. Installed by bb hooks install codex.
-
-    Codex reports shell failures through PostToolUse, not PostToolUseFailure.
-    Only a known final exit code counts as a test result; an unfinished command
-    or an unfamiliar response must not consume a remembered failure.
-    """
-    try:
-        event = json.loads(sys.stdin.read())
-        if not isinstance(event, dict):
-            return
-        name = event.get('hook_event_name')
-        if name == 'PostToolUse':
-            if event.get('tool_name') != 'Bash':
-                return
-            response = event.get('tool_response')
-            code = None
-            if isinstance(response, dict):
-                code = response.get('exit_code')
-                if code is None and isinstance(response.get('metadata'), dict):
-                    code = response['metadata'].get('exit_code')
-            elif isinstance(response, str):
-                match = re.search(r'^Process exited with code (-?\d+)\s*$', response, re.MULTILINE)
-                if match:
-                    code = int(match.group(1))
-            if type(code) is not int:
-                return
-            event = {**event, 'hook_event_name': 'PostToolUseFailure' if code else 'PostToolUse'}
-        elif name not in HOOKS_CODEX_EVENTS:
-            return
-        reason = hooks_decide(event)
-        if reason:
-            print(json.dumps({'hookSpecificOutput': {'hookEventName': name,
-                                                     'additionalContext': hooks_ask(reason)}}, ensure_ascii=False))
-    except Exception as e:  # noqa: BLE001 - whatever happens, the agent goes on
-        print(f"bb hooks: {e}", file=sys.stderr)
+def hooks_codex_event(event: Dict[str, Any]) -> Dict[str, Any] | None:
+    """Translate Codex shell results; unknown or unfinished results count as neither red nor green."""
+    if event.get('hook_event_name') != 'PostToolUse' or event.get('tool_name') != 'Bash':
+        return event
+    response = event.get('tool_response')
+    code = None
+    if isinstance(response, dict):
+        code = response.get('exit_code')
+        if code is None and isinstance(response.get('metadata'), dict):
+            code = response['metadata'].get('exit_code')
+    elif isinstance(response, str):
+        match = re.search(r'^Process exited with code (-?\d+)\s*$', response, re.MULTILINE)
+        if match:
+            code = int(match.group(1))
+    if type(code) is not int:
+        return None
+    return {**event, 'hook_event_name': 'PostToolUseFailure' if code else 'PostToolUse'}
 
 
 def command_hooks_worklog():
     """
     What the hooks of your coding agent call: read the event as JSON on stdin.
 
-    Claude Code runs it from .claude/settings.json, Mistral Vibe from
+    Claude Code runs it from .claude/settings.json, Codex from .codex/hooks.json,
+    Mistral Vibe from
     .vibe/hooks.toml, and the extension bb hooks install pi writes from
     .pi/extensions; the events are named after Claude Code's, and each
     harness translates its own to them. When the event marks a moment worth
@@ -5346,7 +5330,7 @@ def command_hooks_install(harness: str | None = None):
 def hooks_json_install(harness: str):
     """Install bb's hooks in the harness's JSON file, keeping other settings."""
     path = hooks_settings_path(harness)
-    command = HOOKS_CODEX_COMMAND if harness == 'codex' else HOOKS_COMMAND
+    command = HOOKS_COMMAND
     events = HOOKS_CODEX_EVENTS if harness == 'codex' else HOOKS_EVENTS
     try:
         settings = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
@@ -5502,7 +5486,7 @@ def command_hooks_remove(harness: str | None = None):
 def hooks_json_remove(harness: str):
     """Remove bb's hooks in the harness's JSON file, keeping other settings."""
     path = hooks_settings_path(harness)
-    command = HOOKS_CODEX_COMMAND if harness == 'codex' else HOOKS_COMMAND
+    command = HOOKS_COMMAND
     if not path.exists():
         print(f"{path}: nothing to remove")
         return
@@ -13866,7 +13850,6 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('hooks', 'install'): (command_hooks_install, 0, 1, {}),
     ('hooks', 'remove'): (command_hooks_remove, 0, 1, {}),
     ('hooks', 'worklog'): (command_hooks_worklog, 0, 0, {}),
-    ('hooks', 'codex'): (command_hooks_codex, 0, 0, {}),
     ('run',): (command_run, 1, None, {}),
     ('compile',): (command_compile, 1, 1, {'--output': 'FILE', '--debug': None}),
     ('show',): (code_show, 1, 1, {'--tree': None, **_CLI_SAVE}),
@@ -14066,8 +14049,6 @@ def main_dispatch():
             command_hooks_install(first)
         case ('hooks', 'remove'):
             command_hooks_remove(first)
-        case ('hooks', 'codex'):
-            command_hooks_codex()
         case ('hooks', 'worklog'):
             command_hooks_worklog()
         case ('run',):
