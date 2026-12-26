@@ -6363,12 +6363,14 @@ def helper_resolve_name(name: str, lang: str | None = None) -> Tuple[str, str]:
     heads, functions = helper_find_heads_by_name(name, lang)
 
     if not heads:
-        print(f"No function found with name: {name}{lang_str}", file=sys.stderr)
         elsewhere = sorted({lineage_index()['steps'][s]['lang'] for s in lineage_current_steps(name=name)})
+        removed = lineage_removed_called(name, lang)
+        hint = '' if (lang and elsewhere) or removed else '. bb search name PREFIX lists the current names starting with PREFIX'
+        print(f"No function found with name: {name}{lang_str}{hint}", file=sys.stderr)
         if lang and elsewhere:
             print(f"'{name}' is in {', '.join(elsewhere)}: translate it with "
                   f"bb translate {name}@{elsewhere[0]} {lang}", file=sys.stderr)
-        for removal in lineage_removed_called(name, lang)[:1]:
+        for removal in removed[:1]:
             print(lineage_describe_removal(removal), file=sys.stderr)
         sys.exit(1)
 
