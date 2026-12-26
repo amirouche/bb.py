@@ -83,6 +83,18 @@ def test_show_unknown_0x_hash_prefix_error(tmp_path):
     assert 'Error: No function matches hash prefix: 0xdeadbeef1234' in show_res.stderr
 
 
+def test_show_unknown_name_says_how_to_search(tmp_path):
+    pool = Pool(tmp_path)
+    pool.add('echo', ECHO_CODE)
+
+    show_res = pool.bb('show', 'nosuchname')
+    assert show_res.returncode == 1
+    assert show_res.stderr == (
+        'No function found with name: nosuchname. '
+        'bb search name PREFIX lists the current names starting with PREFIX\n'
+    )
+
+
 def test_show_empty_0x_prefix_error(tmp_path):
     pool = Pool(tmp_path)
     pool.add('echo', ECHO_CODE)
