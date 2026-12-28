@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "RSS 2.0 mit channel, item, guid und pubDate; Texte XML-escaped.",
+  "function": "0xsha256xf22257f4764bc235aa840a092cff5c85d8e6751e0694feb0e5f86bd239782fa2",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_rss_aufbau",
+    "_bb_v_1": "func",
+    "_bb_v_2": "artikel",
+    "_bb_v_3": "feed"
+  }
+}

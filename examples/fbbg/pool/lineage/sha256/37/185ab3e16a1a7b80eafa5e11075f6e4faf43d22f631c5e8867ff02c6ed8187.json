@@ -1,0 +1,15 @@
+{
+  "from": "0xsha256x35f838703bf091b98c5ca6e9f5a03b1721dc5979c206c6ff500536e6f9dec47e",
+  "function": "0xsha256x3bfcef3efa3617bb0c129c4188125af5bc3722b8e12f27063bfb9a21c44d686d",
+  "lang": "deu",
+  "mapping": "0xsha256x4ce609f7b9aeb07149eff969f2201359c599adcc55984339282d7a9701264640",
+  "name": "check_baut_www_baum",
+  "relation": "edit",
+  "comment": "Artikel-Footer verlinkt jeden Beitrag über eng/fra/deu",
+  "metadata": {
+    "created": "2026-12-28T18:54:31Z",
+    "name": "amirouche",
+    "email": "azul@amirouche.dev"
+  },
+  "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN78SR+VGpP4HYnIs55VorUlLoz2ESwjQBamK3JFssdv"
+}

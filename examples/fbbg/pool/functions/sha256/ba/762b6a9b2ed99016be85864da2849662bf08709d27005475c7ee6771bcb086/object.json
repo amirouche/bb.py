@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xba762b6a9b2ed99016be85864da2849662bf08709d27005475c7ee6771bcb086",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = _bb_v_1('Un **gras** et *ital* et `code` et [site](https://x.example)')\n    assert _bb_v_2 == '<p>Un <strong>gras</strong> et <em>ital</em> et <code>code</code> et <a href=\"https://x.example\">site</a></p>'\n    assert _bb_v_1('a < b & \"c\"') == '<p>a &lt; b &amp; &quot;c&quot;</p>'\n    assert _bb_v_1('ligne un\\nligne deux') == '<p>ligne un ligne deux</p>'\n    assert _bb_v_1('élève **ça** à Noël') == '<p>élève <strong>ça</strong> à Noël</p>'"
+}

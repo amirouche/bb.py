@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xf9d55e173d1c1e854a9a4cb70655c737dec0db85390c025c363ecad13c8f936b",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = [{'title': 'T', 'url': 'https://x/', 'date': '2026-02-01T12:00:00Z'}]\n    _bb_v_3 = _bb_v_1(_bb_v_2, 'B', 'https://x/')\n    assert '<pubDate>' in _bb_v_3 and '2026' in _bb_v_3 and ('12:00:00 +0000' in _bb_v_3)"
+}

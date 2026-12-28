@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xd6ff692ae6efb448495971a3a95788db6bc24e57d8e62e9d1d618c9f9ae8cfb8",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = '`' * 3\n    _bb_v_3 = _bb_v_1(_bb_v_2 + '\\nline1\\nline2\\n' + _bb_v_2)\n    assert '<pre><code>line1\\nline2</code></pre>' in _bb_v_3\n    _bb_v_4 = _bb_v_1('before\\n\\n' + _bb_v_2 + 'python\\nx = 1 < 2\\n' + _bb_v_2 + '\\n\\nafter')\n    assert '<pre><code>x = 1 &lt; 2</code></pre>' in _bb_v_4\n    assert '<p>before</p>' in _bb_v_4 and '<p>after</p>' in _bb_v_4"
+}

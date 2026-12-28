@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Ein ISO-String mit Z wird geparst und als RFC-822 pubDate ausgegeben.",
+  "function": "0xsha256xf9d55e173d1c1e854a9a4cb70655c737dec0db85390c025c363ecad13c8f936b",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_iso_datum_mit_z",
+    "_bb_v_1": "func",
+    "_bb_v_2": "artikel",
+    "_bb_v_3": "feed"
+  }
+}

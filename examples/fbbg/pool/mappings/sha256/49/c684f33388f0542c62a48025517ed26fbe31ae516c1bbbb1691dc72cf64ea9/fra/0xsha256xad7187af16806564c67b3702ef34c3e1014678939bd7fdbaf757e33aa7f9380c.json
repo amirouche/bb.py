@@ -1,0 +1,11 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Titres de 1 a 5 # en hN, --- en hr, blocs vides ignores.",
+  "function": "0xsha256x49c684f33388f0542c62a48025517ed26fbe31ae516c1bbbb1691dc72cf64ea9",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_entetes_hr_et_blocs",
+    "_bb_v_1": "markdown_vers_html"
+  }
+}

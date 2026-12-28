@@ -1,0 +1,15 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Un mini arbre www en TemporaryDirectory genere pages, flux et index sans erreur.",
+  "function": "0xsha256xee09b49eaf55a5fa7b62153d77647b9589fd812a68b3e611e40fa0e14523549a",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_generation_blog",
+    "_bb_v_1": "generer_blog",
+    "_bb_v_2": "tmp",
+    "_bb_v_3": "dossier",
+    "_bb_v_4": "resultat",
+    "_bb_v_5": "page"
+  }
+}

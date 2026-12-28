@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Nicht-ASCII (UTF-8) bleibt im Fragment erhalten, kein Mojibake.",
+  "function": "0xsha256xf53164205180556a8ce0d8ae8135683fa6132816d9038df2d3d2b80949fee68f",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_utf8_durchgereicht",
+    "_bb_v_1": "markdown_zu_html",
+    "_bb_v_2": "html"
+  }
+}

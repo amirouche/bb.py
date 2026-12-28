@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xdf0116765fb480fe98c0dc4913651f600e6d5fbf00e8395d4c0f4e743d106040",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    from datetime import datetime\n    _bb_v_2 = [{'title': 'Bonjour', 'url': 'https://demo.example/fra/2026/02/bonjour/', 'date': datetime(2026, 2, 1)}]\n    _bb_v_3 = _bb_v_1(_bb_v_2, 'Blog', 'https://demo.example/fra/')\n    assert _bb_v_3.startswith('<?xml version=\"1.0\"')\n    assert '<rss version=\"2.0\">' in _bb_v_3\n    assert '<title>Blog</title>' in _bb_v_3\n    assert '<link>https://demo.example/fra/</link>' in _bb_v_3\n    assert '<item>' in _bb_v_3\n    assert '<title>Bonjour</title>' in _bb_v_3\n    assert '<guid isPermaLink=\"true\">https://demo.example/fra/2026/02/bonjour/</guid>' in _bb_v_3\n    assert '<pubDate>' in _bb_v_3 and '2026' in _bb_v_3\n    assert _bb_v_3.rstrip().endswith('</rss>')"
+}

@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x19e66bd74815b9655be345b35804400f6d6fc0b328d8c7bc869fcf0a461810e5",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    assert '<pre><code>ligne1\\nligne2</code></pre>' in _bb_v_1('```\\nligne1\\nligne2\\n```')\n    _bb_v_2 = _bb_v_1('texte\\n\\n```python\\nx = 1 < 2\\n```\\n\\nsuite')\n    assert '<pre><code>x = 1 &lt; 2</code></pre>' in _bb_v_2\n    assert '<p>texte</p>' in _bb_v_2\n    assert '<p>suite</p>' in _bb_v_2"
+}

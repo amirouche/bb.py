@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "ajout des checks",
+  "docstring": "",
+  "function": "0xsha256x45494812fd92b2e7d211e0c987cbda203d7dcd09e9f30ad068c69acd603ef77d",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_document_html5",
+    "_bb_v_1": "func",
+    "_bb_v_2": "page"
+  }
+}

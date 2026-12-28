@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fbbg, part 3: convergence and divergence</title>
+<style>
+body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }
+h1 { border-bottom: 2px solid #000; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<h1>fbbg, part 3: convergence and divergence</h1>
+<p><code>bb audit</code> on the shared pool reports <strong>17 near-duplicate pairs, and 0 codes under several names</strong>.</p>
+<p><strong>Convergence.</strong> Where the spec pinned the logic exactly, independent implementations produced the <em>same hash</em>: the page template <code>0xdc9eb733…</code> carries English, French and German mappings — <code>html_page(title, lang, body)</code>, <code>page_html(titre, langue, corps)</code> and <code>html_seite(titel, sprache, körper)</code> are one function in three languages. The RSS feed converged between French and German (<code>0x6bcdaff7…</code>). The audit scores those pairs at 100% structure.</p>
+<p><strong>Divergence.</strong> The markdown converter and the orchestrator were specified in prose only, and the three implementations differ — the audit ranks them at 84%, 72% and 64% structural similarity across languages. They are near, not identical, and each keeps its own hash and its own language mapping. Nothing was flattened into a single English version.</p>
+<p>That is the point of <a href="https://github.com/amirouche/bb.py">beyond babel</a>: convergence is detected, divergence is preserved. The hash is the meeting point — independent builders who solved the same problem find each other through identity, not coordination.</p>
+<h2>The link fix</h2>
+<p>One more convergence story: the first build emitted full URLs built from the base url (<code>https://fbbg.example/eng/…</code>), so we had each agent change its orchestrator to root-absolute paths (<code>/eng/…</code>, no domain) via <code>bb edit</code> in its own language. New hashes, old versions kept as parents, checks updated and passing — and the audit-worthy result: all three languages now emit the same link <em>shape</em>, which is what makes a multilingual site servable from any host. </p><footer><p>Languages: <a href="/eng/2026/12/fbbg-part-3/index.html">ENG</a> · <a href="/fra/2026/12/fbbg-part-3/index.html">FRA</a> · <a href="/deu/2026/12/fbbg-part-3/index.html">DEU</a></p></footer>
+</body>
+</html>

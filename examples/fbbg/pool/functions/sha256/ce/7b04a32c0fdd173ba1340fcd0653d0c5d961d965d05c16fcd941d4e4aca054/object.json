@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xce7b04a32c0fdd173ba1340fcd0653d0c5d961d965d05c16fcd941d4e4aca054",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    import tempfile\n    from pathlib import Path\n    with tempfile.TemporaryDirectory() as _bb_v_2:\n        _bb_v_3 = Path(_bb_v_2) / 'fra' / '2026' / '03' / 'ete'\n        _bb_v_3.mkdir(parents=True)\n        (_bb_v_3 / 'index.md').write_text('# L’été\\n\\nL’implémentation française **ça marche**.\\n', encoding='utf-8')\n        _bb_v_4 = _bb_v_1(_bb_v_2, 'https://demo.example')\n        assert _bb_v_4['errors'] == []\n        _bb_v_5 = (_bb_v_3 / 'index.html').read_text(encoding='utf-8')\n        assert 'implémentation française' in _bb_v_5\n        assert 'Ã' not in _bb_v_5\n        assert '<head>\\n<meta charset=\"UTF-8\">' in _bb_v_5\n        for _bb_v_6 in _bb_v_4['generated']:\n            Path(_bb_v_6).read_text(encoding='utf-8')"
+}

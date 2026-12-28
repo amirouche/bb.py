@@ -1,0 +1,17 @@
+{
+  "alias_mapping": {},
+  "comment": "ajout des checks",
+  "docstring": "Convertit un texte markdown en un fragment HTML.",
+  "function": "0xsha256xd0d141a8c7275133c51c5306097e62b197ca6d8dffffc69c3313e1334a2f0c37",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "markdown_vers_html",
+    "_bb_v_1": "texte",
+    "_bb_v_2": "morceaux",
+    "_bb_v_3": "bloc",
+    "_bb_v_4": "dieses",
+    "_bb_v_5": "caractere",
+    "_bb_v_6": "ligne",
+    "_bb_v_7": "contenu"
+  }
+}

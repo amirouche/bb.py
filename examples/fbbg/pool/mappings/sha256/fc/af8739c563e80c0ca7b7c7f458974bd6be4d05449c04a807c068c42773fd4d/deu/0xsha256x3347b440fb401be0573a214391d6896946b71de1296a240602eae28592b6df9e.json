@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Ein komplettes HTML5-Dokument mit lang-Attribut, Titel und Koerper.",
+  "function": "0xsha256xfcaf8739c563e80c0ca7b7c7f458974bd6be4d05449c04a807c068c42773fd4d",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_dokument_aufbau",
+    "_bb_v_1": "func",
+    "_bb_v_2": "seite"
+  }
+}

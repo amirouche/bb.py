@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xbc86cd1ef129e92e2cbfa4c8adc4a6d1b33138b1ad01563f03daf8549ef1c9db",
+  "normalized_code": "from datetime import datetime\nfrom xml.sax.saxutils import escape\n\ndef _bb_v_0(_bb_v_1, _bb_v_2, _bb_v_3):\n    _bb_v_4 = ['<?xml version=\"1.0\" encoding=\"UTF-8\"?>', '<rss version=\"2.0\"><channel>', '<title>' + escape(_bb_v_2) + '</title>', '<link>' + escape(_bb_v_3) + '</link>']\n    for _bb_v_5 in _bb_v_1:\n        _bb_v_6 = _bb_v_5['date']\n        if isinstance(_bb_v_6, str):\n            _bb_v_6 = datetime.fromisoformat(_bb_v_6.replace('Z', '+00:00'))\n        _bb_v_4.append('<item>')\n        _bb_v_4.append('<title>' + escape(_bb_v_5['title']) + '</title>')\n        _bb_v_4.append('<link>' + escape(_bb_v_5['url']) + '</link>')\n        _bb_v_4.append('<guid isPermaLink=\"true\">' + escape(_bb_v_5['url']) + '</guid>')\n        _bb_v_4.append('<pubDate>' + _bb_v_6.strftime('%a, %d %b %Y %H:%M:%S +0000') + '</pubDate>')\n        _bb_v_4.append('</item>')\n    _bb_v_4.append('</channel></rss>')\n    return '\\n'.join(_bb_v_4)",
+  "checks": [
+    "0xsha256xf22257f4764bc235aa840a092cff5c85d8e6751e0694feb0e5f86bd239782fa2",
+    "0xsha256xf9d55e173d1c1e854a9a4cb70655c737dec0db85390c025c363ecad13c8f936b"
+  ]
+}

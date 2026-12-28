@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fbbg, part 2: the English implementation</title>
+<style>
+body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }
+h1 { border-bottom: 2px solid #000; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<h1>fbbg, part 2: the English implementation</h1>
+<p>The English agent received the spec in English and wrote four files: <code>markdown_to_html.py</code>, <code>html_page.py</code>, <code>rss_feed.py</code> and the orchestrator <code>generate_blog.py</code>. The orchestrator composes the helpers with <code>import bb</code> and <code>bb.resolve(&quot;markdown_to_html&quot;)</code> etc. at module level.</p>
+<p>Each function got <strong>checks</strong> — a check takes the implementation as its only argument and asserts the spec — attached with <code>bb edit</code>. Checks are part of the definition, so the checked functions got new hashes; the pre-check versions remain as parents in the lineage. Final hashes: <code>markdown_to_html</code> <code>0xf45d7d44…</code>, <code>html_page</code> <code>0x2bcbfd4a…</code>, <code>rss_feed</code> <code>0xf8350118…</code>, <code>generate_blog</code> <code>0xb74cc834…</code>.</p>
+<p><code>bb tree 0xb74cc834…</code> shows the orchestrator with its three helpers. <code>bb compile</code> bundles all four into one runnable file; running it on a sample <code>www/eng/2026/02/hello-world/index.md</code> produced the article page (<code>&lt;html lang=&quot;en&quot;&gt;</code>, <code>&lt;h1&gt;Hello&lt;/h1&gt;</code>, <code>&lt;strong&gt;test&lt;/strong&gt;</code>), the <code>feed.rss</code>, the language index and the root index.</p>
+<p>Notably, the bare <code>html_page</code> code hashed to <code>0xdc9eb733…</code>, which was already in the pool from the French and German agents: the spec pinned that template so tightly that three independent implementations converged on one hash.</p>
+<h2>The link fix</h2>
+<p>The first build emitted full URLs built from the base url, like <code>https://fbbg.example/eng/2026/12/fbbg-part-2-implementations/index.html</code>. We asked each agent to change its orchestrator so every emitted link is a root-absolute path — <code>/eng/2026/12/fbbg-part-2-implementations/index.html</code> — with no domain. Each did it with <code>bb edit</code> in its own language (new hash <code>0xc7c19006…</code> for <code>generate_blog</code>, parent <code>0xb74cc834…</code>): the article url is now <code>&#x27;/&#x27; + relative path</code>, the RSS channel link is <code>&#x27;/&#x27; + lang + &#x27;/&#x27;</code>, and the indexes link <code>/eng/</code>-style. Checks were updated to assert exactly that shape and that no <code>https://</code> URL appears in any generated file; all checks passed on save, and <code>grep</code> on the regenerated site confirms it. </p><footer><p>Languages: <a href="/eng/2026/12/fbbg-part-2/index.html">ENG</a> · <a href="/fra/2026/12/fbbg-part-2/index.html">FRA</a> · <a href="/deu/2026/12/fbbg-part-2/index.html">DEU</a></p></footer>
+</body>
+</html>

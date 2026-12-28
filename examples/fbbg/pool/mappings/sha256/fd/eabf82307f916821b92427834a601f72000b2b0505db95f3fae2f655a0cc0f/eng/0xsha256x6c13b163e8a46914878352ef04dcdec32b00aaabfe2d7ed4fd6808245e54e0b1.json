@@ -1,0 +1,11 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Headings up to h5 and the --- rule render as tags, blocks join with newline.",
+  "function": "0xsha256xfdeabf82307f916821b92427834a601f72000b2b0505db95f3fae2f655a0cc0f",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_headings_and_hr",
+    "_bb_v_1": "markdown_to_html"
+  }
+}

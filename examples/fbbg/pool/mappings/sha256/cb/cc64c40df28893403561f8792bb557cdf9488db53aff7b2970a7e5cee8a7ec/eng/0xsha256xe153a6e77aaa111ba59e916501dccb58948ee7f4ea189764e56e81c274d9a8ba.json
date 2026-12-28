@@ -1,0 +1,11 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Paragraphs escape HTML, join lines with spaces, and apply inline rules.",
+  "function": "0xsha256xcbcc64c40df28893403561f8792bb557cdf9488db53aff7b2970a7e5cee8a7ec",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_inline_and_escape",
+    "_bb_v_1": "markdown_to_html"
+  }
+}

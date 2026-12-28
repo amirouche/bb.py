@@ -1,0 +1,16 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Wandelt einen Markdown-Text in ein HTML-Fragment um.",
+  "function": "0xsha256x22d98ae225ebda7a98c1bc1638ba13bbd85db16124ee82d08541572db111a393",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "markdown_zu_html",
+    "_bb_v_1": "text",
+    "_bb_v_2": "ausgabe",
+    "_bb_v_3": "block",
+    "_bb_v_4": "ueberschrift",
+    "_bb_v_5": "stufe",
+    "_bb_v_6": "zeile"
+  }
+}

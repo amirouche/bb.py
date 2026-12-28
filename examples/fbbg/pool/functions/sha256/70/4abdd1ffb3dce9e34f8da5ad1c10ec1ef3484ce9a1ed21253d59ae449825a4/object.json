@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x704abdd1ffb3dce9e34f8da5ad1c10ec1ef3484ce9a1ed21253d59ae449825a4",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    from datetime import datetime\n    _bb_v_2 = [{'title': 'First', 'url': 'https://x/a', 'date': datetime(2026, 2, 1)}, {'title': 'Second', 'url': 'https://x/b', 'date': '2026-03-05T10:20:30Z'}]\n    _bb_v_3 = _bb_v_1(_bb_v_2, 'Blog', 'https://x/')\n    assert _bb_v_3.count('<item>') == 2\n    assert '<title>First</title>' in _bb_v_3 and '<link>https://x/a</link>' in _bb_v_3\n    assert '<guid isPermaLink=\"true\">https://x/a</guid>' in _bb_v_3\n    assert '<pubDate>Sun, 01 Feb 2026 00:00:00 +0000</pubDate>' in _bb_v_3\n    assert '<pubDate>Thu, 05 Mar 2026 10:20:30 +0000</pubDate>' in _bb_v_3"
+}

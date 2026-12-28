@@ -1,0 +1,16 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Convert markdown text to an HTML fragment.",
+  "function": "0xsha256xb456864e6d754fa6744713d16593f65f431b234076917dc1d26a0e0afe48436e",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "markdown_to_html",
+    "_bb_v_1": "text",
+    "_bb_v_2": "rendered_blocks",
+    "_bb_v_3": "block",
+    "_bb_v_4": "level",
+    "_bb_v_5": "content",
+    "_bb_v_6": "paragraph"
+  }
+}

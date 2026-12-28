@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "ajout des checks",
+  "docstring": "",
+  "function": "0xsha256x42cf25edad7803cdea3a08c6229ac64e7dd425d861f50093b1de6140dce24819",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_date_iso",
+    "_bb_v_1": "func",
+    "_bb_v_2": "articles",
+    "_bb_v_3": "flux"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "A markdown file that cannot be read is reported in errors, not raised.",
+  "function": "0xsha256xacafaf0261856c19ec2a5cb8126111c7c454efd5fde15de2c75f8e98432bd4a3",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_errors_are_collected",
+    "_bb_v_1": "func",
+    "_bb_v_2": "tmp",
+    "_bb_v_3": "www",
+    "_bb_v_4": "bad",
+    "_bb_v_5": "result"
+  }
+}

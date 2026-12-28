@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xacafaf0261856c19ec2a5cb8126111c7c454efd5fde15de2c75f8e98432bd4a3",
+  "normalized_code": "from pathlib import Path\nimport tempfile\n\ndef _bb_v_0(_bb_v_1):\n    with tempfile.TemporaryDirectory() as _bb_v_2:\n        _bb_v_3 = Path(_bb_v_2) / 'www'\n        _bb_v_4 = _bb_v_3 / 'eng' / 'bad'\n        _bb_v_4.mkdir(parents=True)\n        (_bb_v_4 / 'index.md').write_bytes(bytes([255, 254]) + b' broken')\n        _bb_v_5 = _bb_v_1(str(_bb_v_3), 'https://demo.example')\n        assert len(_bb_v_5['errors']) == 1\n        assert 'bad' in _bb_v_5['errors'][0][0]"
+}

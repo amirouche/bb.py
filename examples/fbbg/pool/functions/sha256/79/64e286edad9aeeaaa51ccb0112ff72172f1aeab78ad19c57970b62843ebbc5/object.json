@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x7964e286edad9aeeaaa51ccb0112ff72172f1aeab78ad19c57970b62843ebbc5",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = chr(10)\n    assert _bb_v_1('one' + _bb_v_2 + _bb_v_2 + 'two') == '<p>one</p>' + _bb_v_2 + '<p>two</p>'\n    assert _bb_v_1('') == ''\n    assert _bb_v_1(_bb_v_2 + _bb_v_2) == ''"
+}

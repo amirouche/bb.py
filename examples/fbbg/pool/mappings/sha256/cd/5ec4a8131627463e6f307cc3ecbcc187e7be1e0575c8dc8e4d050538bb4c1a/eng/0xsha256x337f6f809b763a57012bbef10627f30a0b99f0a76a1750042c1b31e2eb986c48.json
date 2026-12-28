@@ -1,0 +1,17 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "French accented text survives read/write as UTF-8 end to end, no mojibake.",
+  "function": "0xsha256xcd5ec4a8131627463e6f307cc3ecbcc187e7be1e0575c8dc8e4d050538bb4c1a",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_utf8_end_to_end",
+    "_bb_v_1": "generate_blog",
+    "_bb_v_2": "tmp",
+    "_bb_v_3": "www",
+    "_bb_v_4": "post",
+    "_bb_v_5": "result",
+    "_bb_v_6": "page",
+    "_bb_v_7": "feed"
+  }
+}

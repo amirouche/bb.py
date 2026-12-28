@@ -1,0 +1,14 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Eine kaputte Markdown-Datei landet in errors, ohne den Lauf abzubrechen.",
+  "function": "0xsha256x255eaf2fc3ad6e07d0ad5726c17a1390cedadb4fe086511c0a9277714f4c6066",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_fehler_werden_gesammelt",
+    "_bb_v_1": "func",
+    "_bb_v_2": "tmp",
+    "_bb_v_3": "www",
+    "_bb_v_4": "ergebnis"
+  }
+}

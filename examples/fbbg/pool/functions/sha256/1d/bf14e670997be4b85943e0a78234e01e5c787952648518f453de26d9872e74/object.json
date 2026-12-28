@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x1dbf14e670997be4b85943e0a78234e01e5c787952648518f453de26d9872e74",
+  "normalized_code": "def _bb_v_0(_bb_v_1, _bb_v_2, _bb_v_3):\n    return '<!DOCTYPE html><html lang=\"' + _bb_v_2 + '\"><head><meta charset=\"UTF-8\"><title>' + _bb_v_1 + '</title></head><body>' + _bb_v_3 + '</body></html>'"
+}

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fbbg, partie 3 : convergence et divergence</title>
+<style>
+body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }
+h1 { border-bottom: 2px solid #000; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<h1>fbbg, partie 3 : convergence et divergence</h1>
+<p><code>bb audit</code> sur le pool partagé rapporte <strong>17 paires de quasi-doublons, et 0 code sous plusieurs noms</strong>.</p>
+<p><strong>Convergence.</strong> Là où la spécification épinglait la logique exactement, des implémentations indépendantes ont produit <strong>le même hash</strong> : le modèle de page <code>0xdc9eb733…</code> porte des mappings anglais, français et allemand — <code>html_page(title, lang, body)</code>, <code>page_html(titre, langue, corps)</code> et <code>html_seite(titel, sprache, körper)</code> sont une seule fonction en trois langues. Le flux RSS a convergé entre français et allemand (<code>0x6bcdaff7…</code>). L&#x27;audit cote ces paires à 100 % de structure.</p>
+<p><strong>Divergence.</strong> Le convertisseur markdown et l&#x27;orchestrateur n&#x27;étaient spécifiés qu&#x27;en prose, et les trois implémentations diffèrent — l&#x27;audit les classe à 84 %, 72 % et 64 % de similarité structurelle entre langues. Elles sont proches, pas identiques, et chacune garde son propre hash et son propre mapping de langue. Rien n&#x27;a été aplati en une seule version anglaise.</p>
+<p>C&#x27;est le but de <a href="https://github.com/amirouche/bb.py">beyond babel</a> : la convergence est détectée, la divergence est préservée. Le hash est le point de rencontre — des bâtisseurs indépendants qui ont résolu le même problème se retrouvent par l&#x27;identité, pas par la coordination.</p>
+<h2>La correction des liens</h2>
+<p>Une dernière histoire de convergence : la première version émettait des URL complètes avec domaine (<code>https://fbbg.example/fra/…</code>) ; nous avons demandé à chaque agent de passer son orchestrateur en chemins absolus racine (<code>/fra/…</code>, sans domaine) via <code>bb edit</code> dans sa propre langue. Nouveaux hashs, anciennes versions conservées comme parents, checks mis à jour et passants — et le résultat : les trois langues émettent désormais la même <em>forme</em> de lien, ce qui rend le site multilingue servable depuis n&#x27;importe quel hôte. </p><footer><p>Languages: <a href="/eng/2026/12/fbbg-part-3/index.html">ENG</a> · <a href="/fra/2026/12/fbbg-part-3/index.html">FRA</a> · <a href="/deu/2026/12/fbbg-part-3/index.html">DEU</a></p></footer>
+</body>
+</html>

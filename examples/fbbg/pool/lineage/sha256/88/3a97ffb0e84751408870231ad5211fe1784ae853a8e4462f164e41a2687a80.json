@@ -1,0 +1,15 @@
+{
+  "from": null,
+  "function": "0xsha256xf22257f4764bc235aa840a092cff5c85d8e6751e0694feb0e5f86bd239782fa2",
+  "lang": "deu",
+  "mapping": "0xsha256xe88c4eba90a1ec6a9058a7669b1303a529439910e2f575a1ad273ee63e3e68eb",
+  "name": "check_rss_aufbau",
+  "relation": "add",
+  "comment": "",
+  "metadata": {
+    "created": "2026-12-28T10:59:02Z",
+    "name": "amirouche",
+    "email": "azul@amirouche.dev"
+  },
+  "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN78SR+VGpP4HYnIs55VorUlLoz2ESwjQBamK3JFssdv"
+}

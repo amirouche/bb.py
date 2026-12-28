@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "RSS 2.0 mit XML-Deklaration, channel, item, guid und RFC-822 pubDate aus einem datetime.",
+  "function": "0xsha256x6cdd70ab46e38b56fc731f0a4c0788a80c64a0f99e48d1a40f8c4e3ead824c6d",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_rss_struktur_und_datum",
+    "_bb_v_1": "rss_feed",
+    "_bb_v_2": "feed",
+    "_bb_v_3": "feed2"
+  }
+}

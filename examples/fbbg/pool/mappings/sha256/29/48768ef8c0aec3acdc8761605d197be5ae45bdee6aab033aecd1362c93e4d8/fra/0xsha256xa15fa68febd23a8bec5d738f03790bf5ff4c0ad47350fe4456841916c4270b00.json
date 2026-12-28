@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Retourne un document HTML5 complet pour une page.",
+  "function": "0xsha256x2948768ef8c0aec3acdc8761605d197be5ae45bdee6aab033aecd1362c93e4d8",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "page_html",
+    "_bb_v_1": "titre",
+    "_bb_v_2": "langue",
+    "_bb_v_3": "corps"
+  }
+}

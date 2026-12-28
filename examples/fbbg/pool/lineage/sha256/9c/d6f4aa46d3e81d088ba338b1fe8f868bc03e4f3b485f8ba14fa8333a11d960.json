@@ -1,0 +1,20 @@
+{
+  "from": "0xsha256x1fba8868e74e0816a7d4f103113192ac2d3544f90dc9ee4bd49151577186d026",
+  "function": "0xsha256xe1e436c198a8e3885a85ad0ae4bf9dd3a3dac7540132ec20802569c358bc0f83",
+  "lang": "deu",
+  "mapping": "0xsha256x27fbf91f03ce0f50ea2a59459aaeda1b76eb3b906f2caf1f255cf22e523d8ddf",
+  "name": "blog_generieren",
+  "relation": "edit",
+  "comment": "",
+  "metadata": {
+    "created": "2026-12-28T18:43:10Z",
+    "name": "amirouche",
+    "email": "azul@amirouche.dev"
+  },
+  "follows": {
+    "0xsha256x032cc3a5c28d6b654d40ae072cdb0a72f558ca59e7c8fc94bf9a970a63f60b9e": "0xsha256x7fba399de95321b52a5afb9c32cad735637720b3d1f29bfe2898ef097562064a",
+    "0xsha256x2b05db52962e5120eccdeca8c4ba67fe2cd146652b2fe51ad9795aaa65f03702": "0xsha256xda9041e54c77639ae9084838deb9e3df6469185b2d081d453e0f9304c1d041b8",
+    "0xsha256xd995058e122460e688e999ba4a965dcd7f44be1a75e710332c8c8fcbc49b7541": "0xsha256x77bc2aabed9c44a9590b3cf8e17c2bd830a45696996dcafe043e85eb4a79d534"
+  },
+  "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN78SR+VGpP4HYnIs55VorUlLoz2ESwjQBamK3JFssdv"
+}

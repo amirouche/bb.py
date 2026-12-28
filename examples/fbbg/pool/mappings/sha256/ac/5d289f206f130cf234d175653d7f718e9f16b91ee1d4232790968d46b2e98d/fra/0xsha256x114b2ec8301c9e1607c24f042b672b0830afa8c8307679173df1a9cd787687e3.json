@@ -1,0 +1,24 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Convertit un fragment de markdown en un fragment HTML, blocs fence compris.",
+  "function": "0xsha256xac5d289f206f130cf234d175653d7f718e9f16b91ee1d4232790968d46b2e98d",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "markdown_vers_html",
+    "_bb_v_1": "texte",
+    "_bb_v_10": "entete",
+    "_bb_v_11": "niveau",
+    "_bb_v_12": "contenu",
+    "_bb_v_13": "ligne",
+    "_bb_v_14": "echappe",
+    "_bb_v_2": "codes",
+    "_bb_v_3": "texte_propre",
+    "_bb_v_4": "blocs",
+    "_bb_v_5": "bloc",
+    "_bb_v_6": "resultat",
+    "_bb_v_7": "i",
+    "_bb_v_8": "correspondance",
+    "_bb_v_9": "store"
+  }
+}

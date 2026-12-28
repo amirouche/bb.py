@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x8a0b426cd41662eee96dc2d4a7d9f6f74af5023dac3fcc082378491796471e2d",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = [{'title': 't', 'url': 'u', 'date': '2026-02-01T12:30:00Z'}]\n    _bb_v_3 = [{'title': 't', 'url': 'u', 'date': '2026-02-01T12:30:00+00:00'}]\n    assert _bb_v_1(_bb_v_2, 'B', 'L') == _bb_v_1(_bb_v_3, 'B', 'L')\n    assert '2026' in _bb_v_1(_bb_v_2, 'B', 'L')"
+}

@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Gras, italique, code et lien en ligne, HTML echappe, retours a la ligne en espaces.",
+  "function": "0xsha256x9cfbc5babd4d784f5437ed0070a1c11aa0adf7fd8dc5728e5e3ba0dcc009d7ac",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_inline_et_echappement",
+    "_bb_v_1": "markdown_vers_html",
+    "_bb_v_2": "html"
+  }
+}

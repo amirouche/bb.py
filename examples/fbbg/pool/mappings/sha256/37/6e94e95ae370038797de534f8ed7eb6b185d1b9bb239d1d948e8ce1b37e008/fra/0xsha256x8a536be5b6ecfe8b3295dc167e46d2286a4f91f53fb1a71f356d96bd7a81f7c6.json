@@ -1,0 +1,41 @@
+{
+  "alias_mapping": {
+    "0xsha256x2948768ef8c0aec3acdc8761605d197be5ae45bdee6aab033aecd1362c93e4d8": "page_html",
+    "0xsha256xe39b5e92432b36bfcff4bb3c8b3d422a33fd19a3d8cce7296e73606aae68cca4": "rss_flux",
+    "0xsha256xe4ecaed765ee6ba240cac247b0248222e107a8e9e589536858c25bf85dc5b586": "markdown_vers_html"
+  },
+  "comment": "",
+  "docstring": "Genere le blog statique multilingue a partir des fichiers markdown de repertoire_www.",
+  "function": "0xsha256x376e94e95ae370038797de534f8ed7eb6b185d1b9bb239d1d948e8ce1b37e008",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "generer_blog",
+    "_bb_v_1": "repertoire_www",
+    "_bb_v_10": "liens",
+    "_bb_v_11": "chemin_racine",
+    "_bb_v_12": "erreur",
+    "_bb_v_13": "articles",
+    "_bb_v_14": "dossier_langue",
+    "_bb_v_15": "chemin_flux",
+    "_bb_v_16": "elements",
+    "_bb_v_17": "article",
+    "_bb_v_18": "chemin_index",
+    "_bb_v_19": "texte",
+    "_bb_v_2": "url_base",
+    "_bb_v_20": "corps",
+    "_bb_v_21": "entete",
+    "_bb_v_22": "titre",
+    "_bb_v_23": "composantes",
+    "_bb_v_24": "chemin_html",
+    "_bb_v_25": "url",
+    "_bb_v_26": "date",
+    "_bb_v_27": "a",
+    "_bb_v_3": "table_langues",
+    "_bb_v_4": "racine",
+    "_bb_v_5": "articles_par_langue",
+    "_bb_v_6": "generes",
+    "_bb_v_7": "erreurs",
+    "_bb_v_8": "chemin",
+    "_bb_v_9": "langue"
+  }
+}

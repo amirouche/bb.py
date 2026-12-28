@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x22096dbe38ac83b14a5e536f30492638712c77c54d32d242864d7513c8a4bab8",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = _bb_v_1('Bonjour', 'fr', '<h1>Salut</h1>')\n    assert '<html lang=\"fr\">' in _bb_v_2\n    assert '<title>Bonjour</title>' in _bb_v_2\n    assert '<body>\\n<h1>Salut</h1>\\n</body>\\n</html>' in _bb_v_2"
+}

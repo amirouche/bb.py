@@ -1,0 +1,16 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Construit un document RSS 2.0 a partir d'une liste d'articles.",
+  "function": "0xsha256xe39b5e92432b36bfcff4bb3c8b3d422a33fd19a3d8cce7296e73606aae68cca4",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "rss_flux",
+    "_bb_v_1": "articles",
+    "_bb_v_2": "titre_chaine",
+    "_bb_v_3": "lien_chaine",
+    "_bb_v_4": "parties",
+    "_bb_v_5": "article",
+    "_bb_v_6": "date"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "alias_mapping": {},
+  "comment": "ajout des checks",
+  "docstring": "",
+  "function": "0xsha256x520cef7d7294dc60bd36b0635aec2c724881246e7ec6b9da8582750df6f2111f",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_regles_en_ligne",
+    "_bb_v_1": "func"
+  }
+}

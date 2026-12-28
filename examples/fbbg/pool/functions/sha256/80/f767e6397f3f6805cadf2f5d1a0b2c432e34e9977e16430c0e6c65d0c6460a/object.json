@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x80f767e6397f3f6805cadf2f5d1a0b2c432e34e9977e16430c0e6c65d0c6460a",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    import tempfile\n    from pathlib import Path\n    with tempfile.TemporaryDirectory() as _bb_v_2:\n        (Path(_bb_v_2) / 'deu' / 'kaputt.md').mkdir(parents=True)\n        _bb_v_3 = _bb_v_1(_bb_v_2, 'https://demo.example')\n        assert len(_bb_v_3['errors']) == 1\n        assert _bb_v_3['errors'][0][0].name == 'kaputt.md'"
+}

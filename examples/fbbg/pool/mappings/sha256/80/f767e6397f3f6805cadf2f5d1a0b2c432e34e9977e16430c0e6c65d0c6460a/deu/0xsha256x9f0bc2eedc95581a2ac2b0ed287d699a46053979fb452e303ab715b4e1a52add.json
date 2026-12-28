@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Eine nicht lesbare Markdown-Datei landet als (Pfad, Fehler) in errors, der Lauf bricht nicht ab.",
+  "function": "0xsha256x80f767e6397f3f6805cadf2f5d1a0b2c432e34e9977e16430c0e6c65d0c6460a",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_fehler_werden_gesammelt",
+    "_bb_v_1": "blog_generieren",
+    "_bb_v_2": "www",
+    "_bb_v_3": "erg"
+  }
+}

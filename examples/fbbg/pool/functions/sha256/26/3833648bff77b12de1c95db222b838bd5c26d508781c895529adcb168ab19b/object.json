@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x263833648bff77b12de1c95db222b838bd5c26d508781c895529adcb168ab19b",
+  "normalized_code": "def _bb_v_0(_bb_v_1, _bb_v_2, _bb_v_3):\n    return '<!DOCTYPE html>\\n<html lang=\"' + _bb_v_2 + '\">\\n<head>\\n<meta charset=\"UTF-8\">\\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\\n<title>' + _bb_v_1 + '</title>\\n<style>\\nbody { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }\\nh1 { border-bottom: 2px solid #000; padding-bottom: 10px; }\\n</style>\\n</head>\\n<body>\\n' + _bb_v_3 + '\\n</body>\\n</html>'",
+  "checks": [
+    "0xsha256xfc055aa6a407f46e93fbb58087dfde2eb590b91d367dcb953865282b190093d1"
+  ]
+}

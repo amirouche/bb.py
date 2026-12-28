@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Une date ISO en chaine, avec Z ou +00:00, donne le meme pubDate qu'un datetime.",
+  "function": "0xsha256x8a0b426cd41662eee96dc2d4a7d9f6f74af5023dac3fcc082378491796471e2d",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_date_iso",
+    "_bb_v_1": "rss_flux",
+    "_bb_v_2": "a",
+    "_bb_v_3": "b"
+  }
+}

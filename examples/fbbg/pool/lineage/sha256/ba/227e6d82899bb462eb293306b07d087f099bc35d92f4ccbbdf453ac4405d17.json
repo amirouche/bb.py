@@ -1,0 +1,15 @@
+{
+  "from": "0xsha256xe5dace5c79b9c76c5d43baef7ae3172f1078bff133cf9b8334cc08f451caabe9",
+  "function": "0xsha256x928fe0696e7e731e5ff47b675cdb64972342c4e1b66920ef9722bdb6b70fdde7",
+  "lang": "eng",
+  "mapping": "0xsha256x8ddb1162938daf3175f1a2f4d588919438160106895ff44f6f0b85c0c3319e14",
+  "name": "check_generates_site",
+  "relation": "edit",
+  "comment": "article footer linking each post across eng/fra/deu",
+  "metadata": {
+    "created": "2026-12-28T18:54:17Z",
+    "name": "amirouche",
+    "email": "azul@amirouche.dev"
+  },
+  "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN78SR+VGpP4HYnIs55VorUlLoz2ESwjQBamK3JFssdv"
+}

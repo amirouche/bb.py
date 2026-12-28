@@ -1,0 +1,15 @@
+{
+  "from": "0xsha256xea1b89a93ca72cc07dbda6353453a597842eba88e697d7de811c14f3532c9bb9",
+  "function": "0xsha256x63bfb200c786222d9be067e7d2bbc2e728635458622957d787adf086f937fe0e",
+  "lang": "deu",
+  "mapping": "0xsha256x71b1703e361440ccb50fe36cd76baab5d4b0059c1043ed545168a4e6b82a9ba3",
+  "name": "check_baut_www_baum",
+  "relation": "edit",
+  "comment": "",
+  "metadata": {
+    "created": "2026-12-28T18:50:15Z",
+    "name": "amirouche",
+    "email": "azul@amirouche.dev"
+  },
+  "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN78SR+VGpP4HYnIs55VorUlLoz2ESwjQBamK3JFssdv"
+}

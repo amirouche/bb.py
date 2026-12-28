@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Document HTML5 complet : doctype, lang, viewport, style et corps.",
+  "function": "0xsha256xb00823622c510610c1af30218c8168000a2f8e59581dfd8b2bb7ca95d6971638",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_document_html5",
+    "_bb_v_1": "page_html",
+    "_bb_v_2": "doc"
+  }
+}

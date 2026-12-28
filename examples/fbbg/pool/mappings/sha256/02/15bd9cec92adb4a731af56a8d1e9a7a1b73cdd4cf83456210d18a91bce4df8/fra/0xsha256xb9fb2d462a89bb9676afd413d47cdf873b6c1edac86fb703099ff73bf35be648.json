@@ -1,0 +1,14 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Document RSS 2.0 : canal, titre, lien, un item par article avec guid et pubDate.",
+  "function": "0xsha256x0215bd9cec92adb4a731af56a8d1e9a7a1b73cdd4cf83456210d18a91bce4df8",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_structure_rss",
+    "_bb_v_1": "rss_flux",
+    "_bb_v_2": "articles",
+    "_bb_v_3": "doc",
+    "_bb_v_4": "attendu"
+  }
+}

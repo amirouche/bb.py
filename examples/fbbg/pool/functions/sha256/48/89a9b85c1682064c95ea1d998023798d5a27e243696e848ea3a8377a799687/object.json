@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x4889a9b85c1682064c95ea1d998023798d5a27e243696e848ea3a8377a799687",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    assert _bb_v_1('# Salut') == '<h1>Salut</h1>'\n    assert _bb_v_1('##### Cinq') == '<h5>Cinq</h5>'\n    assert _bb_v_1('---') == '<hr/>'\n    _bb_v_2 = _bb_v_1('un' + chr(10) + chr(10) + 'deux')\n    assert _bb_v_2 == '<p>un</p>' + chr(10) + '<p>deux</p>'"
+}

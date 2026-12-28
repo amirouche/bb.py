@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Vollstaendiges HTML5-Dokument: Doctype, lang, charset, viewport, title, style, body.",
+  "function": "0xsha256x23940cc652b97a35c3ee0cd8d82570631e59b073077592cddaff838fd7e0fc33",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_dokument_geruest",
+    "_bb_v_1": "html_seite",
+    "_bb_v_2": "seite"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Inline-Regeln strong, em, code, link; Text wird vorher HTML-escaped.",
+  "function": "0xsha256x7d39eb1f1c48267e3936e40406c78793164ff5f069d066b179c5f2908882e066",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_inline_regeln",
+    "_bb_v_1": "func"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x2bcbfd4a63602d43bd9d988de3c7a2c9eaaa714351310bab5059ee765946a9d3",
+  "normalized_code": "def _bb_v_0(_bb_v_1, _bb_v_2, _bb_v_3):\n    return '<!DOCTYPE html>\\n<html lang=\"' + _bb_v_2 + '\"><head><meta charset=\"UTF-8\"><title>' + _bb_v_1 + '</title></head><body>' + _bb_v_3 + '</body></html>'",
+  "checks": [
+    "0xsha256xe9dc0e7ce91c3ff132d771a1beff48bdbf1b1a135227b0dbe4ebe3b17e1f9c84"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xf53164205180556a8ce0d8ae8135683fa6132816d9038df2d3d2b80949fee68f",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    assert _bb_v_1('# Café') == '<h1>Café</h1>'\n    _bb_v_2 = _bb_v_1(\"l'implémentation française\")\n    assert 'implémentation française' in _bb_v_2\n    assert 'Ã' not in _bb_v_2"
+}

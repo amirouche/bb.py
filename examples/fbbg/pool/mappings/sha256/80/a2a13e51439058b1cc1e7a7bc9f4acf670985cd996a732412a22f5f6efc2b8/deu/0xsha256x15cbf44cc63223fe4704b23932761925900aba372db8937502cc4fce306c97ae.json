@@ -1,0 +1,17 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Wandelt Markdown in ein HTML-Fragment um: Bloecke an doppelten Newlines, Ueberschriften, hr und Absaetze mit Inline-Regeln.",
+  "function": "0xsha256x80a2a13e51439058b1cc1e7a7bc9f4acf670985cd996a732412a22f5f6efc2b8",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "markdown_zu_html",
+    "_bb_v_1": "text",
+    "_bb_v_2": "teile",
+    "_bb_v_3": "block",
+    "_bb_v_4": "ueberschrift",
+    "_bb_v_5": "stufe",
+    "_bb_v_6": "flach",
+    "_bb_v_7": "sicher"
+  }
+}

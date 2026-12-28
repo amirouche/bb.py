@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xfc055aa6a407f46e93fbb58087dfde2eb590b91d367dcb953865282b190093d1",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = _bb_v_1('My Title', 'en', '<p>hi</p>')\n    assert _bb_v_2.startswith('<!DOCTYPE html>')\n    assert '<html lang=\"en\">' in _bb_v_2\n    assert '<meta charset=\"UTF-8\">' in _bb_v_2\n    assert 'name=\"viewport\"' in _bb_v_2\n    assert '<title>My Title</title>' in _bb_v_2\n    assert '<style>' in _bb_v_2\n    assert '<p>hi</p>' in _bb_v_2\n    assert _bb_v_2.index('<head>') < _bb_v_2.index('<style>') < _bb_v_2.index('</head>') < _bb_v_2.index('<body>') < _bb_v_2.index('<p>hi</p>')"
+}

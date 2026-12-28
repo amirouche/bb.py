@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+<title>Blog</title>
+<link>/fra/</link>
+<item>
+<title>fbbg, partie 1 : beyond babel et la spécification d'un moteur de blog multilingue</title>
+<link>/fra/2026/12/fbbg-part-1/index.html</link>
+<guid isPermaLink="true">/fra/2026/12/fbbg-part-1/index.html</guid>
+<pubDate>Tue, 01 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>fbbg, partie 2 : l'implémentation française</title>
+<link>/fra/2026/12/fbbg-part-2/index.html</link>
+<guid isPermaLink="true">/fra/2026/12/fbbg-part-2/index.html</guid>
+<pubDate>Tue, 01 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>fbbg, partie 3 : convergence et divergence</title>
+<link>/fra/2026/12/fbbg-part-3/index.html</link>
+<guid isPermaLink="true">/fra/2026/12/fbbg-part-3/index.html</guid>
+<pubDate>Tue, 01 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>fbbg, partie 4 : l'histoire de generer_blog</title>
+<link>/fra/2026/12/fbbg-part-4/index.html</link>
+<guid isPermaLink="true">/fra/2026/12/fbbg-part-4/index.html</guid>
+<pubDate>Tue, 01 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>fbbg, partie 5 : ce que dit bb audit</title>
+<link>/fra/2026/12/fbbg-part-5/index.html</link>
+<guid isPermaLink="true">/fra/2026/12/fbbg-part-5/index.html</guid>
+<pubDate>Tue, 01 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>fbbg, partie 6 : chaque langue, son propre arbre</title>
+<link>/fra/2026/12/fbbg-part-6/index.html</link>
+<guid isPermaLink="true">/fra/2026/12/fbbg-part-6/index.html</guid>
+<pubDate>Tue, 01 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>fbbg, partie 7 : un convertisseur markdown, trois implémentations</title>
+<link>/fra/2026/12/fbbg-part-7/index.html</link>
+<guid isPermaLink="true">/fra/2026/12/fbbg-part-7/index.html</guid>
+<pubDate>Tue, 01 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+</channel>
+</rss>

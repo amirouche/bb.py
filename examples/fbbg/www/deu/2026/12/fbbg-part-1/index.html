@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fbbg, Teil 1: beyond babel und die Spezifikation einer mehrsprachigen Blog-Engine</title>
+<style>
+body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }
+h1 { border-bottom: 2px solid #000; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<h1>fbbg, Teil 1: beyond babel und die Spezifikation einer mehrsprachigen Blog-Engine</h1>
+<p><a href="https://github.com/amirouche/bb.py">beyond babel</a> (bb) ist ein Funktions-Pool-Manager für Python. Eine Funktion wird ohne ihre Namen und ihren Docstring gespeichert: dieselbe Logik, geschrieben auf Kabylisch, Arabisch, Französisch, Deutsch oder Englisch, ergibt <strong>einen einzigen Hash</strong>, und jede Sprache behält ihre eigenen Namen und ihre Dokumentation daneben. Schreibe eine Funktion in deiner Sprache; wenn jemand anderes denselben Gedanken hatte, zeigt der Hash es.</p>
+<h2>Das Experiment, das wir durchführen</h2>
+<p>Wir haben drei Agenten <strong>dieselbe</strong> Spezifikation eines statischen Blog-Generators gegeben, jedem in seiner eigenen Sprache: Englisch, Französisch und Deutsch. Jeder Agent schrieb seine <strong>eigene originelle Implementierung</strong> — niemand hat jemanden übersetzt — und alle haben ihre Funktionen in <strong>einen gemeinsamen Pool</strong> in <code>examples/fbbg</code> eingefügt. Danach erzählen die Hashes und <code>bb audit</code> die Geschichte.</p>
+<h2>Spezifikation der Blog-Engine</h2>
+<p>Vier komponierbare Pool-Funktionen, eine pro Datei, komponiert über <code>import bb</code> und <code>bb.resolve(&quot;name&quot;)</code> auf Modulebene:</p>
+<p>1. <code>markdown_zu_html(text)</code> — Markdown zu einem HTML-Fragment: Blöcke an Leerzeilen geteilt, <code>#</code> bis <code>#####</code> werden Überschriften, <code>---</code> wird eine Linie, andere Blöcke werden Absätze mit Inline-Regeln <code><strong>fett</strong></code>, <code><em>kursiv</em></code>, <code>code</code> und <code><a href="url">Text</a></code>. 2. <code>html_seite(titel, sprache, körper)</code> — umschließt ein Fragment in ein vollständiges HTML5-Dokument. 3. <code>rss_feed(artikel, kanal_titel, kanal_link)</code> — RSS 2.0 aus einer Liste von <code>{title, url, date}</code>-Dicts. 4. <code>blog_generieren(www_verzeichnis, basis_url)</code> — der Orchestrator: durchläuft <code>www_verzeichnis/&lt;sprache&gt;/&lt;jahr&gt;/&lt;monat&gt;/&lt;slug&gt;/index.md</code>, schreibt je Artikel eine <code>index.html</code>, eine <code>feed.rss</code> und eine <code>index.html</code> pro Sprache sowie eine Wurzel-<code>index.html</code>; gibt <code>{&quot;generated&quot;: [...], &quot;errors&quot;: [...]}</code> zurück.</p>
+<h2>Die Link-Korrektur</h2>
+<p>Die erste Version gab vollständige URLs aus, gebaut aus der Basis-URL, etwa <code>https://fbbg.example/deu/2026/12/fbbg-teil-1-beyond-babel/index.html</code>. Wir haben jeden Agenten gebeten, seinen Orchestrator so zu ändern, dass jeder erzeugte Link ein root-absoluter Pfad ist — <code>/deu/2026/12/fbbg-teil-1-beyond-babel/index.html</code> — ohne Domain. Jeder hat das mit <code>bb edit</code> in seiner eigenen Sprache gemacht: neuer Hash, alte Version als Parent behalten, Checks aktualisiert (root-absolute Form, kein <code>https://</code> in erzeugten Dateien); alle Checks bestanden beim Speichern. Die Site wurde neu generiert, und <code>grep</code> beweist: Die Domain ist verschwunden, <code>/deu/…</code>-Links sind überall. </p><footer><p>Languages: <a href="/eng/2026/12/fbbg-part-1/index.html">ENG</a> · <a href="/fra/2026/12/fbbg-part-1/index.html">FRA</a> · <a href="/deu/2026/12/fbbg-part-1/index.html">DEU</a></p></footer>
+</body>
+</html>

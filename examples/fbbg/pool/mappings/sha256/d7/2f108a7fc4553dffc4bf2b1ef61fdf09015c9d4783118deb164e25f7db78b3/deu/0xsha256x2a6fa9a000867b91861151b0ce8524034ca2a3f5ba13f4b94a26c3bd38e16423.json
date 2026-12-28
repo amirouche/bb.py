@@ -1,0 +1,11 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Ueberschriften, hr und durch Leerzeilen getrennte Absaetze laut Spezifikation.",
+  "function": "0xsha256xd72f108a7fc4553dffc4bf2b1ef61fdf09015c9d4783118deb164e25f7db78b3",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_ueberschrift_hr_absatz",
+    "_bb_v_1": "func"
+  }
+}

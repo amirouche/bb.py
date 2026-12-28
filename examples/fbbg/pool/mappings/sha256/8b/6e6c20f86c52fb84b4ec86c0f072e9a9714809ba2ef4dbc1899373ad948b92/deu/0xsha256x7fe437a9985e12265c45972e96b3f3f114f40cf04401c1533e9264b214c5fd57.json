@@ -1,0 +1,43 @@
+{
+  "alias_mapping": {
+    "0xsha256x6bcdaff7834120576243e9804a6b0b7fbe596b2ebcc519305c5a737eec8ab9b4": "rss_feed",
+    "0xsha256x80a2a13e51439058b1cc1e7a7bc9f4acf670985cd996a732412a22f5f6efc2b8": "markdown_zu_html",
+    "0xsha256xdc9eb73388d9c3fcd5487f156c13f8e3d71dc7212b972a4d885e6fe0427442d8": "html_seite"
+  },
+  "comment": "",
+  "docstring": "Generiert den mehrsprachigen statischen Blog aus allen Markdown-Dateien unter www_verzeichnis.",
+  "function": "0xsha256x8b6e6c20f86c52fb84b4ec86c0f072e9a9714809ba2ef4dbc1899373ad948b92",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "blog_generieren",
+    "_bb_v_1": "www_verzeichnis",
+    "_bb_v_10": "wurzel_eintraege",
+    "_bb_v_11": "wurzel_index",
+    "_bb_v_12": "fehler",
+    "_bb_v_13": "artikel_liste",
+    "_bb_v_14": "sprach_verzeichnis",
+    "_bb_v_15": "feed",
+    "_bb_v_16": "feed_pfad",
+    "_bb_v_17": "eintraege",
+    "_bb_v_18": "index_pfad",
+    "_bb_v_19": "text",
+    "_bb_v_2": "basis_url",
+    "_bb_v_20": "koerper",
+    "_bb_v_21": "titel",
+    "_bb_v_22": "h1",
+    "_bb_v_23": "teile",
+    "_bb_v_24": "seite",
+    "_bb_v_25": "ziel",
+    "_bb_v_26": "eintrag",
+    "_bb_v_27": "datum",
+    "_bb_v_28": "s",
+    "_bb_v_29": "a",
+    "_bb_v_3": "sprach_map",
+    "_bb_v_4": "artikel_nach_sprache",
+    "_bb_v_5": "generated",
+    "_bb_v_6": "errors",
+    "_bb_v_7": "wurzel",
+    "_bb_v_8": "pfad",
+    "_bb_v_9": "sprache"
+  }
+}

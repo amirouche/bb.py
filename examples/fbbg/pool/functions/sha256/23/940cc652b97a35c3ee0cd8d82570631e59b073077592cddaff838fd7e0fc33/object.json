@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x23940cc652b97a35c3ee0cd8d82570631e59b073077592cddaff838fd7e0fc33",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = _bb_v_1('Mein Titel', 'de', '<p>Inhalt</p>')\n    assert _bb_v_2.startswith('<!DOCTYPE html>\\n<html lang=\"de\">\\n<head>\\n<meta charset=\"UTF-8\">\\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\\n<title>Mein Titel</title>\\n<style>\\n')\n    assert 'body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }' in _bb_v_2\n    assert 'h1 { border-bottom: 2px solid #000; padding-bottom: 10px; }' in _bb_v_2\n    assert '</style>\\n</head>\\n<body>\\n<p>Inhalt</p>\\n</body>\\n</html>' in _bb_v_2"
+}

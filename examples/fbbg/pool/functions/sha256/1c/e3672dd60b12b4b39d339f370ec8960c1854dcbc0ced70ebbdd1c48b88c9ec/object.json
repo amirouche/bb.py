@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x1ce3672dd60b12b4b39d339f370ec8960c1854dcbc0ced70ebbdd1c48b88c9ec",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = chr(96) * 3\n    _bb_v_3 = _bb_v_2 + '\\nzeile1\\nzeile2\\n' + _bb_v_2\n    assert '<pre><code>zeile1\\nzeile2</code></pre>' in _bb_v_1(_bb_v_3)\n    _bb_v_4 = 'Vorher\\n\\n' + _bb_v_2 + 'python\\nx = 1 < 2\\n' + _bb_v_2 + '\\n\\nNachher'\n    _bb_v_5 = _bb_v_1(_bb_v_4)\n    assert '<p>Vorher</p>' in _bb_v_5\n    assert '<p>Nachher</p>' in _bb_v_5\n    assert '<pre><code>x = 1 &lt; 2</code></pre>' in _bb_v_5"
+}

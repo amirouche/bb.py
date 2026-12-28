@@ -1,0 +1,11 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Bold, italic, code and links are applied inside paragraphs.",
+  "function": "0xsha256x363b882b7ca31ea9d332e757477c14ce80b9d59406e4ae3d00414e62b32bc160",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_inline_rules",
+    "_bb_v_1": "func"
+  }
+}

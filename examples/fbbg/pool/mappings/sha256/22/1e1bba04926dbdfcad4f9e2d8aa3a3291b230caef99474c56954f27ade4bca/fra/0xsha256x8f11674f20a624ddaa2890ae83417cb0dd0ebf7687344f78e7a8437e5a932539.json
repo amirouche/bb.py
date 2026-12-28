@@ -1,0 +1,19 @@
+{
+  "alias_mapping": {},
+  "comment": "ajout des checks",
+  "docstring": "",
+  "function": "0xsha256x221e1bba04926dbdfcad4f9e2d8aa3a3291b230caef99474c56954f27ade4bca",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_generation_blog",
+    "_bb_v_1": "func",
+    "_bb_v_2": "tmp",
+    "_bb_v_3": "racine",
+    "_bb_v_4": "dossier",
+    "_bb_v_5": "resultat",
+    "_bb_v_6": "page",
+    "_bb_v_7": "flux",
+    "_bb_v_8": "index_langue",
+    "_bb_v_9": "index_racine"
+  }
+}

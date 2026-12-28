@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x520cef7d7294dc60bd36b0635aec2c724881246e7ec6b9da8582750df6f2111f",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    assert '<strong>gras</strong>' in _bb_v_1('a **gras** b')\n    assert '<em>italique</em>' in _bb_v_1('a *italique* b')\n    assert '<code>x</code>' in _bb_v_1('a `x` b')\n    assert '<a href=\"https://exemple.com\">lien</a>' in _bb_v_1('a [lien](https://exemple.com) b')\n    assert '<p>&lt;brut&gt;</p>' in _bb_v_1('<brut>')"
+}

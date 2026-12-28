@@ -1,0 +1,23 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Convert a markdown text into an HTML fragment, with fenced code blocks.",
+  "function": "0xsha256xfaf93935863d87b43ffe3e9729d69791fc9a9517bbef79f76b794ca62c4f4703",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "markdown_to_html",
+    "_bb_v_1": "text",
+    "_bb_v_10": "marks",
+    "_bb_v_11": "placeholder",
+    "_bb_v_12": "inner",
+    "_bb_v_13": "chunk",
+    "_bb_v_2": "fences",
+    "_bb_v_3": "fence",
+    "_bb_v_4": "rendered",
+    "_bb_v_5": "block",
+    "_bb_v_6": "result",
+    "_bb_v_7": "index",
+    "_bb_v_8": "match",
+    "_bb_v_9": "store"
+  }
+}

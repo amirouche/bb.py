@@ -1,0 +1,14 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Un fichier .md illisible est rapporte dans errors, sans lever d'exception.",
+  "function": "0xsha256x5bb469f8518b0461fcce7a9fe177cd27e1a56d84c669349b489594ce022c4a0e",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_erreurs_collectees",
+    "_bb_v_1": "generer_blog",
+    "_bb_v_2": "tmp",
+    "_bb_v_3": "dossier",
+    "_bb_v_4": "resultat"
+  }
+}

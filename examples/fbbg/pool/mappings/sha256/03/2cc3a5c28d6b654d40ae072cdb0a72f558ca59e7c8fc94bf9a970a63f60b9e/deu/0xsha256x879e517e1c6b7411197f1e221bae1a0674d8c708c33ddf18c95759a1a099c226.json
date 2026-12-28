@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Baut ein komplettes HTML5-Dokument aus Titel, Sprache und Koerper.",
+  "function": "0xsha256x032cc3a5c28d6b654d40ae072cdb0a72f558ca59e7c8fc94bf9a970a63f60b9e",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "html_seite",
+    "_bb_v_1": "titel",
+    "_bb_v_2": "sprache",
+    "_bb_v_3": "koerper"
+  }
+}

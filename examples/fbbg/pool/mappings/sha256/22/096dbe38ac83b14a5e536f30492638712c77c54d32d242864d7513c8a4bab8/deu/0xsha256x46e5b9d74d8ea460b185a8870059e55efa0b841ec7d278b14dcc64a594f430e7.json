@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Die Sprache landet im lang-Attribut, der Titel im title-Element.",
+  "function": "0xsha256x22096dbe38ac83b14a5e536f30492638712c77c54d32d242864d7513c8a4bab8",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_sprachen_attribut",
+    "_bb_v_1": "html_seite",
+    "_bb_v_2": "seite"
+  }
+}

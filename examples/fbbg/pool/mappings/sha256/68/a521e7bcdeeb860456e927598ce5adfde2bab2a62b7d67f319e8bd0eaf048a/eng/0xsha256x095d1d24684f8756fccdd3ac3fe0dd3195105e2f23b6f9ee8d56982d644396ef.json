@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Full HTML5 document: doctype, lang, charset, viewport, title, style and body.",
+  "function": "0xsha256x68a521e7bcdeeb860456e927598ce5adfde2bab2a62b7d67f319e8bd0eaf048a",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_full_html5_document",
+    "_bb_v_1": "html_page",
+    "_bb_v_2": "page"
+  }
+}

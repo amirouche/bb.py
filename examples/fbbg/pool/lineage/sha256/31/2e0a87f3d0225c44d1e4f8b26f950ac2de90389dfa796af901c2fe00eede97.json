@@ -1,0 +1,15 @@
+{
+  "from": null,
+  "function": "0xsha256x4889a9b85c1682064c95ea1d998023798d5a27e243696e848ea3a8377a799687",
+  "lang": "fra",
+  "mapping": "0xsha256x6d93665af3caf43a2f3f22932b7b19bcfcf736bf51367d7cb472389b5a1ccea4",
+  "name": "check_titres_hr_paragraphes",
+  "relation": "add",
+  "comment": "ajout des checks",
+  "metadata": {
+    "created": "2026-12-28T10:57:57Z",
+    "name": "amirouche",
+    "email": "azul@amirouche.dev"
+  },
+  "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN78SR+VGpP4HYnIs55VorUlLoz2ESwjQBamK3JFssdv"
+}

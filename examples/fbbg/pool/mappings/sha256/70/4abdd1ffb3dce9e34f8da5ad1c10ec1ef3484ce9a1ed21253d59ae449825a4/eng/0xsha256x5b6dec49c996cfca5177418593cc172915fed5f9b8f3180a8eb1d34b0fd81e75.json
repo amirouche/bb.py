@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "One item per article with guid and RFC-822 pubDate; ISO strings parse, Z included.",
+  "function": "0xsha256x704abdd1ffb3dce9e34f8da5ad1c10ec1ef3484ce9a1ed21253d59ae449825a4",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_items_and_pubdate",
+    "_bb_v_1": "rss_feed",
+    "_bb_v_2": "items",
+    "_bb_v_3": "feed"
+  }
+}

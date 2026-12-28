@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xe9dc0e7ce91c3ff132d771a1beff48bdbf1b1a135227b0dbe4ebe3b17e1f9c84",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = _bb_v_1('My Title', 'fr', '<p>hi</p>')\n    assert _bb_v_2 == '<!DOCTYPE html>\\n<html lang=\"fr\"><head><meta charset=\"UTF-8\"><title>My Title</title></head><body><p>hi</p></body></html>'\n    assert _bb_v_2.startswith('<!DOCTYPE html>')\n    assert _bb_v_1('T', 'en', 'B').index('<html lang=\"en\">') < _bb_v_1('T', 'en', 'B').index('<title>')"
+}

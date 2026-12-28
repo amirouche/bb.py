@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Doctype, attribut lang et corps composes exactement comme la spec.",
+  "function": "0xsha256x8bf7c828af3b150f05487820f5feb7142112262896bc7ab1f73ea47212a2ce4f",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_document_html5",
+    "_bb_v_1": "page_html",
+    "_bb_v_2": "doc"
+  }
+}

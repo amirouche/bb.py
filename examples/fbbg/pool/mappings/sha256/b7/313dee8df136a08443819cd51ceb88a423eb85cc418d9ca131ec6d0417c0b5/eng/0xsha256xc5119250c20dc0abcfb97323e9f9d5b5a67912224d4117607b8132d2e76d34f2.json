@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "The feed is RSS 2.0 with one item, escaped text and an RFC-822 pubDate.",
+  "function": "0xsha256xb7313dee8df136a08443819cd51ceb88a423eb85cc418d9ca131ec6d0417c0b5",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_rss_document",
+    "_bb_v_1": "func",
+    "_bb_v_2": "items",
+    "_bb_v_3": "feed"
+  }
+}

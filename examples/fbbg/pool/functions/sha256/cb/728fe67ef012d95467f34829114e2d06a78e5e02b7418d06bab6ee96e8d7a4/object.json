@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xcb728fe67ef012d95467f34829114e2d06a78e5e02b7418d06bab6ee96e8d7a4",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = _bb_v_1('Mein Titel', 'de', '<p>Inhalt</p>')\n    assert _bb_v_2 == '<!DOCTYPE html>\\n<html lang=\"de\"><head><meta charset=\"UTF-8\"><title>Mein Titel</title></head><body><p>Inhalt</p></body></html>'"
+}

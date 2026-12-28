@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fbbg, partie 2 : l'implémentation française</title>
+<style>
+body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }
+h1 { border-bottom: 2px solid #000; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<h1>fbbg, partie 2 : l'implémentation française</h1>
+<p>L&#x27;agent francophone a reçu la spécification en français et a écrit quatre fichiers : <code>markdown_vers_html.py</code>, <code>page_html.py</code>, <code>rss_flux.py</code> et l&#x27;orchestrateur <code>generer_blog.py</code>, qui compose les aides via <code>import bb</code> et <code>bb.resolve(&quot;markdown_vers_html&quot;)</code> etc. au niveau du module.</p>
+<p>Chaque fonction a reçu des <strong>checks</strong> — un check prend l&#x27;implémentation comme seul argument et assert la spec — attachés avec <code>bb edit</code>. Les checks font partie de la définition : les fonctions checkées ont donc de nouveaux hashs, et les versions d&#x27;avant restent comme parents dans la lignée. Hashs finaux : <code>markdown_vers_html</code> <code>0xe4ecaed7…</code>, <code>page_html</code> <code>0x2948768e…</code>, <code>rss_flux</code> <code>0xe39b5e92…</code>, <code>generer_blog</code> <code>0x376e94e9…</code>.</p>
+<p><code>bb tree 0x376e94e9…</code> montre l&#x27;orchestrateur et ses trois aides. <code>bb compile</code> les empaquette dans un seul fichier exécutable ; sur un exemple <code>www/fra/2026/02/bonjour-monde/index.md</code>, il a produit la page (<code>&lt;html lang=&quot;fr&quot;&gt;</code>, <code>&lt;h1&gt;Bonjour&lt;/h1&gt;</code>, <code>&lt;strong&gt;test&lt;/strong&gt;</code>), le <code>feed.rss</code>, l&#x27;index de langue et l&#x27;index racine.</p>
+<p>À noter : le code nu de <code>rss_flux</code> a hashé <code>0x6bcdaff7…</code>, déjà présent dans le pool depuis l&#x27;agent allemand — même logique, même hash.</p>
+<h2>La correction des liens</h2>
+<p>La première version émettait des URL complètes construites depuis l&#x27;url de base, comme <code>https://fbbg.example/fra/2026/12/fbbg-partie-2-implementations/index.html</code>. Nous avons demandé à chaque agent de modifier son orchestrateur pour que chaque lien émis soit un chemin absolu racine — <code>/fra/2026/12/fbbg-partie-2-implementations/index.html</code> — sans domaine. Chacun l&#x27;a fait avec <code>bb edit</code> dans sa propre langue (nouveau hash <code>0xb36e86ac…</code> pour <code>generer_blog</code>, parent <code>0x376e94e9…</code>) : l&#x27;url de l&#x27;article est maintenant <code>&#x27;/&#x27; + chemin relatif</code>, le lien du canal RSS <code>&#x27;/&#x27; + langue + &#x27;/&#x27;</code>, et les index utilisent des liens en <code>/fra/</code>. Les checks ont été mis à jour pour affirmer exactement cette forme et l&#x27;absence de toute URL <code>https://</code> dans les fichiers générés ; tous les checks ont passé, et <code>grep</code> sur le site régénéré le confirme. </p><footer><p>Languages: <a href="/eng/2026/12/fbbg-part-2/index.html">ENG</a> · <a href="/fra/2026/12/fbbg-part-2/index.html">FRA</a> · <a href="/deu/2026/12/fbbg-part-2/index.html">DEU</a></p></footer>
+</body>
+</html>

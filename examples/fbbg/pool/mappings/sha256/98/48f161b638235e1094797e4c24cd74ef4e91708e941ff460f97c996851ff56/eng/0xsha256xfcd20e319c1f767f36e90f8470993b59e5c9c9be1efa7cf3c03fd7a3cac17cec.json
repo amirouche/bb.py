@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "An ISO date without a Zulu suffix is parsed the same way.",
+  "function": "0xsha256x9848f161b638235e1094797e4c24cd74ef4e91708e941ff460f97c996851ff56",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_rss_iso_date_without_zulu",
+    "_bb_v_1": "func",
+    "_bb_v_2": "items",
+    "_bb_v_3": "feed"
+  }
+}

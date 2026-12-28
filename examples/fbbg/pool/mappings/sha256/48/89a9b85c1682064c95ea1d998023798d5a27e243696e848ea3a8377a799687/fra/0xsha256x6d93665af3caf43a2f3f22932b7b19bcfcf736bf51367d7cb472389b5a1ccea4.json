@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "ajout des checks",
+  "docstring": "",
+  "function": "0xsha256x4889a9b85c1682064c95ea1d998023798d5a27e243696e848ea3a8377a799687",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_titres_hr_paragraphes",
+    "_bb_v_1": "func",
+    "_bb_v_2": "deux"
+  }
+}

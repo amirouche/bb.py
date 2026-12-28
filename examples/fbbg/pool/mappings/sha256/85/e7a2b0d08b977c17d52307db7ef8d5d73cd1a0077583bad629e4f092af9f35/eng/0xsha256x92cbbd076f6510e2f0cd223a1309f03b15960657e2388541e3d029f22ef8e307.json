@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Wrap a body fragment in a full HTML5 document.",
+  "function": "0xsha256x85e7a2b0d08b977c17d52307db7ef8d5d73cd1a0077583bad629e4f092af9f35",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "html_page",
+    "_bb_v_1": "title",
+    "_bb_v_2": "lang",
+    "_bb_v_3": "body"
+  }
+}

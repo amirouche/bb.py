@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fbbg, part 1: beyond babel and the spec of a multilingual blog engine</title>
+<style>
+body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }
+h1 { border-bottom: 2px solid #000; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<h1>fbbg, part 1: beyond babel and the spec of a multilingual blog engine</h1>
+<p><a href="https://github.com/amirouche/bb.py">beyond babel</a> (bb) is a function pool manager for Python. A function is stored without its names and docstring, so the same logic written in Kabyle, Arabic, French, German or English gets <strong>one hash</strong>, while each language keeps its own names and documentation beside it. Write a function in your language; if someone else had the same thought, the hash shows it.</p>
+<h2>The experience we are running</h2>
+<p>We gave three agents the <em>same</em> specification of a static blog generator, each in its own language: English, French and German. Each agent wrote its <strong>own original implementation</strong> — nobody translated anybody — and all of them added their functions to <strong>one shared pool</strong> at <code>examples/fbbg</code>. Then the hashes and <code>bb audit</code> tell the story.</p>
+<h2>Spec of the blog engine</h2>
+<p>Four composable pool functions, one per file, composed with <code>import bb</code> and <code>bb.resolve(&quot;name&quot;)</code> at module level:</p>
+<p>1. <code>markdown_to_html(text)</code> — markdown to an HTML fragment: blocks split on blank lines, <code>#</code> to <code>#####</code> become headings, <code>---</code> becomes a rule, other blocks become paragraphs with <code><strong>bold</strong></code>, <code><em>italic</em></code>, <code>code</code> and <code><a href="url">text</a></code> inline rules. 2. <code>html_page(title, lang, body)</code> — wrap a fragment in a complete HTML5 document. 3. <code>rss_feed(items, channel_title, channel_link)</code> — RSS 2.0 from a list of <code>{title, url, date}</code> dicts. 4. <code>generate_blog(www_dir, base_url)</code> — the orchestrator: walks <code>www_dir/&lt;lang&gt;/&lt;year&gt;/&lt;month&gt;/&lt;slug&gt;/index.md</code>, writes an <code>index.html</code> per article, a <code>feed.rss</code> and an <code>index.html</code> per language, and a root <code>index.html</code>; returns <code>{&quot;generated&quot;: [...], &quot;errors&quot;: [...]}</code>.</p>
+<h2>The link fix</h2>
+<p>The first build emitted full URLs built from the base url, like <code>https://fbbg.example/eng/2026/12/fbbg-part-1-beyond-babel/index.html</code>. We asked each agent to change its orchestrator so every emitted link is a root-absolute path — <code>/eng/2026/12/fbbg-part-1-beyond-babel/index.html</code> — with no domain. Each did it with <code>bb edit</code> in its own language: new hash, old version kept as parent, checks updated to assert the root-absolute shape and that no <code>https://</code> URL appears in generated files; all checks passed on save. The site was regenerated and <code>grep</code> proves the domain is gone and <code>/eng/…</code>-style links are everywhere. </p><footer><p>Languages: <a href="/eng/2026/12/fbbg-part-1/index.html">ENG</a> · <a href="/fra/2026/12/fbbg-part-1/index.html">FRA</a> · <a href="/deu/2026/12/fbbg-part-1/index.html">DEU</a></p></footer>
+</body>
+</html>

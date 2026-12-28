@@ -1,0 +1,15 @@
+{
+  "from": "0xsha256x4dde18b3521dfcd7122767b19f418b41dec2599f6626566fab565e8721033ed8",
+  "function": "0xsha256x108fa4e5d4d8f3a969f76678d53658585985d05a47455cd68bedcd7719e8353c",
+  "lang": "fra",
+  "mapping": "0xsha256xf2c80207cbe160ad51f161fb9debffa7d9dc47ed1ae7f2e2aa11de465790c2db",
+  "name": "check_generation_blog",
+  "relation": "edit",
+  "comment": "pied de page article liant chaque billet entre eng/fra/deu",
+  "metadata": {
+    "created": "2026-12-28T18:54:35Z",
+    "name": "amirouche",
+    "email": "azul@amirouche.dev"
+  },
+  "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN78SR+VGpP4HYnIs55VorUlLoz2ESwjQBamK3JFssdv"
+}

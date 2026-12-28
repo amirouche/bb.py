@@ -1,0 +1,17 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Return an RSS 2.0 document string for the given items.",
+  "function": "0xsha256x72550a8e0ea0a730545aba6e76de36b5843114bdd4248fd2b6b89efe629e6268",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "rss_feed",
+    "_bb_v_1": "items",
+    "_bb_v_2": "channel_title",
+    "_bb_v_3": "channel_link",
+    "_bb_v_4": "lines",
+    "_bb_v_5": "item",
+    "_bb_v_6": "date",
+    "_bb_v_7": "pub_date"
+  }
+}

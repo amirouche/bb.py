@@ -1,0 +1,14 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Fenced code blocks are extracted before parsing and restored as escaped pre/code.",
+  "function": "0xsha256xd6ff692ae6efb448495971a3a95788db6bc24e57d8e62e9d1d618c9f9ae8cfb8",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_fenced_code",
+    "_bb_v_1": "markdown_to_html",
+    "_bb_v_2": "fence",
+    "_bb_v_3": "out",
+    "_bb_v_4": "out2"
+  }
+}

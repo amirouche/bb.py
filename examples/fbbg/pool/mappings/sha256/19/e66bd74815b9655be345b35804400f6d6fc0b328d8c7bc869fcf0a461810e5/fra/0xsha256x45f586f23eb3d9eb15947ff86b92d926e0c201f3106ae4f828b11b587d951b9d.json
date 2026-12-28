@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Un bloc fence devient <pre><code> avec le code echappe, le reste du texte inchangé.",
+  "function": "0xsha256x19e66bd74815b9655be345b35804400f6d6fc0b328d8c7bc869fcf0a461810e5",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_bloc_fence",
+    "_bb_v_1": "markdown_vers_html",
+    "_bb_v_2": "avec_langage"
+  }
+}

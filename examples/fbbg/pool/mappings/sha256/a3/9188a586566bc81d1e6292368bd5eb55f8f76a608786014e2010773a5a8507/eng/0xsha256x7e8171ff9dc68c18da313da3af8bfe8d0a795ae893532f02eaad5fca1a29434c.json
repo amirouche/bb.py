@@ -1,0 +1,11 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Blocks of 1 to 5 hashes become headings, and --- becomes a rule.",
+  "function": "0xsha256xa39188a586566bc81d1e6292368bd5eb55f8f76a608786014e2010773a5a8507",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_headings_and_hr",
+    "_bb_v_1": "func"
+  }
+}

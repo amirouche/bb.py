@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xcd5ec4a8131627463e6f307cc3ecbcc187e7be1e0575c8dc8e4d050538bb4c1a",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    import tempfile\n    from pathlib import Path\n    with tempfile.TemporaryDirectory() as _bb_v_2:\n        _bb_v_3 = Path(_bb_v_2)\n        _bb_v_4 = _bb_v_3 / 'fra' / '2026' / '12' / 'fbbg-partie-2'\n        _bb_v_4.mkdir(parents=True)\n        (_bb_v_4 / 'index.md').write_text(\"# Titre\\n\\nVoici l'implémentation française.\\n\", encoding='utf-8')\n        _bb_v_5 = _bb_v_1(str(_bb_v_3), 'https://demo.example')\n        assert _bb_v_5['errors'] == []\n        _bb_v_6 = (_bb_v_4 / 'index.html').read_text(encoding='utf-8')\n        assert '<html lang=\"fr\">' in _bb_v_6\n        assert 'implémentation française' in _bb_v_6\n        assert 'Ã' not in _bb_v_6\n        assert '<meta charset=\"UTF-8\">' in _bb_v_6\n        _bb_v_7 = (_bb_v_3 / 'fra' / 'feed.rss').read_text(encoding='utf-8')\n        assert _bb_v_7.startswith('<?xml version=\"1.0\" encoding=\"UTF-8\"?>')\n        assert '<title>Titre</title>' in _bb_v_7"
+}

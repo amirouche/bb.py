@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "The document is doctype, lang attribute, charset, title and body, in order.",
+  "function": "0xsha256xe9dc0e7ce91c3ff132d771a1beff48bdbf1b1a135227b0dbe4ebe3b17e1f9c84",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_document_shape",
+    "_bb_v_1": "html_page",
+    "_bb_v_2": "page"
+  }
+}

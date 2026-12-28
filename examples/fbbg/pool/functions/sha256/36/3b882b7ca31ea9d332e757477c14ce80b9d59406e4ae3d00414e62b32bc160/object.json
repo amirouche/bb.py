@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x363b882b7ca31ea9d332e757477c14ce80b9d59406e4ae3d00414e62b32bc160",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    assert _bb_v_1('A **b** and *c*') == '<p>A <strong>b</strong> and <em>c</em></p>'\n    assert _bb_v_1('Use `x` then [t](u)') == '<p>Use <code>x</code> then <a href=\"u\">t</a></p>'\n    assert _bb_v_1('<x> & \"y\"') == '<p>&lt;x&gt; &amp; &quot;y&quot;</p>'"
+}

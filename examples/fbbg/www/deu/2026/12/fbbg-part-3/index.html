@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fbbg, Teil 3: Konvergenz und Divergenz</title>
+<style>
+body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }
+h1 { border-bottom: 2px solid #000; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<h1>fbbg, Teil 3: Konvergenz und Divergenz</h1>
+<p><code>bb audit</code> auf dem gemeinsamen Pool meldet <strong>17 Nah-Duplikat-Paare und 0 Codes unter mehreren Namen</strong>.</p>
+<p><strong>Konvergenz.</strong> Wo die Spezifikation die Logik exakt festlegte, erzeugten unabhängige Implementierungen <strong>denselben Hash</strong>: die Seitenvorlage <code>0xdc9eb733…</code> trägt englische, französische und deutsche Mappings — <code>html_page(title, lang, body)</code>, <code>page_html(titre, langue, corps)</code> und <code>html_seite(titel, sprache, körper)</code> sind eine Funktion in drei Sprachen. Der RSS-Feed konvergierte zwischen Französisch und Deutsch (<code>0x6bcdaff7…</code>). Das Audit bewertet diese Paare mit 100 % Struktur.</p>
+<p><strong>Divergenz.</strong> Der Markdown-Konverter und der Orchestrator waren nur in Prosa spezifiziert, und die drei Implementierungen weichen ab — das Audit stuft sie auf 84 %, 72 % und 64 % strukturelle Ähnlichkeit zwischen den Sprachen ein. Sie sind nah, nicht identisch, und jede behält ihren eigenen Hash und ihr eigenes Sprach-Mapping. Nichts wurde zu einer einzigen englischen Version plattgedrückt.</p>
+<p>Das ist der Sinn von <a href="https://github.com/amirouche/bb.py">beyond babel</a>: Konvergenz wird erkannt, Divergenz bleibt bewahrt. Der Hash ist der Treffpunkt — unabhängige Builder, die dasselbe Problem gelöst haben, finden sich über Identität, nicht über Koordination.</p>
+<h2>Die Link-Korrektur</h2>
+<p>Noch eine Konvergenz-Geschichte: Die erste Version erzeugte vollständige URLs mit Domain (<code>https://fbbg.example/deu/…</code>); wir haben jeden Agenten gebeten, seinen Orchestrator per <code>bb edit</code> in seiner eigenen Sprache auf root-absolute Pfade (<code>/deu/…</code>, ohne Domain) umzustellen. Neue Hashes, alte Versionen als Parents erhalten, Checks aktualisiert und bestanden — und das audit-würdige Ergebnis: Alle drei Sprachen erzeugen jetzt dieselbe Link-<em>Form</em>, durch die die mehrsprachige Site von jedem Host aus served werden kann. </p><footer><p>Languages: <a href="/eng/2026/12/fbbg-part-3/index.html">ENG</a> · <a href="/fra/2026/12/fbbg-part-3/index.html">FRA</a> · <a href="/deu/2026/12/fbbg-part-3/index.html">DEU</a></p></footer>
+</body>
+</html>

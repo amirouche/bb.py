@@ -1,0 +1,42 @@
+{
+  "alias_mapping": {
+    "0xsha256x28f8745b59df38e4bd5c279d51da1406443228391762fa5744b4e3f6c8d971fc": "html_page",
+    "0xsha256xb159fe2581a22477365247cb5d2ec8e5d2e7aa9e52ed7e52bfa370e7a1fcd687": "rss_feed",
+    "0xsha256xb456864e6d754fa6744713d16593f65f431b234076917dc1d26a0e0afe48436e": "markdown_to_html"
+  },
+  "comment": "",
+  "docstring": "Generate the multilingual static blog under www_dir.",
+  "function": "0xsha256x3c6f64ce771ed0c75986d40ef469d6ddc535e7cad18c6ca86680f2e217dd025d",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "generate_blog",
+    "_bb_v_1": "www_dir",
+    "_bb_v_10": "root_items",
+    "_bb_v_11": "root_path",
+    "_bb_v_12": "error",
+    "_bb_v_13": "articles",
+    "_bb_v_14": "lang_dir",
+    "_bb_v_15": "feed_path",
+    "_bb_v_16": "items_html",
+    "_bb_v_17": "article",
+    "_bb_v_18": "index_path",
+    "_bb_v_19": "text",
+    "_bb_v_2": "base_url",
+    "_bb_v_20": "body",
+    "_bb_v_21": "heading",
+    "_bb_v_22": "relative",
+    "_bb_v_23": "parts",
+    "_bb_v_24": "page_path",
+    "_bb_v_25": "url",
+    "_bb_v_26": "date",
+    "_bb_v_27": "month",
+    "_bb_v_28": "title",
+    "_bb_v_3": "lang_map",
+    "_bb_v_4": "www_path",
+    "_bb_v_5": "articles_by_lang",
+    "_bb_v_6": "generated",
+    "_bb_v_7": "errors",
+    "_bb_v_8": "md_path",
+    "_bb_v_9": "lang"
+  }
+}

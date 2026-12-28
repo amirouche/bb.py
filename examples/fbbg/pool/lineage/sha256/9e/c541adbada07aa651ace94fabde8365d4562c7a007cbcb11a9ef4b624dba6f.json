@@ -1,0 +1,15 @@
+{
+  "from": "0xsha256x24a5b23fc5ffa4809c2039b0bc51e6f4990c3c4e6cf2c19510908fcff272bbf4",
+  "function": "0xsha256x6d4171cf72672faf45330b6dd32217665ae8760c6c655afe5e407f6a8d3145e4",
+  "lang": "fra",
+  "mapping": "0xsha256xf84026790db0c9a336fce09e3b2788016887a6c53077cd6cd3840cd9287ae5ed",
+  "name": "check_generation_blog",
+  "relation": "edit",
+  "comment": "",
+  "metadata": {
+    "created": "2026-12-28T18:32:07Z",
+    "name": "amirouche",
+    "email": "azul@amirouche.dev"
+  },
+  "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN78SR+VGpP4HYnIs55VorUlLoz2ESwjQBamK3JFssdv"
+}

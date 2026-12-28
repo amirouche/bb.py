@@ -1,0 +1,16 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Render articles as an RSS 2.0 feed.",
+  "function": "0xsha256x1af094abcd4888a4adba96961114d2f1fbaf076c9fb18b95a4aa157bc1bc349c",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "rss_feed",
+    "_bb_v_1": "items",
+    "_bb_v_2": "channel_title",
+    "_bb_v_3": "channel_link",
+    "_bb_v_4": "out",
+    "_bb_v_5": "item",
+    "_bb_v_6": "date"
+  }
+}

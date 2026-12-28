@@ -1,0 +1,21 @@
+{
+  "alias_mapping": {},
+  "comment": "pied de page article liant chaque billet entre eng/fra/deu",
+  "docstring": "Un mini arbre www en TemporaryDirectory genere pages, flux et index sans erreur.",
+  "function": "0xsha256x108fa4e5d4d8f3a969f76678d53658585985d05a47455cd68bedcd7719e8353c",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_generation_blog",
+    "_bb_v_1": "generer_blog",
+    "_bb_v_10": "page_texte",
+    "_bb_v_11": "contenu",
+    "_bb_v_2": "tmp",
+    "_bb_v_3": "dossier",
+    "_bb_v_4": "resultat",
+    "_bb_v_5": "page",
+    "_bb_v_6": "index_langue",
+    "_bb_v_7": "flux",
+    "_bb_v_8": "racine_index",
+    "_bb_v_9": "chemin"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Lecture et ecriture en UTF-8 explicite : accents sans mojibake, meta charset premier dans head.",
+  "function": "0xsha256xce7b04a32c0fdd173ba1340fcd0653d0c5d961d965d05c16fcd941d4e4aca054",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_utf8_explicite",
+    "_bb_v_1": "generer_blog",
+    "_bb_v_2": "tmp",
+    "_bb_v_3": "dossier",
+    "_bb_v_4": "resultat",
+    "_bb_v_5": "page",
+    "_bb_v_6": "chemin"
+  }
+}

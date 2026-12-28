@@ -1,0 +1,11 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "h1 bis h5 werden Ueberschriften, --- wird hr, leere Bloecke fallen weg, Bloecke mit Newline joined.",
+  "function": "0xsha256xbcf41c33158b73a411359db96afc9bf331a3dda51cb5bd3d316f7995f06e041b",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_ueberschriften_hr_leerzeilen",
+    "_bb_v_1": "markdown_zu_html"
+  }
+}

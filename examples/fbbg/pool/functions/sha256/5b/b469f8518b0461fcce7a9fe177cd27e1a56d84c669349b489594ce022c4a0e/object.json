@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x5bb469f8518b0461fcce7a9fe177cd27e1a56d84c669349b489594ce022c4a0e",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    import tempfile\n    from pathlib import Path\n    with tempfile.TemporaryDirectory() as _bb_v_2:\n        _bb_v_3 = Path(_bb_v_2) / 'eng' / '2026' / '01'\n        _bb_v_3.mkdir(parents=True)\n        (_bb_v_3 / 'casse.md').mkdir()\n        _bb_v_4 = _bb_v_1(_bb_v_2)\n        assert len(_bb_v_4['errors']) == 1\n        assert 'casse.md' in _bb_v_4['errors'][0][0]"
+}

@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "The result is a complete HTML5 document in the given language.",
+  "function": "0xsha256x85f72d5f5d372ef38f4f86f32a9e273bada4c3fe3962753064042c2fa105d1c6",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_document",
+    "_bb_v_1": "func",
+    "_bb_v_2": "page",
+    "_bb_v_3": "other"
+  }
+}

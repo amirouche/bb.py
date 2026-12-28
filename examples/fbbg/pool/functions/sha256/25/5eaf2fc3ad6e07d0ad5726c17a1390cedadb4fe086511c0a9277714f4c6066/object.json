@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x255eaf2fc3ad6e07d0ad5726c17a1390cedadb4fe086511c0a9277714f4c6066",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    import tempfile\n    from pathlib import Path\n    with tempfile.TemporaryDirectory() as _bb_v_2:\n        _bb_v_3 = Path(_bb_v_2) / 'www'\n        (_bb_v_3 / 'deu').mkdir(parents=True)\n        (_bb_v_3 / 'deu' / 'ok.md').write_text('# Ok\\n\\nText', encoding='utf-8')\n        (_bb_v_3 / 'deu' / 'blockiert.md').mkdir()\n        _bb_v_4 = _bb_v_1(str(_bb_v_3), 'https://demo.example')\n        assert len(_bb_v_4['errors']) == 1\n        assert _bb_v_4['errors'][0][0].endswith('blockiert.md')\n        assert (_bb_v_3 / 'deu' / 'index.html').exists()\n        assert (_bb_v_3 / 'deu' / 'feed.rss').exists()"
+}

@@ -1,0 +1,21 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Ein kleiner WWW-Baum wird gebaut: Seite, Feed, Sprachindex, Wurzelindex; errors bleibt leer.",
+  "function": "0xsha256x15579d6b9260e3c89300f71440c5c2a31df837f753b71c53c988d43401a7c76b",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_baut_www_baum",
+    "_bb_v_1": "blog_generieren",
+    "_bb_v_10": "datei",
+    "_bb_v_11": "p",
+    "_bb_v_2": "www",
+    "_bb_v_3": "post",
+    "_bb_v_4": "erg",
+    "_bb_v_5": "dateien",
+    "_bb_v_6": "seite",
+    "_bb_v_7": "feed",
+    "_bb_v_8": "sprach_index",
+    "_bb_v_9": "wurzel_index"
+  }
+}

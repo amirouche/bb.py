@@ -1,0 +1,15 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Fenced code blocks landen als pre/code mit escapetem Inhalt; Platzhalter werden nach der Inline-Verarbeitung ersetzt.",
+  "function": "0xsha256x1ce3672dd60b12b4b39d339f370ec8960c1854dcbc0ced70ebbdd1c48b88c9ec",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_fenced_code_block",
+    "_bb_v_1": "markdown_zu_html",
+    "_bb_v_2": "bt",
+    "_bb_v_3": "fenze",
+    "_bb_v_4": "gemischt",
+    "_bb_v_5": "html"
+  }
+}

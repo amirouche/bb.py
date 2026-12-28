@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xfaf93935863d87b43ffe3e9729d69791fc9a9517bbef79f76b794ca62c4f4703",
+  "normalized_code": "import html\nimport re\n\ndef _bb_v_0(_bb_v_1):\n    _bb_v_2 = []\n\n    def _bb_v_9(_bb_v_8):\n        _bb_v_2.append(_bb_v_8.group(1))\n        return '__CODE_FENCE_' + str(len(_bb_v_2) - 1) + '__'\n    _bb_v_3 = '`' * 3\n    _bb_v_1 = re.sub(_bb_v_3 + '[a-z]*\\n(.*?)\\n' + _bb_v_3, _bb_v_9, _bb_v_1, flags=re.DOTALL)\n    _bb_v_4 = []\n    for _bb_v_5 in _bb_v_1.split('\\n\\n'):\n        if _bb_v_5.strip() == '':\n            continue\n        _bb_v_10 = 0\n        while _bb_v_10 < len(_bb_v_5) and _bb_v_5[_bb_v_10] == '#':\n            _bb_v_10 += 1\n        if 1 <= _bb_v_10 <= 5 and _bb_v_5[_bb_v_10:_bb_v_10 + 1] == ' ':\n            _bb_v_12 = _bb_v_5[_bb_v_10 + 1:]\n            _bb_v_4.append('<h' + str(_bb_v_10) + '>' + _bb_v_12 + '</h' + str(_bb_v_10) + '>')\n        elif _bb_v_5 == '---':\n            _bb_v_4.append('<hr/>')\n        else:\n            _bb_v_13 = html.escape(_bb_v_5.replace('\\n', ' '))\n            _bb_v_13 = re.sub('\\\\*\\\\*(.+?)\\\\*\\\\*', '<strong>\\\\1</strong>', _bb_v_13)\n            _bb_v_13 = re.sub('\\\\*(.+?)\\\\*', '<em>\\\\1</em>', _bb_v_13)\n            _bb_v_13 = re.sub('`([^`]+)`', '<code>\\\\1</code>', _bb_v_13)\n            _bb_v_13 = re.sub('\\\\[([^\\\\]]+)\\\\]\\\\(([^)]+)\\\\)', '<a href=\"\\\\2\">\\\\1</a>', _bb_v_13)\n            _bb_v_4.append('<p>' + _bb_v_13 + '</p>')\n    _bb_v_6 = '\\n'.join(_bb_v_4)\n    for _bb_v_7 in range(len(_bb_v_2)):\n        _bb_v_11 = '__CODE_FENCE_' + str(_bb_v_7) + '__'\n        _bb_v_6 = _bb_v_6.replace(_bb_v_11, '<pre><code>' + html.escape(_bb_v_2[_bb_v_7]) + '</code></pre>')\n    return _bb_v_6",
+  "checks": [
+    "0xsha256xcbcc64c40df28893403561f8792bb557cdf9488db53aff7b2970a7e5cee8a7ec",
+    "0xsha256xd6ff692ae6efb448495971a3a95788db6bc24e57d8e62e9d1d618c9f9ae8cfb8",
+    "0xsha256xfdeabf82307f916821b92427834a601f72000b2b0505db95f3fae2f655a0cc0f"
+  ]
+}

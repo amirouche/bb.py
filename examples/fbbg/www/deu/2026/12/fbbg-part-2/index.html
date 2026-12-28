@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fbbg, Teil 2: die deutsche Implementierung</title>
+<style>
+body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }
+h1 { border-bottom: 2px solid #000; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<h1>fbbg, Teil 2: die deutsche Implementierung</h1>
+<p>Der deutschsprachige Agent bekam die Spezifikation auf Deutsch und schrieb vier Dateien: <code>markdown_zu_html.py</code>, <code>html_seite.py</code>, <code>rss_feed.py</code> und den Orchestrator <code>blog_generieren.py</code>, der die Helfer über <code>import bb</code> und <code>bb.resolve(&quot;markdown_zu_html&quot;)</code> etc. auf Modulebene komponiert.</p>
+<p>Jede Funktion bekam <strong>Checks</strong> — ein Check nimmt die Implementierung als einziges Argument und assertet die Spec — angehängt mit <code>bb edit</code>. Checks sind Teil der Definition, deshalb haben die gecheckten Funktionen neue Hashes; die Versionen davor bleiben als Parent in der Lineage. Finale Hashes: <code>markdown_zu_html</code> <code>0x28168cb1…</code>, <code>html_seite</code> <code>0x215e8e65…</code>, <code>rss_feed</code> <code>0x2b05db52…</code>, <code>blog_generieren</code> <code>0xe04e50c9…</code>.</p>
+<p><code>bb tree 0xe04e50c9…</code> zeigt den Orchestrator mit seinen drei Helfern. <code>bb compile</code> bündelt alle vier in eine ausführbare Datei; auf ein Beispiel <code>www/deu/2026/02/hallo-welt/index.md</code> lieferte sie die Seite (<code>&lt;html lang=&quot;de&quot;&gt;</code>, <code>&lt;h1&gt;Hallo&lt;/h1&gt;</code>, <code>&lt;strong&gt;Test&lt;/strong&gt;</code>), die <code>feed.rss</code>, den Sprachindex und den Wurzelindex.</p>
+<p>Bemerkenswert: der reine Code von <code>html_seite</code> hashte <code>0xdc9eb733…</code> — derselbe Hash, den auch die englischen und französischen Agenten unabhängig erreichten. Drei eigenständige Implementierungen, ein Hash.</p>
+<h2>Die Link-Korrektur</h2>
+<p>Die erste Version gab vollständige URLs aus der Basis-URL aus, etwa <code>https://fbbg.example/deu/2026/12/fbbg-teil-2-implementierungen/index.html</code>. Wir haben jeden Agenten gebeten, seinen Orchestrator so zu ändern, dass jeder Link ein root-absoluter Pfad ist — <code>/deu/2026/12/fbbg-teil-2-implementierungen/index.html</code> — ohne Domain. Jeder hat das mit <code>bb edit</code> in seiner eigenen Sprache gemacht (neuer Hash <code>0x4dcfdcf1…</code> für <code>blog_generieren</code>, Parent <code>0xe04e50c9…</code>): Die Artikel-URL ist jetzt <code>&#x27;/&#x27; + relativer Pfad</code>, der RSS-Kanal-Link <code>&#x27;/&#x27; + sprache + &#x27;/&#x27;</code>, und die Indizes verlinken <code>/deu/</code>-artig. Die Checks wurden aktualisiert (genau diese Form, keine <code>https://</code>-URL in erzeugten Dateien); alle Checks bestanden beim Speichern, und <code>grep</code> auf der neu generierten Site bestätigt es. </p><footer><p>Languages: <a href="/eng/2026/12/fbbg-part-2/index.html">ENG</a> · <a href="/fra/2026/12/fbbg-part-2/index.html">FRA</a> · <a href="/deu/2026/12/fbbg-part-2/index.html">DEU</a></p></footer>
+</body>
+</html>

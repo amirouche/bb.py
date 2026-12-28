@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "RSS 2.0 skeleton with channel title and link, escaped.",
+  "function": "0xsha256x7b0ddc34283da7f1c144ddeed7e3db2ef5ccf1787fa7adf25170ca2e2c30e39c",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_rss_structure",
+    "_bb_v_1": "rss_feed",
+    "_bb_v_2": "feed"
+  }
+}

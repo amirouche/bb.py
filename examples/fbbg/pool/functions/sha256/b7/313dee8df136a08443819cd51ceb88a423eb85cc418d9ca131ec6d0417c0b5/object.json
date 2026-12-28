@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xb7313dee8df136a08443819cd51ceb88a423eb85cc418d9ca131ec6d0417c0b5",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = [{'title': 'Hello & Co', 'url': 'https://demo.example/hello/', 'date': '2026-02-01T12:00:00Z'}]\n    _bb_v_3 = _bb_v_1(_bb_v_2, 'Blog', 'https://demo.example/eng/')\n    assert _bb_v_3.startswith('<?xml')\n    assert '<rss version=\"2.0\"><channel>' in _bb_v_3\n    assert '<title>Blog</title>' in _bb_v_3\n    assert '<link>https://demo.example/eng/</link>' in _bb_v_3\n    assert '<item>' in _bb_v_3\n    assert '<title>Hello &amp; Co</title>' in _bb_v_3\n    assert '<link>https://demo.example/hello/</link>' in _bb_v_3\n    assert '<guid isPermaLink=\"true\">https://demo.example/hello/</guid>' in _bb_v_3\n    assert '<pubDate>Sun, 01 Feb 2026 12:00:00 +0000</pubDate>' in _bb_v_3\n    assert _bb_v_3.rstrip().endswith('</channel></rss>')"
+}

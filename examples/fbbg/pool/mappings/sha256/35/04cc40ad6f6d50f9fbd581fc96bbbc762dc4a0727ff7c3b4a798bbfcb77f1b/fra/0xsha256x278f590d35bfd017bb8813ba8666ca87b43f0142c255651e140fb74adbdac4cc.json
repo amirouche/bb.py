@@ -1,0 +1,16 @@
+{
+  "alias_mapping": {},
+  "comment": "ajout des checks",
+  "docstring": "Construit un document RSS 2.0 pour une liste d'articles.",
+  "function": "0xsha256x3504cc40ad6f6d50f9fbd581fc96bbbc762dc4a0727ff7c3b4a798bbfcb77f1b",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "rss_flux",
+    "_bb_v_1": "articles",
+    "_bb_v_2": "titre_chaine",
+    "_bb_v_3": "lien_chaine",
+    "_bb_v_4": "lignes",
+    "_bb_v_5": "article",
+    "_bb_v_6": "date"
+  }
+}

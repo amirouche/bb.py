@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Ein ISO-String-Datum mit Z wird ueber fromisoformat gelesen, XML-Sonderzeichen werden escapet.",
+  "function": "0xsha256x7892d2a64ca10239a5d4898fef6ad2d5f8f1185a22b0721a7093f5915f8f2bb7",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_rss_iso_datum_und_escaping",
+    "_bb_v_1": "rss_feed",
+    "_bb_v_2": "feed"
+  }
+}

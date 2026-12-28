@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xd0d141a8c7275133c51c5306097e62b197ca6d8dffffc69c3313e1334a2f0c37",
+  "normalized_code": "import html\nimport re\n\ndef _bb_v_0(_bb_v_1):\n    _bb_v_2 = []\n    for _bb_v_3 in _bb_v_1.split('\\n\\n'):\n        if _bb_v_3.strip() == '':\n            continue\n        if _bb_v_3 == '---':\n            _bb_v_2.append('<hr/>')\n            continue\n        _bb_v_4 = 0\n        for _bb_v_5 in _bb_v_3:\n            if _bb_v_5 == '#':\n                _bb_v_4 = _bb_v_4 + 1\n            else:\n                break\n        if 1 <= _bb_v_4 <= 5 and len(_bb_v_3) > _bb_v_4 and (_bb_v_3[_bb_v_4] == ' '):\n            _bb_v_7 = _bb_v_3[_bb_v_4 + 1:]\n            _bb_v_2.append('<h' + str(_bb_v_4) + '>' + _bb_v_7 + '</h' + str(_bb_v_4) + '>')\n            continue\n        _bb_v_6 = _bb_v_3.replace('\\n', ' ')\n        _bb_v_6 = html.escape(_bb_v_6)\n        _bb_v_6 = re.sub('\\\\*\\\\*(.+?)\\\\*\\\\*', '<strong>\\\\1</strong>', _bb_v_6)\n        _bb_v_6 = re.sub('\\\\*(.+?)\\\\*', '<em>\\\\1</em>', _bb_v_6)\n        _bb_v_6 = re.sub('`([^`]+)`', '<code>\\\\1</code>', _bb_v_6)\n        _bb_v_6 = re.sub('\\\\[([^\\\\]]+)\\\\]\\\\(([^)]+)\\\\)', '<a href=\"\\\\2\">\\\\1</a>', _bb_v_6)\n        _bb_v_2.append('<p>' + _bb_v_6 + '</p>')\n    return '\\n'.join(_bb_v_2)",
+  "checks": [
+    "0xsha256x4889a9b85c1682064c95ea1d998023798d5a27e243696e848ea3a8377a799687",
+    "0xsha256x520cef7d7294dc60bd36b0635aec2c724881246e7ec6b9da8582750df6f2111f"
+  ]
+}

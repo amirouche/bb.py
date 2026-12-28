@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Newlines im Absatz werden zu Leerzeichen, HTML wird escapet, dann greifen die Inline-Regeln.",
+  "function": "0xsha256x6c12f9df8e000532ba644bf2a182f845c170ecb838d6ff5a5b3b3f2c0677745a",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_absatz_inline_escaping",
+    "_bb_v_1": "markdown_zu_html",
+    "_bb_v_2": "html"
+  }
+}

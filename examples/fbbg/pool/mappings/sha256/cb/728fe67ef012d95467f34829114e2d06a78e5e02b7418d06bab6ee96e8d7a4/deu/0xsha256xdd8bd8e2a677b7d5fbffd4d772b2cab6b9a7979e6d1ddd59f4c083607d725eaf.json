@@ -1,0 +1,12 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Exakter HTML5-Aufbau: Doctype, lang-Attribut, charset, title, body.",
+  "function": "0xsha256xcb728fe67ef012d95467f34829114e2d06a78e5e02b7418d06bab6ee96e8d7a4",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "check_dokument_geruest",
+    "_bb_v_1": "html_seite",
+    "_bb_v_2": "seite"
+  }
+}

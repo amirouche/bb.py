@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256x7d39eb1f1c48267e3936e40406c78793164ff5f069d066b179c5f2908882e066",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    assert '<strong>b</strong>' in _bb_v_1('**b**')\n    assert '<em>x</em>' in _bb_v_1('*x*')\n    assert '<code>x</code>' in _bb_v_1('`x`')\n    assert '<a href=\"https://example.com\">t</a>' in _bb_v_1('[t](https://example.com)')\n    assert '&lt;tag&gt;' in _bb_v_1('<tag>')"
+}

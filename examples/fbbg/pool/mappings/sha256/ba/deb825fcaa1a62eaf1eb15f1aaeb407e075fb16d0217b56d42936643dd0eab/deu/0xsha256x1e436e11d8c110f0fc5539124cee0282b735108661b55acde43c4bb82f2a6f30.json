@@ -1,0 +1,42 @@
+{
+  "alias_mapping": {
+    "0xsha256x22d98ae225ebda7a98c1bc1638ba13bbd85db16124ee82d08541572db111a393": "markdown_zu_html",
+    "0xsha256x6bcdaff7834120576243e9804a6b0b7fbe596b2ebcc519305c5a737eec8ab9b4": "rss_feed",
+    "0xsha256xdc9eb73388d9c3fcd5487f156c13f8e3d71dc7212b972a4d885e6fe0427442d8": "html_seite"
+  },
+  "comment": "",
+  "docstring": "Generiert den mehrsprachigen statischen Blog aus Markdown-Dateien.",
+  "function": "0xsha256xbadeb825fcaa1a62eaf1eb15f1aaeb407e075fb16d0217b56d42936643dd0eab",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "blog_generieren",
+    "_bb_v_1": "www_verzeichnis",
+    "_bb_v_10": "sprach_liste",
+    "_bb_v_11": "wurzel_index",
+    "_bb_v_12": "fehler",
+    "_bb_v_13": "artikel",
+    "_bb_v_14": "sprach_verzeichnis",
+    "_bb_v_15": "feed_datei",
+    "_bb_v_16": "eintrag_liste",
+    "_bb_v_17": "eintrag",
+    "_bb_v_18": "index_datei",
+    "_bb_v_19": "text",
+    "_bb_v_2": "basis_url",
+    "_bb_v_20": "koerper",
+    "_bb_v_21": "titel",
+    "_bb_v_22": "h1",
+    "_bb_v_23": "relativ",
+    "_bb_v_24": "html_datei",
+    "_bb_v_25": "jahr",
+    "_bb_v_26": "monat",
+    "_bb_v_27": "datum",
+    "_bb_v_28": "a",
+    "_bb_v_3": "sprach_map",
+    "_bb_v_4": "artikel_nach_sprache",
+    "_bb_v_5": "generated",
+    "_bb_v_6": "errors",
+    "_bb_v_7": "wurzel",
+    "_bb_v_8": "md_datei",
+    "_bb_v_9": "sprache"
+  }
+}

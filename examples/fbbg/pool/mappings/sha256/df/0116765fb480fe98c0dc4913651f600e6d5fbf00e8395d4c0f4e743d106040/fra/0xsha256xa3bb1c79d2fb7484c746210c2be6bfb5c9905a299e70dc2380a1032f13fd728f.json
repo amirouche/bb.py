@@ -1,0 +1,13 @@
+{
+  "alias_mapping": {},
+  "comment": "ajout des checks",
+  "docstring": "",
+  "function": "0xsha256xdf0116765fb480fe98c0dc4913651f600e6d5fbf00e8395d4c0f4e743d106040",
+  "lang": "fra",
+  "name_mapping": {
+    "_bb_v_0": "check_flux_rss",
+    "_bb_v_1": "func",
+    "_bb_v_2": "articles",
+    "_bb_v_3": "flux"
+  }
+}

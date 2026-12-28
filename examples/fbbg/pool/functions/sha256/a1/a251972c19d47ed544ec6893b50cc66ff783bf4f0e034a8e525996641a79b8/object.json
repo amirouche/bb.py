@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "hash": "0xsha256xa1a251972c19d47ed544ec6893b50cc66ff783bf4f0e034a8e525996641a79b8",
+  "normalized_code": "def _bb_v_0(_bb_v_1):\n    _bb_v_2 = _bb_v_1([], 'A & B', 'https://x/')\n    assert _bb_v_2.startswith('<?xml version=\"1.0\" encoding=\"UTF-8\"?>')\n    assert '<rss version=\"2.0\">' in _bb_v_2\n    assert '<channel>' in _bb_v_2 and _bb_v_2.rstrip().endswith('</channel>\\n</rss>') or _bb_v_2.rstrip().endswith('</rss>')\n    assert '<title>A &amp; B</title>' in _bb_v_2\n    assert '<link>https://x/</link>' in _bb_v_2"
+}

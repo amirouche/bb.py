@@ -1,0 +1,15 @@
+{
+  "from": "0xsha256x6320ec660bc9f67f57a718af7c4d0201774c531957a40a769559e1bd54899a01",
+  "function": "0xsha256xd0d141a8c7275133c51c5306097e62b197ca6d8dffffc69c3313e1334a2f0c37",
+  "lang": "fra",
+  "mapping": "0xsha256x82f6cfe1fa42bc583fd3628575c59c66c91077a015455b156c4763c15c29e3f8",
+  "name": "markdown_vers_html",
+  "relation": "edit",
+  "comment": "ajout des checks",
+  "metadata": {
+    "created": "2026-12-28T10:57:57Z",
+    "name": "amirouche",
+    "email": "azul@amirouche.dev"
+  },
+  "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN78SR+VGpP4HYnIs55VorUlLoz2ESwjQBamK3JFssdv"
+}

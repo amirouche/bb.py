@@ -1,0 +1,20 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "A tiny www tree becomes pages, a feed, language indexes and a root index.",
+  "function": "0xsha256x7beb6e7a5524fdbcb4af91f57ab8af7c26a4b35747e31dc2b2bab4136a670ab8",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_builds_blog",
+    "_bb_v_1": "func",
+    "_bb_v_10": "root",
+    "_bb_v_2": "tmp",
+    "_bb_v_3": "www",
+    "_bb_v_4": "post_dir",
+    "_bb_v_5": "nl",
+    "_bb_v_6": "result",
+    "_bb_v_7": "page",
+    "_bb_v_8": "feed",
+    "_bb_v_9": "index"
+  }
+}

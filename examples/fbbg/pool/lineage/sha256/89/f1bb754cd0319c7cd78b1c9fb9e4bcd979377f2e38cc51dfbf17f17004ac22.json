@@ -1,0 +1,20 @@
+{
+  "from": "0xsha256xc3cb16b4b13b6a523086080b25bb611335e23b84e41947e61fd886702480b3bd",
+  "function": "0xsha256x6bb0e41843c8337947b7f8508dd05a4e17cdd1756284d8b0f80d190a34145819",
+  "lang": "deu",
+  "mapping": "0xsha256x83ce5a25b5cfa824050800f38188577a3534b1dc9d000ed9dd08d4e679d14ad1",
+  "name": "blog_generieren",
+  "relation": "edit",
+  "comment": "Artikel-Footer verlinkt jeden Beitrag über eng/fra/deu",
+  "metadata": {
+    "created": "2026-12-28T18:54:31Z",
+    "name": "amirouche",
+    "email": "azul@amirouche.dev"
+  },
+  "follows": {
+    "0xsha256x61313fdaa5e817589a6fbde54832835faca9953f93764a63d724fbc8d1a6d791": "0xsha256xfdd0efa73a82954171fd7bb37c87804aa6c9fcfe25c9f6f62325e0cd420d0816",
+    "0xsha256xd0daa1f2068450d56721b02f48d48b3b5877ab665e8c84ef49d2e2fcadbf2edc": "0xsha256x9e772e8535e6c5203a3bd4cb4cd5e25e17824fd769e2f71a019a02701bad9d84",
+    "0xsha256xe0953ed73570edff76914e44ec893ef54989427c890f34fada8d264e7859db46": "0xsha256xffc2c922ba39fbe1968335c0a1056b9b3668c139045fee1bdb78b9d5f8b5beec"
+  },
+  "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN78SR+VGpP4HYnIs55VorUlLoz2ESwjQBamK3JFssdv"
+}

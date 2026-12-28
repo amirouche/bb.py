@@ -1,0 +1,16 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "Erzeugt ein RSS-2.0-Dokument aus einer Liste von Artikeln mit title, url und date.",
+  "function": "0xsha256x6bcdaff7834120576243e9804a6b0b7fbe596b2ebcc519305c5a737eec8ab9b4",
+  "lang": "deu",
+  "name_mapping": {
+    "_bb_v_0": "rss_feed",
+    "_bb_v_1": "artikel",
+    "_bb_v_2": "kanal_titel",
+    "_bb_v_3": "kanal_link",
+    "_bb_v_4": "zeilen",
+    "_bb_v_5": "eintrag",
+    "_bb_v_6": "datum"
+  }
+}

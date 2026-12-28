@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fbbg, part 7: one markdown converter, three implementations</title>
+<style>
+body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; line-height: 1.6; }
+h1 { border-bottom: 2px solid #000; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<h1>fbbg, part 7: one markdown converter, three implementations</h1>
+<p>The spec was identical for all three builders; only the language differed. This post compares the three markdown-to-HTML converters in the pool — same job, different code — by hash, checks, complexity and semantics. (In the code excerpts below, <code>···</code> stands for three backticks, masked so it does not close this post&#x27;s own code fence.)</p>
+<h2>Hashes, checks, complexity</h2>
+<p>1. <strong>eng</strong> — <code>markdown_to_html</code>, hash <code>0xsha256xfaf93935863d87b43ffe3e9729d69791fc9a9517bbef79f76b794ca62c4f4703</code>, 3 checks, 359 nodes / 8 branches</p>
+<p>2. <strong>fra</strong> — <code>markdown_vers_html</code>, hash <code>0xsha256x2afd6f16dca1bf496bacc7e1b7f27b89b215bcb3ebaf644d98fa1d1c2f0bddd7</code>, 3 checks, 319 nodes / 5 branches</p>
+<p>3. <strong>deu</strong> — <code>markdown_zu_html</code>, hash <code>0xsha256xd0daa1f2068450d56721b02f48d48b3b5877ab665e8c84ef49d2e2fcadbf2edc</code>, 4 checks, 323 nodes / 5 branches</p>
+<p>The checks are part of each function&#x27;s hash, which is why three near-identical converters have three different hashes. <code>bb audit</code> scores the two English versions (before/after checks) at 53% structure; the cross-language versions share 7/7 words.</p>
+<p>Complexity output (<code>bb tree --complexity --checks</code>):</p>
+<p><pre><code>$ bb tree 0xfaf93935 --complexity --checks   # eng
+markdown_to_html  [nodes 359, branches 8, depth 3, uses 0]
+├── check_inline_and_escape  [nodes 20, branches 0, depth 0, uses 0]  (check)
+├── check_fenced_code  [nodes 72, branches 1, depth 0, uses 0]  (check)
+└── check_headings_and_hr  [nodes 36, branches 0, depth 0, uses 0]  (check)
+
+Functions: 4
+Longest chain: 1
+Nodes: 487
+Branches: 9
+Largest:
+  markdown_to_html  nodes 359, branches 8  0xsha256xfaf93935863d87b43ffe3e9729d69791fc9a9517bbef79f76b794ca62c4f4703
+  check_fenced_code  nodes 72, branches 1  0xsha256xd6ff692ae6efb448495971a3a95788db6bc24e57d8e62e9d1d618c9f9ae8cfb8
+  check_headings_and_hr  nodes 36, branches 0  0xsha256xfdeabf82307f916821b92427834a601f72000b2b0505db95f3fae2f655a0cc0f
+  check_inline_and_escape  nodes 20, branches 0  0xsha256xcbcc64c40df28893403561f8792bb557cdf9488db53aff7b2970a7e5cee8a7ec
+
+$ bb tree 0x2afd6f16 --complexity --checks   # fra
+markdown_vers_html  [nodes 319, branches 5, depth 3, uses 0]
+├── check_bloc_fence  [nodes 37, branches 0, depth 0, uses 0]  (check)
+├── check_entetes_hr_et_blocs  [nodes 44, branches 0, depth 0, uses 0]  (check)
+└── check_inline_et_echappement  [nodes 41, branches 0, depth 0, uses 0]  (check)
+
+Functions: 4
+Longest chain: 1
+Nodes: 441
+Branches: 5
+Largest:
+  markdown_vers_html  nodes 319, branches 5  0xsha256x2afd6f16dca1bf496bacc7e1b7f27b89b215bcb3ebaf644d98fa1d1c2f0bddd7
+  check_entetes_hr_et_blocs  nodes 44, branches 0  0xsha256x49c684f33388f0542c62a48025517ed26fbe31ae516c1bbbb1691dc72cf64ea9
+  check_inline_et_echappement  nodes 41, branches 0  0xsha256xba762b6a9b2ed99016be85864da2849662bf08709d27005475c7ee6771bcb086
+  check_bloc_fence  nodes 37, branches 0  0xsha256x19e66bd74815b9655be345b35804400f6d6fc0b328d8c7bc869fcf0a461810e5
+
+$ bb tree 0xd0daa1f2 --complexity --checks   # deu
+markdown_zu_html  [nodes 323, branches 5, depth 3, uses 0]
+├── check_fenced_code_block  [nodes 79, branches 0, depth 0, uses 0]  (check)
+├── check_absatz_inline_escaping  [nodes 17, branches 0, depth 0, uses 0]  (check)
+├── check_ueberschriften_hr_leerzeilen  [nodes 52, branches 0, depth 0, uses 0]  (check)
+└── check_utf8_durchgereicht  [nodes 31, branches 0, depth 0, uses 0]  (check)
+
+Functions: 5
+Longest chain: 1
+Nodes: 502
+Branches: 5
+Largest:
+  markdown_zu_html  nodes 323, branches 5  0xsha256xd0daa1f2068450d56721b02f48d48b3b5877ab665e8c84ef49d2e2fcadbf2edc
+  check_fenced_code_block  nodes 79, branches 0  0xsha256x1ce3672dd60b12b4b39d339f370ec8960c1854dcbc0ced70ebbdd1c48b88c9ec
+  check_ueberschriften_hr_leerzeilen  nodes 52, branches 0  0xsha256xbcf41c33158b73a411359db96afc9bf331a3dda51cb5bd3d316f7995f06e041b
+  check_utf8_durchgereicht  nodes 31, branches 0  0xsha256xf53164205180556a8ce0d8ae8135683fa6132816d9038df2d3d2b80949fee68f
+  check_absatz_inline_escaping  nodes 17, branches 0  0xsha256x6c12f9df8e000532ba644bf2a182f845c170ecb838d6ff5a5b3b3f2c0677745a
+</code></pre></p>
+<h2>Sources (`bb show`)</h2>
+<h3>eng — `bb show 0xfaf93935@eng`</h3>
+<p><pre><code># bb: mapping 0xsha256xb823a39fc619... signed: trusted (azul@amirouche.dev)
+# bb: step 0xsha256xbf587e8d1030... signed: trusted (azul@amirouche.dev)
+import html
+import re
+
+def markdown_to_html(text):
+    &quot;&quot;&quot;Convert a markdown text into an HTML fragment, with fenced code blocks.&quot;&quot;&quot;
+    fences = []
+
+    def store(match):
+        fences.append(match.group(1))
+        return &#x27;__CODE_FENCE_&#x27; + str(len(fences) - 1) + &#x27;__&#x27;
+    fence = &#x27;`&#x27; * 3
+    text = re.sub(fence + &quot;&quot;&quot;[a-z]*
+(.*?)
+&quot;&quot;&quot; + fence, store, text, flags=re.DOTALL)
+    rendered = []
+    for block in text.split(&#x27;\n\n&#x27;):
+        if block.strip() == &#x27;&#x27;:
+            continue
+        marks = 0
+        while marks &lt; len(block) and block[marks] == &#x27;#&#x27;:
+            marks += 1
+        if 1 &lt;= marks &lt;= 5 and block[marks:marks + 1] == &#x27; &#x27;:
+            inner = block[marks + 1:]
+            rendered.append(&#x27;&lt;h&#x27; + str(marks) + &#x27;&gt;&#x27; + inner + &#x27;&lt;/h&#x27; + str(marks) + &#x27;&gt;&#x27;)
+        elif block == &#x27;---&#x27;:
+            rendered.append(&#x27;&lt;hr/&gt;&#x27;)
+        else:
+            chunk = html.escape(block.replace(&#x27;\n&#x27;, &#x27; &#x27;))
+            chunk = re.sub(&#x27;\\*\\*(.+?)\\*\\*&#x27;, &#x27;&lt;strong&gt;\\1&lt;/strong&gt;&#x27;, chunk)
+            chunk = re.sub(&#x27;\\*(.+?)\\*&#x27;, &#x27;&lt;em&gt;\\1&lt;/em&gt;&#x27;, chunk)
+            chunk = re.sub(&#x27;`([^`]+)`&#x27;, &#x27;&lt;code&gt;\\1&lt;/code&gt;&#x27;, chunk)
+            chunk = re.sub(&#x27;\\[([^\\]]+)\\]\\(([^)]+)\\)&#x27;, &#x27;&lt;a href=&quot;\\2&quot;&gt;\\1&lt;/a&gt;&#x27;, chunk)
+            rendered.append(&#x27;&lt;p&gt;&#x27; + chunk + &#x27;&lt;/p&gt;&#x27;)
+    result = &#x27;\n&#x27;.join(rendered)
+    for index in range(len(fences)):
+        placeholder = &#x27;__CODE_FENCE_&#x27; + str(index) + &#x27;__&#x27;
+        result = result.replace(
+            placeholder,
+            &#x27;&lt;pre&gt;&lt;code&gt;&#x27; + html.escape(fences[index]) + &#x27;&lt;/code&gt;&lt;/pre&gt;&#x27;,
+        )
+    return result
+</code></pre></p>
+<h3>fra — `bb show 0x2afd6f16@fra`</h3>
+<p><pre><code># bb: mapping 0xsha256x8da4fd462218... signed: trusted (azul@amirouche.dev)
+# bb: step 0xsha256x6edd5ddc1b4e... signed: trusted (azul@amirouche.dev)
+import html
+import re
+
+def markdown_vers_html(texte):
+    &quot;&quot;&quot;Convertit un fragment de markdown en un fragment HTML, blocs fence compris.&quot;&quot;&quot;
+    codes = []
+
+    def store(correspondance):
+        codes.append(correspondance.group(1))
+        return &#x27;__CODE_FENCE_&#x27; + str(len(codes) - 1) + &#x27;__&#x27;
+    texte_propre = re.sub(&quot;&quot;&quot;···[a-z]*
+(.*?)
+···&quot;&quot;&quot;, store, texte, flags=re.DOTALL)
+    blocs = []
+    for bloc in texte_propre.split(&#x27;\n\n&#x27;):
+        if not bloc.strip():
+            continue
+        entete = re.match(&#x27;(#{1,5}) (.*)&#x27;, bloc, re.DOTALL)
+        if entete:
+            niveau = len(entete.group(1))
+            contenu = entete.group(2).replace(&#x27;\n&#x27;, &#x27; &#x27;)
+            blocs.append(&#x27;&lt;h&#x27; + str(niveau) + &#x27;&gt;&#x27; + contenu + &#x27;&lt;/h&#x27; + str(niveau) + &#x27;&gt;&#x27;)
+        elif bloc == &#x27;---&#x27;:
+            blocs.append(&#x27;&lt;hr/&gt;&#x27;)
+        else:
+            ligne = bloc.replace(&#x27;\n&#x27;, &#x27; &#x27;)
+            echappe = html.escape(ligne)
+            echappe = re.sub(&#x27;\\*\\*(.+?)\\*\\*&#x27;, &#x27;&lt;strong&gt;\\1&lt;/strong&gt;&#x27;, echappe)
+            echappe = re.sub(&#x27;\\*(.+?)\\*&#x27;, &#x27;&lt;em&gt;\\1&lt;/em&gt;&#x27;, echappe)
+            echappe = re.sub(&#x27;`(.+?)`&#x27;, &#x27;&lt;code&gt;\\1&lt;/code&gt;&#x27;, echappe)
+            echappe = re.sub(&#x27;\\[([^\\]]+)\\]\\(([^)]+)\\)&#x27;, &#x27;&lt;a href=&quot;\\2&quot;&gt;\\1&lt;/a&gt;&#x27;, echappe)
+            blocs.append(&#x27;&lt;p&gt;&#x27; + echappe + &#x27;&lt;/p&gt;&#x27;)
+    resultat = &#x27;\n&#x27;.join(blocs)
+    for i in range(len(codes)):
+        resultat = resultat.replace(
+            &#x27;__CODE_FENCE_&#x27; + str(i) + &#x27;__&#x27;,
+            &#x27;&lt;pre&gt;&lt;code&gt;&#x27; + html.escape(codes[i]) + &#x27;&lt;/code&gt;&lt;/pre&gt;&#x27;,
+        )
+    return resultat
+</code></pre></p>
+<h3>deu — `bb show 0xd0daa1f2@deu`</h3>
+<p><pre><code># bb: mapping 0xsha256x7bb531c72b64... signed: trusted (azul@amirouche.dev)
+# bb: step 0xsha256x9e772e8535e6... signed: trusted (azul@amirouche.dev)
+from html import escape
+import re
+
+def markdown_zu_html(text):
+    &quot;&quot;&quot;Wandelt Markdown in ein HTML-Fragment um: Bloecke an doppelten Newlines, Ueberschriften, hr, Absaetze mit Inline-Regeln und fenced code blocks.&quot;&quot;&quot;
+    code_fetzen = []
+
+    def store(match):
+        code_fetzen.append(match.group(1))
+        return &#x27;__CODE_FENCE_&#x27; + str(len(code_fetzen) - 1) + &#x27;__&#x27;
+    text = re.sub(chr(96) * 3 + &quot;&quot;&quot;[a-z]*
+(.*?)
+&quot;&quot;&quot; + chr(96) * 3, store, text, flags=re.DOTALL)
+    teile = []
+    for block in text.split(&#x27;\n\n&#x27;):
+        if not block.strip():
+            continue
+        ueberschrift = re.match(&#x27;^(#{1,5}) (.*)$&#x27;, block, re.DOTALL)
+        if ueberschrift:
+            stufe = len(ueberschrift.group(1))
+            teile.append(&#x27;&lt;h&#x27; + str(stufe) + &#x27;&gt;&#x27; + ueberschrift.group(2) + &#x27;&lt;/h&#x27; + str(stufe) + &#x27;&gt;&#x27;)
+        elif block == &#x27;---&#x27;:
+            teile.append(&#x27;&lt;hr/&gt;&#x27;)
+        else:
+            flach = block.replace(&#x27;\n&#x27;, &#x27; &#x27;)
+            sicher = escape(flach)
+            sicher = re.sub(&#x27;\\*\\*(.+?)\\*\\*&#x27;, &#x27;&lt;strong&gt;\\1&lt;/strong&gt;&#x27;, sicher)
+            sicher = re.sub(&#x27;\\*(.+?)\\*&#x27;, &#x27;&lt;em&gt;\\1&lt;/em&gt;&#x27;, sicher)
+            sicher = re.sub(&#x27;`([^`]+)`&#x27;, &#x27;&lt;code&gt;\\1&lt;/code&gt;&#x27;, sicher)
+            sicher = re.sub(&#x27;\\[([^\\]]+)\\]\\(([^)]+)\\)&#x27;, &#x27;&lt;a href=&quot;\\2&quot;&gt;\\1&lt;/a&gt;&#x27;, sicher)
+            teile.append(&#x27;&lt;p&gt;&#x27; + sicher + &#x27;&lt;/p&gt;&#x27;)
+    html = &#x27;\n&#x27;.join(teile)
+    for i in range(len(code_fetzen)):
+        html = html.replace(
+            &#x27;__CODE_FENCE_&#x27; + str(i) + &#x27;__&#x27;,
+            &#x27;&lt;pre&gt;&lt;code&gt;&#x27; + escape(code_fetzen[i]) + &#x27;&lt;/code&gt;&lt;/pre&gt;&#x27;,
+        )
+    return html
+</code></pre></p>
+<h2>Semantic differences</h2>
+<p>- <strong>Heading detection.</strong> eng counts leading <code>#</code> in a <code>while</code> loop and requires a space after, keeping newlines inside the heading text; fra uses a regex match on <code>(#{1,5}) (.<em>)</code> and flattens newlines in the heading; deu anchors the pattern with <code>^...$</code> and DOTALL, so the whole block must match. Same rule, three different parsers — hence 319-359 nodes and 5-8 branches. - <strong>Inline code pattern.</strong> eng matches a code span without backticks inside, fra/deu match any content lazily. Escaping happens before the inline substitutions in all three, so <code>&lt;</code> in code becomes <code>&amp;lt;</code> correctly everywhere. - <strong>Fence pattern literal.</strong> eng builds the fence as <code>&#x27;</code>&#x27; </em> 3<code> and deu as </code>chr(96) <em> 3<code> — both avoid a literal triple backtick in the source because bb re-renders edit drafts; fra wrote the literal </code>···<code> inside a triple-quoted string, which parsed fine but needed care on re-edit. - <strong>Imports/naming.</strong> deu imports </code>escape<code> directly and then uses </code>html<code> as a </em>variable* name for the result (shadowing); eng/fra </code>import html<code> and call </code>html.escape`. Same semantics, different surface. - <strong>Checks.</strong> each language pins its own checks (eng: fenced code, headings/hr, inline/escape; fra: same three; deu: those plus a UTF-8 passthrough check) — 3 checks eng/fra, 4 deu.</p>
+<p>Same content, same behavior on the posts — three hashes, three language mappings, one pool. Convergence in behavior, divergence in code, exactly what the audit reports. </p><footer><p>Languages: <a href="/eng/2026/12/fbbg-part-7/index.html">ENG</a> · <a href="/fra/2026/12/fbbg-part-7/index.html">FRA</a> · <a href="/deu/2026/12/fbbg-part-7/index.html">DEU</a></p></footer>
+</body>
+</html>

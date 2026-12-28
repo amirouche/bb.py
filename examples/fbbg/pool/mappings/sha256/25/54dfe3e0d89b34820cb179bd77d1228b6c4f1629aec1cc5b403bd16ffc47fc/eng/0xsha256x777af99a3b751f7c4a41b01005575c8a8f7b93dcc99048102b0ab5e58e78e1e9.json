@@ -1,0 +1,21 @@
+{
+  "alias_mapping": {},
+  "comment": "",
+  "docstring": "A tiny www tree builds page, feed and indexes with no errors.",
+  "function": "0xsha256x2554dfe3e0d89b34820cb179bd77d1228b6c4f1629aec1cc5b403bd16ffc47fc",
+  "lang": "eng",
+  "name_mapping": {
+    "_bb_v_0": "check_generates_site",
+    "_bb_v_1": "generate_blog",
+    "_bb_v_10": "root",
+    "_bb_v_11": "p",
+    "_bb_v_2": "tmp",
+    "_bb_v_3": "www",
+    "_bb_v_4": "post",
+    "_bb_v_5": "result",
+    "_bb_v_6": "files",
+    "_bb_v_7": "page",
+    "_bb_v_8": "feed",
+    "_bb_v_9": "index"
+  }
+}
