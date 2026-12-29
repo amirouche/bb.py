@@ -39,7 +39,7 @@ def test_a_command_takes_only_the_arguments_it_is_written_to_take(command, capsy
         parsed_command, arguments, options = parse(count)
         assert (parsed_command, arguments, options) == (command, [f'arg{n}' for n in range(count)], {})
 
-    if fewest and command != ('translate',):
+    if fewest and command not in (('translate',), ('caller',)):
         with pytest.raises(SystemExit) as raised:
             parse(fewest - 1)
         assert raised.value.code == 1
@@ -69,12 +69,12 @@ def test_a_short_option_is_refused_with_the_long_one_to_write(short, written, ca
     assert capsys.readouterr().err == f'Error: there is no {short}: write {written}\nSee: bb --help\n'
 
 
-@pytest.mark.parametrize(('argv', 'message'), [
-    (['translate'], 'the function is missing'),
-    (['translate', 'nosuch@fra'], 'the target language is missing'),
+@pytest.mark.parametrize(('argv', 'message', 'written'), [
+    (['translate'], 'the function is missing', 'bb translate NAME@LANG TARGET'), (['caller'], 'the function is missing', 'bb caller FUNCTION'),
+    (['translate', 'nosuch@fra'], 'the target language is missing', 'bb translate NAME@LANG TARGET'),
 ])
-def test_translate_names_what_is_missing(argv, message, capsys):
+def test_translate_and_caller_name_what_is_missing(argv, message, written, capsys):
     with pytest.raises(SystemExit) as raised:
         bb.cli_parse(argv)
     assert raised.value.code == 1
-    assert capsys.readouterr().err == f'Error: bb translate: {message}, written: bb translate NAME@LANG TARGET\nSee: bb --help\n'
+    assert capsys.readouterr().err == f'Error: bb {argv[0]}: {message}, written: {written}\nSee: bb --help\n'
