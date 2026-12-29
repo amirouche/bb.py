@@ -1,3 +1,21 @@
+# AGENTS.md
+
+## Running the tests
+
+Always run the suite in parallel with pytest-xdist:
+
+    uv run pytest -n auto
+
+Scope a run with a path or a keyword, still with `-n auto`:
+
+    uv run pytest -n auto tests/test_webui.py
+    uv run pytest -n auto -k "resolve"
+
+`uv run` puts the venv's `bin` on PATH, which the transcript tests need (`bb` must be
+runnable from the shell); see CONTRIBUTING.md for the rest of the workflow.
+
+---
+
 # CLAUDE.md - AI Assistant Guide for Beyond Babel
 
 For practical development workflows (running tests, adding commands, writing transcripts), see **CONTRIBUTING.md**.
