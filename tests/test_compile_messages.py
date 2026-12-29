@@ -88,7 +88,7 @@ def test_debug_mode_needs_a_language_and_says_which_functions_have_no_language_a
     with pytest.raises(ValueError, match='^debug_mode requires lang parameter$'):
         bb.compile_generate_python(func, None, debug_mode=True)
 
-    for path in (bb.storage_mapping_directory(func) / 'eng').glob('*.json'):
+    for path in (bb.storage_mapping_directory(func) / 'eng').glob('*/*/mapping.json'):
         path.unlink()
     bb.storage_cache_clear()
     with pytest.raises(ValueError) as refused:
@@ -170,12 +170,9 @@ def test_imports_stand_in_the_way_of_a_function_of_the_same_name(tmp_path):
 
 
 def test_an_object_that_does_not_match_its_hash_is_not_compiled(tmp_path):
-    import json
     pool, hashes = tree(tmp_path)
-    path = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(hashes['money']) / 'object.json'
-    data = json.loads(path.read_text(encoding='utf-8'))
-    data['normalized_code'] += '\n'
-    path.write_text(json.dumps(data), encoding='utf-8')
+    path = tmp_path / 'bb' / bb.hash_path(hashes['money']) / 'function.py'
+    path.write_text(path.read_text(encoding='utf-8') + '\n', encoding='utf-8')
 
     done, out = compiled(pool, tmp_path, 'app@eng')
 

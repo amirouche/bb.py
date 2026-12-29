@@ -52,7 +52,7 @@ def test_a_name_whose_mapping_is_missing_is_left_and_the_others_still_move(mock_
     french = bb.mapping_save(old, 'fra', 'Fr.', {'_bb_v_0': 'un', '_bb_v_1': 'n'}, {})
     bb.lineage_save(None, old, 'fra', french, 'add', metadata=dated(2))
     new, _, _ = make(code(2))
-    [path] = (bb.storage_mapping_directory(old) / 'fra').glob('*.json')
+    [path] = (bb.storage_mapping_directory(old) / 'fra').glob('*/*/mapping.json')
     path.unlink()
     bb.storage_cache_clear()
 

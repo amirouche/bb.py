@@ -129,12 +129,12 @@ def test_show_ambiguous_prefix_cli(tmp_path):
     # Manually seed two functions sharing the prefix 'abcdef' in the pool
     h1 = bb.hash_format_id('abcdef' + '1' * 58)
     h2 = bb.hash_format_id('abcdef' + '2' * 58)
-    func_dir1 = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(h1)
-    func_dir2 = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(h2)
+    func_dir1 = tmp_path / 'bb' / bb.hash_path(h1)
+    func_dir2 = tmp_path / 'bb' / bb.hash_path(h2)
     func_dir1.mkdir(parents=True, exist_ok=True)
     func_dir2.mkdir(parents=True, exist_ok=True)
-    (func_dir1 / 'object.json').write_text('{}', encoding='utf-8')
-    (func_dir2 / 'object.json').write_text('{}', encoding='utf-8')
+    (func_dir1 / 'function.py').write_text('{}', encoding='utf-8')
+    (func_dir2 / 'function.py').write_text('{}', encoding='utf-8')
 
     show_res = pool.bb('show', '0xabcdef')
     assert show_res.returncode != 0
@@ -161,10 +161,10 @@ def test_show_triple_at_with_mapping_prefix(tmp_path):
     assert res.returncode == 0, res.stderr
     full_hash = hash_of(res)
 
-    mappings_dir = tmp_path / 'bb' / 'pool' / 'mappings' / bb.hash_path(full_hash) / 'eng'
-    mapping_files = list(mappings_dir.glob('*.json'))
+    mappings_dir = tmp_path / 'bb' / bb.hash_path(full_hash) / 'eng'
+    mapping_files = list(mappings_dir.glob('*/*/mapping.json'))
     assert len(mapping_files) >= 1
-    mapping_hash = mapping_files[0].stem
+    mapping_hash = bb.storage_id_from_path(mapping_files[0])
 
     # Test with 8-character prefix of mapping hash
     show_res = pool.bb('show', f'{bb.hash_short(full_hash, 12)}@eng@{bb.hash_short(mapping_hash, 8)}')
@@ -193,11 +193,13 @@ def test_show_triple_at_refuses_a_bad_mapping_prefix(tmp_path):
 def test_show_triple_at_ambiguous_and_unknown_mapping_prefix(tmp_path):
     pool = Pool(tmp_path)
     full_hash = hash_of(pool.add('echo', ECHO_CODE))
-    lang_dir = tmp_path / 'bb' / 'pool' / 'mappings' / bb.hash_path(full_hash) / 'eng'
-    existing = next(lang_dir.glob('*.json')).read_text(encoding='utf-8')
+    lang_dir = tmp_path / 'bb' / bb.hash_path(full_hash) / 'eng'
+    existing = next(lang_dir.glob('*/*/mapping.json')).read_text(encoding='utf-8')
     twins = [bb.hash_format_id('abcdef' + '1' * 58), bb.hash_format_id('abcdef' + '2' * 58)]
     for twin in twins:
-        (lang_dir / f'{twin}.json').write_text(existing, encoding='utf-8')
+        twin_path = lang_dir / bb.hash_relative_path(twin) / 'mapping.json'
+        twin_path.parent.mkdir(parents=True, exist_ok=True)
+        twin_path.write_text(existing, encoding='utf-8')
 
     show_res = pool.bb('show', f'{full_hash}@eng@0xabcdef')
     assert show_res.returncode != 0

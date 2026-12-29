@@ -28,8 +28,9 @@ def sense(pool, identifier, definition, *args):
     return re.search(r'Sense: (0xsha256x[0-9a-f]{64})', added.stdout).group(1)
 
 
-def entry(tmp_path, sense_hash, lang='eng'):
-    return tmp_path / 'bb' / 'pool' / 'glossary' / lang / bb.hash_path(sense_hash) / 'entry.json'
+def entry(tmp_path, sense_hash):
+    """The sense marker; its language stays in the record, not in the path."""
+    return tmp_path / 'bb' / bb.hash_path(sense_hash) / 'sense.json'
 
 
 CHARGE = 'def charge(amount):\n    """Charge."""\n    return amount\n'
@@ -47,12 +48,32 @@ def terms_of(tmp_path, func_hash):
 
 
 def mapping_files(tmp_path, func_hash, lang='eng'):
-    directory = tmp_path / 'bb' / 'pool' / 'mappings' / bb.hash_path(func_hash) / lang
-    return {p.stem: json.loads(p.read_text()) for p in directory.glob('*.json')}
+    directory = tmp_path / 'bb' / bb.hash_path(func_hash) / lang
+    return {bb.storage_id_from_path(p): json.loads(p.read_text())
+            for p in directory.glob('*/*/mapping.json')}
+
+
+def step_records(tmp_path):
+    """Lineage records with the routing fields derived from their mappings."""
+    root = tmp_path / 'bb' / 'sha256'
+    mappings = {}
+    for path in root.glob('*/*/*/*/*/mapping.json'):
+        func_hash, lang, mapping_hash = bb.storage_mapping_identity(path)
+        mappings[mapping_hash] = (func_hash, lang, json.loads(path.read_text()))
+    records = {}
+    for path in root.glob('*/*/lineage.json'):
+        record = json.loads(path.read_text())
+        context = mappings.get(record.get('mapping'))
+        if context is not None:
+            func_hash, lang, mapping = context
+            record.update(function=func_hash, lang=lang,
+                          name=mapping.get('name_mapping', {}).get('_bb_v_0', ''))
+        records[bb.storage_id_from_path(path)] = record
+    return records
 
 
 def steps_of(tmp_path):
-    return [json.loads(p.read_text()) for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*/*.json')]
+    return list(step_records(tmp_path).values())
 
 
 def test_a_new_name_with_one_sense_is_linked_once(tmp_path):
@@ -103,7 +124,7 @@ def test_the_document_step_of_a_relink_comes_after_the_add_step_for_the_same_fun
     money = sense(pool, 'sum@eng', 'A sum of money.')
     assert add(pool, tmp_path, CHARGE, f'--term=amount={bb.hash_short(money, 12)}', '--message=link').returncode == 0
 
-    ids = {bb.hash_from_path(p.parts[-3], p.parts[-2], p.stem): json.loads(p.read_text()) for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*/*.json')}
+    ids = step_records(tmp_path)
     [(first_id, first)] = [(i, s) for i, s in ids.items() if s['relation'] == 'add']
     [(_, linked)] = [(i, s) for i, s in ids.items() if s['relation'] == 'document']
     mappings = mapping_files(tmp_path, func)
@@ -313,13 +334,15 @@ def test_an_altered_sense_is_not_offered(tmp_path):
     assert 'No sense' in pool.bb('glossary', 'show', 'amount@eng').stdout
 
 
-def test_senses_are_filed_by_language(tmp_path):
+def test_senses_keep_their_language_in_the_record(tmp_path):
     pool = Pool(tmp_path)
     montant = sense(pool, 'montant@fra', 'Une somme.')
-    path = entry(tmp_path, montant, 'fra')
-    assert path.exists()
-    # moved under another language, it is not a sense of either
-    misfiled = entry(tmp_path, montant, 'eng')
+    path = entry(tmp_path, montant)
+    assert path.exists() and json.loads(path.read_text())['lang'] == 'fra'
+    assert montant in pool.bb('glossary', 'show', 'montant@fra').stdout
+    assert 'No sense' in pool.bb('glossary', 'show', 'montant@eng').stdout
+    # Moving a sense under another hash makes it invalid in either language.
+    misfiled = entry(tmp_path, bb.hash_format_id('0' * 64))
     misfiled.parent.mkdir(parents=True)
     path.rename(misfiled)
     for lang in ('fra', 'eng'):
@@ -334,7 +357,7 @@ def test_a_signed_sense_says_so(tmp_path):
     assert pool.bb('whoami', 'email', 'me@example.org').returncode == 0
     assert pool.bb('whoami', 'signing-key', str(key)).returncode == 0
     money = sense(pool, 'amount@eng', 'A sum of money.')
-    assert list(entry(tmp_path, money).parent.glob('entry.json.*.sig'))
+    assert list(entry(tmp_path, money).parent.glob('sense.json.*.sig'))
     assert 'signed: trusted' in pool.bb('glossary', 'show', 'amount@eng').stdout
 
 
@@ -349,7 +372,7 @@ def test_a_close_sense_is_refused_unless_forced(tmp_path, identifier, definition
     refused = pool.bb('glossary', 'new', identifier, definition)
     assert refused.returncode == 1
     assert f'--term=NAME={money}' in refused.stderr and '--force' in refused.stderr
-    assert len(list((tmp_path / 'bb' / 'pool' / 'glossary').rglob('entry.json'))) == 1
+    assert len(list((tmp_path / 'bb' / 'sha256').glob('*/*/sense.json'))) == 1
     assert pool.bb('glossary', 'new', identifier, definition, '--force').returncode == 0
 
 

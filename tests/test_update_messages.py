@@ -153,8 +153,8 @@ def new_qux(pool, tmp_path, k):
 def lineage_steps(tmp_path):
     """Every lineage step of the pool, {id: record}."""
     import json
-    root = tmp_path / 'bb' / 'pool' / 'lineage'
-    return {bb.hash_from_path(path.parts[-3], path.parts[-2], path.stem): json.loads(path.read_text(encoding='utf-8')) for path in root.rglob('*.json')}
+    root = tmp_path / 'bb' / 'sha256'
+    return {bb.storage_id_from_path(path): json.loads(path.read_text(encoding='utf-8')) for path in root.glob('*/*/lineage.json')}
 
 
 def test_a_function_reached_twice_is_rewritten_once(tmp_path):

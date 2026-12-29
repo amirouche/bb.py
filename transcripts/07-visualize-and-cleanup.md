@@ -313,6 +313,6 @@ Before removing a function:
 ## Notes
 
 - `bb tree` output format is similar to Unix `tree` command
-- `bb remove` deletes no file from `$BB_DIRECTORY/pool/`; to erase a function added by mistake, delete its files yourself (git, rm)
+- `bb remove` deletes no file from `$BB_DIRECTORY/sha256/`; to erase a function added by mistake, delete its files yourself (git, rm)
 - `bb search query --all` lists removed functions, with who removed them
 - `bb tree` requires at least one language mapping for the function

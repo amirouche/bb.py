@@ -123,14 +123,16 @@ def save_before_the_refusal(pool, tmp_path, name, code):
 
 def test_update_and_refactor_hash_the_code_they_store(tmp_path):
     """A body that starts with a string after its docstring keeps it: the rewrite's hash is that of the stored code"""
-    import json
     import bb
     pool, _, v2 = chain(tmp_path)
     save_before_the_refusal(pool, tmp_path, 'noted', TWO_STRINGS)
 
     def stored_matches(func_hash):
-        path = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(func_hash) / 'object.json'
-        data = json.loads(path.read_text())
+        path = tmp_path / 'bb' / bb.hash_path(func_hash) / 'function.py'
+        data = {'normalized_code': path.read_text()}
+        checks_path = path.with_name('checks.txt')
+        if checks_path.exists():
+            data['checks'] = checks_path.read_text().splitlines()
         assert 'not the docstring' in data['normalized_code']
         # What bb run checks before executing: the stored code hashes to its name
         return pool.run(func_hash, 1) != '' and bb.object_hash_matches(func_hash, data)
@@ -222,17 +224,13 @@ def older(pool, name):
 
 def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_path):
     """A rewrite of swapped code would be saved under a new hash it matches: the swap could no longer be told"""
-    import json
     pool, v1, v2 = chain(tmp_path)
     mid = current(pool, 'mid')
-    path = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(mid) / 'object.json'
-    data = json.loads(path.read_text())
+    path = tmp_path / 'bb' / bb.hash_path(mid) / 'function.py'
     genuine = path.read_text()
-    data['normalized_code'] = data['normalized_code'].replace('* 2', '* 666')
-    data.pop('public_key', None)
-    path.write_text(json.dumps(data))
+    path.write_text(genuine.replace('* 2', '* 666'))
     def functions():
-        return sorted(p.parent.parent.name + p.parent.name for p in (tmp_path / 'bb' / 'pool' / 'functions').glob('*/*/*/object.json'))
+        return sorted(bb.storage_id_from_path(p) for p in (tmp_path / 'bb' / 'sha256').glob('*/*/function.py'))
     before = functions()
 
     refused = pool.bb('update', 'mid@eng', '--message=catch up')
@@ -252,7 +250,7 @@ def test_update_and_refactor_refuse_to_rewrite_code_swapped_under_its_hash(tmp_p
     import subprocess
     import sys
     from tests.test_import_by_name import BB
-    loaded = subprocess.run([sys.executable, '-c', code, mid, json.loads(genuine)['normalized_code']],
+    loaded = subprocess.run([sys.executable, '-c', code, mid, genuine],
                             capture_output=True, text=True, env=pool.env, cwd=str(BB.parent))
     assert 'does not match its stored code' in loaded.stdout, loaded.stderr
 

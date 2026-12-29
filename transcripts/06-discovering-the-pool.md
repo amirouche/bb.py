@@ -83,7 +83,7 @@ def tokenize(text):
 ### Word Counter `count_words_eng.py`
 ```python
 import bb
-tokenize = bb.ref("0xsha256x67f88649d753226ec9c0b70159e1aca85a63ec971139cb58bf966b0ec0f7a1c2")
+tokenize = bb.ref("0xsha256xb225bad4fa1ca1a38035bd82f70f3a6fcb3806a98e1b3d50cdf4e0cf6ec4bbf4")
 
 def count_words(text):
     """Count word frequency in text."""
@@ -97,7 +97,7 @@ def count_words(text):
 ### Text Summarizer `summarize_text_eng.py`
 ```python
 import bb
-count_words = bb.ref("0xsha256x5573993939975483b4fef747bca8b9634395b1cb529becd4888467ee115fcfcc")
+count_words = bb.ref("0xsha256xd61b49601ee97989864e1364e678e94801002202e4b765f6493a9a396cdeea7c")
 
 def summarize_text(text):
     """Generate text statistics: total words, unique words, top word."""

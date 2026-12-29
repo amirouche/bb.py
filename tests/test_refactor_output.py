@@ -250,6 +250,8 @@ def test_refactor_blockers_asks_for_review_and_for_the_pin_unless_told_otherwise
     blocked = bb.refactor_blockers(main, leaf, other, [leaf, main])
 
     # what would be used and is not reviewed: the target and the rewritten root, each with its command
-    assert blocked['problems'] == [f'review first: bb review do {other}, bb review do {main}']
+    # Sort the actual type-tagged ids rather than assuming the old digest order.
+    missing = sorted((other, main))
+    assert blocked['problems'] == ['review first: ' + ', '.join(f'bb review do {h}' for h in missing)]
     assert bb.refactor_blockers(main, leaf, other, [leaf, main], True, False)['problems'] == []
     assert bb.refactor_blockers(main, leaf, other, [leaf, main], unreviewed=True)['problems'] == []

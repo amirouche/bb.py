@@ -75,7 +75,7 @@ def تشفير_لغة_النار(نص):
 ### Fire Language Printer `afficher_fra.py`
 ```python
 import bb
-encoder_langue_du_feu = bb.ref("0xsha256x5fe367ff2488ad9083034991a28db92f9be781f409adc395844a36e930bf3589")
+encoder_langue_du_feu = bb.ref("0xsha256xf18d48ee9a0e97114ba05ccdcba4c10aa1e6cb1aef26cc986dd61899d724d0f9")
 
 
 def afficher_langue_du_feu(texte):
@@ -86,7 +86,7 @@ def afficher_langue_du_feu(texte):
 ### Fire Language Printer `afficher_jpn.py`
 ```python
 import bb
-火の言葉に変換 = bb.ref("0xsha256x5fe367ff2488ad9083034991a28db92f9be781f409adc395844a36e930bf3589")
+火の言葉に変換 = bb.ref("0xsha256xf18d48ee9a0e97114ba05ccdcba4c10aa1e6cb1aef26cc986dd61899d724d0f9")
 
 
 def 火の言葉を表示(文章):
@@ -97,7 +97,7 @@ def 火の言葉を表示(文章):
 ### Fire Language Printer `afficher_ara.py`
 ```python
 import bb
-تشفير_لغة_النار = bb.ref("0xsha256x5fe367ff2488ad9083034991a28db92f9be781f409adc395844a36e930bf3589")
+تشفير_لغة_النار = bb.ref("0xsha256xf18d48ee9a0e97114ba05ccdcba4c10aa1e6cb1aef26cc986dd61899d724d0f9")
 
 
 def عرض_لغة_النار(نص):

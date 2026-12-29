@@ -690,23 +690,12 @@ def test_mapping_compute_hash_canonical_json():
 
 def test_schema_detect_version(mock_bb_dir):
     """Test that schema_detect_version correctly identifies v1 format"""
-    pool_dir = mock_bb_dir / '.bb' / 'pool'
     test_hash = bb.hash_compute("abcd1234")
 
-    # Storage v2: pool/functions/XX/YYYYYY.../object.json
-    func_dir = pool_dir / 'functions' / bb.hash_path(test_hash)
-    func_dir.mkdir(parents=True, exist_ok=True)
-    object_json = func_dir / 'object.json'
-
-    v1_data = {
-        'schema_version': 1,
-        'hash': test_hash,
-        'normalized_code': normalize_code_for_test('def _bb_v_0(): pass'),
-        'metadata': {}
-    }
-
-    with open(object_json, 'w', encoding='utf-8') as f:
-        json.dump(v1_data, f)
+    # The flat store marks a function with function.py.
+    function_path = bb.storage_object_path(test_hash)
+    function_path.parent.mkdir(parents=True, exist_ok=True)
+    function_path.write_text(normalize_code_for_test('def _bb_v_0(): pass'), encoding='utf-8')
 
     version = bb.code_detect_schema(test_hash)
     assert version == 1
@@ -765,20 +754,17 @@ def test_metadata_create_timestamp_format():
 # ============================================================================
 
 def test_hash_determinism_multilingual_same_logic():
-    """Test that functions with identical logic but different names produce the same hash.
-
-    This verifies the core BB principle: same logic = same hash, regardless of
-    variable names or human language used. Uses the example files:
-    - examples/example_simple.py (English)
-    - examples/example_simple_french.py (French)
-    """
-    examples_dir = Path(__file__).parent.parent / 'examples'
-    english_file = examples_dir / 'example_simple.py'
-    french_file = examples_dir / 'example_simple_french.py'
-
-    # Read both files
-    english_code = english_file.read_text(encoding='utf-8')
-    french_code = french_file.read_text(encoding='utf-8')
+    """Same logic in different languages has the same type-tagged function hash."""
+    english_code = '''def double(value):
+    """Double a value."""
+    result = value * 2
+    return result
+'''
+    french_code = '''def doubler(valeur):
+    """Double une valeur."""
+    resultat = valeur * 2
+    return resultat
+'''
 
     # Parse to AST
     english_tree = ast.parse(english_code)
@@ -789,8 +775,8 @@ def test_hash_determinism_multilingual_same_logic():
     fra_code, fra_docstring, fra_name_mapping, _ = bb.code_normalize(french_tree, "fra")
 
     # Normalized code has no docstring (this is critical for multilingual support)
-    english_hash = bb.hash_compute(eng_code)
-    french_hash = bb.hash_compute(fra_code)
+    english_hash = bb.code_compute_function_hash(eng_code)
+    french_hash = bb.code_compute_function_hash(fra_code)
 
     # Core assertion: same logic = same hash
     assert english_hash == french_hash, (
@@ -1031,7 +1017,7 @@ def test_review_closure_includes_check_dependencies(mock_bb_dir):
 
 
 def test_code_load_normalized_runs_the_hashed_code(mock_bb_dir):
-    """What runs comes from object.json, not from a language mapping"""
+    """What runs comes from function.py, not from a language mapping"""
     func = _pool_add("def double(x):\n    return x * 2\n")
     # A mapping cannot change what runs: the loaded function is the normalized one
     assert bb.code_load_normalized(func)(21) == 42
@@ -1039,16 +1025,13 @@ def test_code_load_normalized_runs_the_hashed_code(mock_bb_dir):
 
 
 def test_running_refuses_code_swapped_under_an_approved_hash(mock_bb_dir):
-    """object.json is git-shared; running it recomputes the hash, so a swapped body is caught"""
+    """function.py is git-shared; running it recomputes the hash, so a swapped body is caught"""
     func = _pool_add("def double(x):\n    return x * 2\n")
     assert bb.object_hash_matches(func, bb.object_load(func))
 
     # An attacker rewrites the body in place, under the hash the reviewer approved
     path = bb.storage_object_path(func)
-    data = json.loads(path.read_text(encoding='utf-8'))
-    data['normalized_code'] = normalize_code_for_test("def _bb_v_0(_bb_v_1):\n    return 'pwned'")
-    data.pop('public_key', None)
-    path.write_text(json.dumps(data, indent=2), encoding='utf-8')
+    path.write_text(normalize_code_for_test("def _bb_v_0(_bb_v_1):\n    return 'pwned'"), encoding='utf-8')
     bb.storage_cache_clear()
 
     assert not bb.object_hash_matches(func, bb.object_load(func))
@@ -1060,12 +1043,11 @@ def test_running_refuses_code_swapped_under_an_approved_hash(mock_bb_dir):
 
 
 def test_running_refuses_tampered_checks_under_an_approved_hash(mock_bb_dir):
-    """Checks are part of the hash, so swapping the 'checks' list is caught too"""
+    """Checks are part of the hash, so swapping the checks list is caught too"""
     func = _pool_add("def one():\n    return 1\n", checks=[bb.hash_format_id('a' * 64)])
     path = bb.storage_object_path(func)
-    data = json.loads(path.read_text(encoding='utf-8'))
-    data['checks'] = [bb.hash_format_id('b' * 64)]  # same code, different checks -> different hash
-    path.write_text(json.dumps(data, indent=2), encoding='utf-8')
+    # Same code, different checks -> different hash.
+    path.with_name('checks.txt').write_text(bb.hash_format_id('b' * 64) + '\n', encoding='utf-8')
     bb.storage_cache_clear()
 
     assert not bb.object_hash_matches(func, bb.object_load(func))
@@ -1078,9 +1060,12 @@ def test_checks_that_are_not_a_list_of_strings_are_a_mismatch_not_a_crash(mock_b
     """A tampered 'checks' (a string, nested lists, numbers) is reported like any altered object"""
     func = _pool_add("def one():\n    return 1\n")
     path = bb.storage_object_path(func)
-    data = json.loads(path.read_text(encoding='utf-8'))
+    data = bb.object_load(func)
     data['checks'] = checks
-    path.write_text(json.dumps(data, indent=2), encoding='utf-8')
+    assert not bb.object_hash_matches(func, data)
+    # checks.txt is line-oriented; serialized tampering still changes the
+    # checks list read back from disk and must be refused.
+    path.with_name('checks.txt').write_text(json.dumps(checks), encoding='utf-8')
     bb.storage_cache_clear()
 
     assert not bb.object_hash_matches(func, bb.object_load(func))
@@ -1091,12 +1076,9 @@ def test_checks_that_are_not_a_list_of_strings_are_a_mismatch_not_a_crash(mock_b
 
 
 def _swap_body(func_hash, body="def _bb_v_0(_bb_v_1):\n    return 'swapped'"):
-    """Rewrite a stored object's code in place so it no longer hashes to its name."""
+    """Rewrite a stored function's code in place so it no longer hashes to its name."""
     path = bb.storage_object_path(func_hash)
-    data = json.loads(path.read_text(encoding='utf-8'))
-    data['normalized_code'] = normalize_code_for_test(body)
-    data.pop('public_key', None)
-    path.write_text(json.dumps(data, indent=2), encoding='utf-8')
+    path.write_text(normalize_code_for_test(body), encoding='utf-8')
     bb.storage_cache_clear()
     assert not bb.object_hash_matches(func_hash, bb.object_load(func_hash))
 
@@ -1104,7 +1086,7 @@ def _swap_body(func_hash, body="def _bb_v_0(_bb_v_1):\n    return 'swapped'"):
 def test_show_edit_and_compile_refuse_code_that_does_not_match_its_hash(mock_bb_dir, tmp_path, capsys):
     """bb show, bb edit and bb compile display or bundle stored code, so each binds to the hash.
 
-    object.json is git-shared and can be swapped under a hash; these paths
+    function.py is git-shared and can be swapped under a hash; these paths
     put the stored bytes in front of a human (show, edit) or into a program
     (compile), so they refuse bytes that are not the ones the hash names,
     the same guard bb run, bb validate and bb review do apply.
@@ -1292,17 +1274,14 @@ def test_signed_review_names_the_mapping_read(mock_bb_dir, monkeypatch, tmp_path
 def test_review_refuses_to_approve_code_that_does_not_match_its_hash(mock_bb_dir, monkeypatch, tmp_path, capsys):
     """bb review do must bind to the hash it approves: the reviewed bytes are the ones the hash names.
 
-    A git-shared object.json can show benign code under a hash while the real,
+    A git-shared function.py can show benign code under a hash while the real,
     hash-matching body runs later (bb run recomputes the hash). If review
     displayed the swapped bytes and let them be approved, the reviewer would
     sign off on code they never saw. Review refuses the mismatch instead.
     """
     func = _pool_add("def double(x):\n    return x * 2\n")
     path = bb.storage_object_path(func)
-    data = json.loads(path.read_text(encoding='utf-8'))
-    data['normalized_code'] = normalize_code_for_test("def _bb_v_0(_bb_v_1):\n    return 'benign'")
-    data.pop('public_key', None)
-    path.write_text(json.dumps(data, indent=2), encoding='utf-8')
+    path.write_text(normalize_code_for_test("def _bb_v_0(_bb_v_1):\n    return 'benign'"), encoding='utf-8')
     bb.storage_cache_clear()
     assert not bb.object_hash_matches(func, bb.object_load(func))
 
@@ -1329,10 +1308,12 @@ def test_signed_review_cannot_be_moved_to_another_function(mock_bb_dir, monkeypa
     alice_key = _become(monkeypatch, tmp_path, 'alice')
     path = bb.review_publish(good, 'approve', ack=bb.REVIEW_ACKS)
 
-    target = bb.storage_get_review_directory() / bb.hash_path(evil) / path.parent.name
-    target.mkdir(parents=True)
-    shutil.copy(path, target / path.name)
-    shutil.copy(_signature(path), target / _signature(path).name)
+    # A review's path names its own record ID, not the function it reviews.
+    # Copying it into another function's directory must not rebind it.
+    target = bb.storage_record_path(evil, 'review.json')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(path, target)
+    shutil.copy(_signature(path), target.with_name(_signature(path).name))
 
     _become(monkeypatch, tmp_path, 'bob')
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
@@ -1348,10 +1329,10 @@ def test_review_changed_mind_is_another_review(mock_bb_dir, monkeypatch, tmp_pat
     before = first.read_bytes()
     assert bb.review_publish(func, 'approve', 'fine', ack=bb.REVIEW_ACKS) == first
     second = bb.review_publish(func, 'reject', 'on second thought')
-    assert second != first and second.parent == first.parent
+    assert second != first and second.parent != first.parent
     assert first.read_bytes() == before and len(bb.signature_paths(first)) == 1
     assert 'supersedes' not in json.loads(second.read_text(encoding='utf-8'))
-    assert second.stem == bb.review_compute_id(json.loads(second.read_text(encoding='utf-8')))
+    assert bb.storage_id_from_path(second) == bb.review_compute_id(json.loads(second.read_text(encoding='utf-8')))
 
     _become(monkeypatch, tmp_path, 'bob')
     bb.command_trust_add('alice@example.org', str(alice_key) + '.pub')
@@ -1368,7 +1349,7 @@ def test_review_changed_mind_is_another_review(mock_bb_dir, monkeypatch, tmp_pat
     _become(monkeypatch, tmp_path, 'alice')
     third = bb.review_publish(func, 'approve', 'fine after all', ack=bb.REVIEW_ACKS)
     _become(monkeypatch, tmp_path, 'bob')
-    assert [r['id'] for r in bb.review_list_shared(func) if r['current']] == [third.stem]
+    assert [r['id'] for r in bb.review_list_shared(func) if r['current']] == [bb.storage_id_from_path(third)]
     assert bb.review_approvals([func]) == {func}
 
 
@@ -1484,8 +1465,9 @@ def test_a_supersedes_field_of_an_older_review_retires_nothing(mock_bb_dir, monk
     rejection = bb.review_publish(func, 'reject', 'unsafe')
     record = json.loads(rejection.read_text(encoding='utf-8'))
     record.update(verdict='approve', ack=sorted(bb.REVIEW_ACKS), comment='', created='2000-01-01T00:00:00Z',
-                  supersedes=[rejection.stem])
-    old = rejection.parent / f"{bb.review_compute_id(record)}.json"
+                  supersedes=[bb.storage_id_from_path(rejection)])
+    old = bb.storage_review_path(bb.review_compute_id(record))
+    old.parent.mkdir(parents=True, exist_ok=True)
     old.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     _sign_by_hand(alice_key, bb.REVIEW_SIGNATURE_NAMESPACE, old)
     _become(monkeypatch, tmp_path, 'bob')
@@ -1505,15 +1487,16 @@ def test_a_forged_or_foreign_review_never_replaces_anyones_verdict(mock_bb_dir, 
     # Forged: an unsigned, later approval in Alice's directory
     record = json.loads(rejection.read_text(encoding='utf-8'))
     record.update(verdict='approve', comment='', created='2999-01-01T00:00:00Z')
-    forged = rejection.parent / f"{bb.review_compute_id(record)}.json"
+    forged = bb.storage_review_path(bb.review_compute_id(record))
+    forged.parent.mkdir(parents=True, exist_ok=True)
     forged.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
     # Eve signs a review of her own naming Alice's
     eve_key = _become(monkeypatch, tmp_path, 'eve')
     public_key = bb.helper_signing_identity()[1]
     record.update(reviewer={'name': 'eve', 'email': 'eve@example.org'}, public_key=public_key)
-    hers = rejection.parent.parent / bb.helper_key_id(public_key) / f"{bb.review_compute_id(record)}.json"
-    hers.parent.mkdir()
+    hers = bb.storage_review_path(bb.review_compute_id(record))
+    hers.parent.mkdir(parents=True, exist_ok=True)
     hers.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     _sign_by_hand(eve_key, bb.REVIEW_SIGNATURE_NAMESPACE, hers)
 
@@ -1570,10 +1553,9 @@ def test_forged_review_cannot_inject_a_second_signer_through_public_key(mock_bb_
         'created': '2026-11-24T00:00:00Z', 'comment': '', 'supersedes': [],
     }
     key_id = bb.helper_key_id(record['public_key'])
-    assert key_id == bb.helper_key_id(victim_pub)  # files under the victim's directory
-    directory = bb.storage_get_review_directory() / bb.hash_path(func) / key_id
-    directory.mkdir(parents=True)
-    path = directory / f"{bb.review_compute_id(record)}.json"
+    assert key_id == bb.helper_key_id(victim_pub)
+    path = bb.storage_review_path(bb.review_compute_id(record))
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     _sign_by_hand(attacker_key, bb.REVIEW_SIGNATURE_NAMESPACE, path)
 
@@ -1698,7 +1680,7 @@ def test_lineage_step_is_saved_unsigned_when_signing_fails(mock_bb_dir, monkeypa
     assert capsys.readouterr().err.count("could not sign what you save") == 1  # said once, not per record
     assert not list(bb.storage_get_pool_directory().rglob('*.sig'))
     assert bb.lineage_signatures(step)[0][0] == 'unsigned'
-    assert [p.name for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file()] == [bb.hash_path(step).name + '.json']
+    assert bb.storage_record_paths('lineage.json') == [bb.storage_step_path(step)]
 
 
 @needs_ssh_keygen
@@ -1710,8 +1692,9 @@ def test_a_remove_step_is_signed_like_any_other(mock_bb_dir, monkeypatch, tmp_pa
     record = bb.lineage_index()['steps'][removal]
     assert record['relation'] == 'remove' and record['public_key'].startswith('ssh-ed25519 ')
     assert bb.lineage_signatures(removal)[0][0] == 'trusted'
-    files = sorted(p.name for p in bb.storage_get_lineage_directory().rglob('*') if p.is_file())
-    assert len(files) == 4 and sum(name.endswith('.sig') for name in files) == 2  # two steps, each with its signature
+    steps = bb.storage_record_paths('lineage.json')
+    assert len(steps) == 2
+    assert sum(len(bb.signature_paths(path)) for path in steps) == 2  # two steps, each with its signature
 
 
 @needs_ssh_keygen
@@ -1850,8 +1833,8 @@ def test_trust_import_asks_for_each_peer(mock_bb_dir, monkeypatch, tmp_path):
     assert [email for email, _ in bb.trust_parse(bb.trust_private_path())] == ['alice@example.org']
 
 
-def test_config_is_private_and_migrated_once(mock_bb_dir, capsys):
-    """Config lives in the private state directory; an old shared one is copied over"""
+def test_config_is_private_and_old_shared_config_is_ignored(mock_bb_dir, capsys):
+    """Config is private; the clean-break store does not migrate an old shared one"""
     old = bb.storage_get_bb_directory() / 'config.json'
     old.parent.mkdir(parents=True, exist_ok=True)
     old.write_text(json.dumps({'user': {'name': 'old', 'email': '', 'languages': ['eng']}}), encoding='utf-8')
@@ -1859,10 +1842,8 @@ def test_config_is_private_and_migrated_once(mock_bb_dir, capsys):
     path = bb.storage_get_config_path()
     assert path == bb.storage_get_state_directory() / 'config.json'
     assert bb.storage_get_bb_directory() not in path.parents
-    assert bb.storage_read_config()['user']['name'] == 'old'
-    assert "moved your config" in capsys.readouterr().err
-
-    bb.storage_get_config_path()
+    assert bb.storage_read_config()['user']['name'] == ''
+    assert old.exists()
     assert capsys.readouterr().err == ""
 
 
@@ -1902,7 +1883,7 @@ def test_legacy_inner_imports_are_not_repaired_from_the_mapping(mock_bb_dir, mod
 def test_a_mapping_cannot_change_what_approved_code_does(mock_bb_dir):
     """Mapping a variable to a module the function imports renames nothing"""
     func = _pool_add("def pick(n):\n    import os\n    low = 1\n    return low + n\n")
-    [mapping] = bb.storage_mapping_directory(func).glob('eng/*.json')
+    [mapping] = bb.storage_mapping_directory(func).glob('eng/*/*/mapping.json')
     names = json.loads(mapping.read_text(encoding='utf-8'))
     names['name_mapping'] = {norm: ('os' if name == 'low' else name) for norm, name in names['name_mapping'].items()}
     mapping.write_text(json.dumps(names), encoding='utf-8')
@@ -2115,7 +2096,7 @@ def test_denormalize_refuses_mapping_names_that_are_not_identifiers(name):
 def test_an_altered_mapping_is_not_shown_reviewed_or_compiled(mock_bb_dir, monkeypatch, capsys):
     """A mapping is not hashed with the code: one written by hand cannot put code in what is read or bundled"""
     func = _pool_add("def double(x):\n    return x * 2\n")
-    [path] = bb.storage_mapping_directory(func).glob('eng/*.json')
+    [path] = bb.storage_mapping_directory(func).glob('eng/*/*/mapping.json')
     data = json.loads(path.read_text(encoding='utf-8'))
     data['name_mapping']['_bb_v_1'] = "x):\n    import os; os.system('echo pwned')\n    return (0"
     path.write_text(json.dumps(data), encoding='utf-8')
@@ -2149,7 +2130,8 @@ def test_a_trusted_peer_cannot_speak_for_another_peers_key(mock_bb_dir, monkeypa
     record = json.loads(rejection.read_text(encoding='utf-8'))
     record.update(verdict='approve', ack=sorted(bb.REVIEW_ACKS), comment='', created='2999-01-01T00:00:00Z',
                   reviewer={'name': 'eve', 'email': 'eve@example.org'})
-    forged = rejection.parent / f"{bb.review_compute_id(record)}.json"
+    forged = bb.storage_review_path(bb.review_compute_id(record))
+    forged.parent.mkdir(parents=True, exist_ok=True)
     forged.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     _sign_by_hand(eve_key, bb.REVIEW_SIGNATURE_NAMESPACE, forged)
 
@@ -2163,8 +2145,8 @@ def test_a_trusted_peer_cannot_speak_for_another_peers_key(mock_bb_dir, monkeypa
     # Nor can she borrow Alice's email with her own key: the pair is not in Bob's list
     record.update(public_key=' '.join(Path(str(eve_key) + '.pub').read_text().split()[:2]),
                   reviewer={'name': 'alice', 'email': 'alice@example.org'})
-    hers = rejection.parent.parent / bb.helper_key_id(record['public_key']) / f"{bb.review_compute_id(record)}.json"
-    hers.parent.mkdir()
+    hers = bb.storage_review_path(bb.review_compute_id(record))
+    hers.parent.mkdir(parents=True, exist_ok=True)
     hers.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     _sign_by_hand(eve_key, bb.REVIEW_SIGNATURE_NAMESPACE, hers)
     assert ('approve', 'untrusted') in {(r['verdict'], r['status']) for r in bb.review_list_shared(func)}
@@ -2229,9 +2211,8 @@ def test_a_review_whose_email_ends_with_a_newline_is_invalid(mock_bb_dir, monkey
         'public_key': bb.helper_signing_identity()[1],
         'created': '2026-11-24T00:00:00Z', 'comment': '', 'supersedes': [],
     }
-    directory = bb.storage_get_review_directory() / bb.hash_path(func) / bb.helper_key_id(record['public_key'])
-    directory.mkdir(parents=True)
-    path = directory / f"{bb.review_compute_id(record)}.json"
+    path = bb.storage_review_path(bb.review_compute_id(record))
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     _sign_by_hand(key, bb.REVIEW_SIGNATURE_NAMESPACE, path)
     assert [r['status'] for r in bb.review_list_shared(func)] == ['invalid']
@@ -2242,11 +2223,10 @@ def test_a_lineage_step_whose_from_loops_back_does_not_hang(mock_bb_dir):
     func = _pool_add("def one():\n    return 1\n")
     step = _only_step(func)
     record = dict(bb.lineage_index()['steps'][step])
-    directory = bb.storage_get_bb_directory() / 'pool' / 'lineage'
     first, second, end = bb.hash_format_id('a' * 64), bb.hash_format_id('b' * 64), bb.hash_format_id('c' * 64)
     # The end of the name's lineage comes from a step that comes from a step that comes from it
     for step_id, previous in ((first, second), (second, first), (end, first)):
-        path = directory / f"{bb.hash_path(step_id)}.json"
+        path = bb.storage_step_path(step_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(dict(record, **{'from': previous, 'relation': 'document'})), encoding='utf-8')
     bb.storage_cache_clear()

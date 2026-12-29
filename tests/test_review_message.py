@@ -49,8 +49,16 @@ def add(tmp_path, code, name):
 
 
 def reviews(func):
-    return [json.loads(p.read_text(encoding='utf-8'))
-            for p in sorted((bb.storage_get_review_directory() / bb.hash_path(func)).rglob('*.json'))]
+    """The shared review records for one function in the flat namespace."""
+    found = []
+    for path in bb.storage_review_paths():
+        try:
+            record = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(record, dict) and record.get('function') == func:
+            found.append(record)
+    return found
 
 
 @needs_ssh_keygen

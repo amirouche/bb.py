@@ -24,11 +24,16 @@ def save(pool):
 
 
 def pool_directory(pool):
-    return pool.tmp / 'bb' / 'pool'
+    return pool.tmp / 'bb'
 
 
 def dates(pool):
-    return sorted((pool_directory(pool) / 'created').rglob('*.json'))
+    return sorted((pool_directory(pool) / 'sha256').glob('*/*/created.json'))
+
+
+def date_files(pool):
+    """Creation claims and any anchor proofs, at their flat-store paths."""
+    return [path for date in dates(pool) for path in (date, *bb.anchor_proofs(date))]
 
 
 def test_every_record_is_listed_with_its_date(tmp_path):
@@ -78,8 +83,7 @@ def test_two_pools_saving_and_anchoring_the_same_records_never_share_a_date_file
         save(pool)
         assert pool.bb('anchor', 'stamp').returncode == 0
     # git conflicts on a path both sides add with different content: no date file or proof is such a path
-    one, two = [{path.relative_to(pool_directory(pool)) for path in (pool_directory(pool) / 'created').rglob('*')
-                 if path.is_file()} for pool in pools]
+    one, two = [{path.relative_to(pool_directory(pool)) for path in date_files(pool)} for pool in pools]
     assert one and two and not one & two
 
 
@@ -98,23 +102,27 @@ def test_dates_of_two_pools_merge_with_git(tmp_path):
     git('commit', '-q', '--allow-empty', '-m', 'empty')
     for branch, pool in zip(('one', 'two'), pools, strict=True):
         git('checkout', '-q', '-b', branch, 'main')
-        shutil.copytree(pool_directory(pool) / 'created', repository / 'created')
+        for path in date_files(pool):
+            target = repository / path.relative_to(pool_directory(pool))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
         git('add', '.')
         git('commit', '-q', '-m', branch)
     git('merge', '-q', '--no-edit', 'one')
-    assert len(list((repository / 'created').rglob('*.json'))) == 6
+    assert len(list((repository / 'sha256').glob('*/*/created.json'))) == 6
 
 
 def test_history_of_an_altered_mapping_says_it_is_invalid(tmp_path):
     """A mapping file naming another function is reported INVALID, not a traceback"""
     pool = Pool(tmp_path)
     assert pool.add('double', 'def double(x):\n    return x * 2\n').returncode == 0
-    [path] = (tmp_path / 'bb' / 'pool' / 'mappings').glob('*/*/*/eng/*.json')
+    [path] = (tmp_path / 'bb' / 'sha256').glob('*/*/*/*/*/mapping.json')
+    mapping_hash = bb.storage_id_from_path(path)
     data = json.loads(path.read_text(encoding='utf-8'))
     data['function'] = bb.hash_format_id('0' * 64)
     path.write_text(json.dumps(data), encoding='utf-8')
 
-    result = pool.bb('history', path.stem)
+    result = pool.bb('history', mapping_hash)
 
     assert result.returncode == 0, result.stderr
     assert 'Signed: INVALID' in result.stdout

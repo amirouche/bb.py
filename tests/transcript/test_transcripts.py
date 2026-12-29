@@ -47,7 +47,7 @@ def test_transcript(request, transcript_file: Path, tmp_path: Path, isolated_bb_
     Args:
         transcript_file: Path to markdown transcript
         tmp_path: Pytest fixture for temporary directory
-        isolated_bb_dir: Isolated BB pool directory
+        isolated_bb_dir: Isolated BB store directory
     """
     # 0. Skip if --transcript filter doesn't match
     transcript_filter = request.config.getoption("--transcript")

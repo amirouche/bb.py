@@ -7,10 +7,21 @@ import bb
 from tests.test_internals import _become, _pool_add, needs_ssh_keygen
 
 ONE = 'def one(n):\n    """One."""\n    return n + 1\n'
+MAPPING = bb.hash_format_id('ab' * 32)
+OTHER_MAPPING = bb.hash_format_id('cd' * 32)
 
 
 def files(func):
-    return sorted((bb.storage_get_review_directory() / bb.hash_path(func)).rglob('*.json'))
+    """The review records for one function in the shared flat namespace."""
+    found = []
+    for path in bb.storage_review_paths():
+        try:
+            record = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(record, dict) and record.get('function') == func:
+            found.append(path)
+    return found
 
 
 def test_without_a_signing_key_nothing_is_written(mock_bb_dir):
@@ -38,19 +49,19 @@ def test_a_review_holds_what_was_said_read_and_acknowledged(mock_bb_dir, monkeyp
     func = _pool_add(ONE)
     _become(monkeypatch, tmp_path, 'alice')
 
-    path = bb.review_publish(func, 'approve', 'fine', lang='eng', mapping_hash='ab' * 32, ack=['readability', 'security'])
+    path = bb.review_publish(func, 'approve', 'fine', lang='eng', mapping_hash=MAPPING, ack=['readability', 'security'])
 
     text = path.read_text(encoding='utf-8')
     assert text.endswith('}\n') and text.startswith('{\n  "ack": [\n    "readability",')  # sorted keys, indent 2
     record = json.loads(text)
     assert set(record) == {'ack', 'created', 'function', 'lang', 'mapping', 'message', 'public_key', 'reviewer',
-                           'schema_version', 'verdict'}
-    assert record['schema_version'] == 4 and record['function'] == func and record['verdict'] == 'approve'
+                           'verdict'}
+    assert record['function'] == func and record['verdict'] == 'approve'
     assert record['ack'] == ['readability', 'security'] and record['message'] == 'fine'
-    assert (record['lang'], record['mapping']) == ('eng', 'ab' * 32)
+    assert (record['lang'], record['mapping']) == ('eng', MAPPING)
     assert record['reviewer'] == {'name': 'alice', 'email': 'alice@example.org'}
-    assert path.parent.parent.parent.parent.parent == bb.storage_get_review_directory()
-    assert path.name == f'{bb.review_compute_id(record)}.json'
+    assert path == bb.storage_review_path(bb.review_compute_id(record))
+    assert path.name == 'review.json' and bb.storage_id_from_path(path) == bb.review_compute_id(record)
 
     bare = bb.review_publish(func, 'reject')  # no language: neither key is written
     other = json.loads(bare.read_text(encoding='utf-8'))
@@ -63,18 +74,18 @@ def test_a_review_holds_what_was_said_read_and_acknowledged(mock_bb_dir, monkeyp
 def test_the_same_review_again_writes_nothing_and_any_difference_is_another_review(mock_bb_dir, monkeypatch, tmp_path):
     func = _pool_add(ONE)
     _become(monkeypatch, tmp_path, 'alice')
-    first = bb.review_publish(func, 'approve', 'fine', lang='eng', mapping_hash='ab' * 32, ack=bb.REVIEW_ACKS)
+    first = bb.review_publish(func, 'approve', 'fine', lang='eng', mapping_hash=MAPPING, ack=bb.REVIEW_ACKS)
 
-    assert bb.review_publish(func, 'approve', 'fine', lang='eng', mapping_hash='ab' * 32, ack=reversed(bb.REVIEW_ACKS)) == first
+    assert bb.review_publish(func, 'approve', 'fine', lang='eng', mapping_hash=MAPPING, ack=reversed(bb.REVIEW_ACKS)) == first
     assert len(files(func)) == 1
     for change in ({'verdict': 'reject'}, {'message': 'fine!'}, {'message': 'a'}, {'lang': 'fra'},
-                   {'mapping_hash': 'cd' * 32}, {'ack': ['security']}):
-        args = {'verdict': 'approve', 'message': 'fine', 'lang': 'eng', 'mapping_hash': 'ab' * 32,
+                   {'mapping_hash': OTHER_MAPPING}, {'ack': ['security']}):
+        args = {'verdict': 'approve', 'message': 'fine', 'lang': 'eng', 'mapping_hash': MAPPING,
                 'ack': bb.REVIEW_ACKS} | change
         before = len(files(func))
         again = bb.review_publish(func, args.pop('verdict'), **args)
         assert again is not None and again not in (first,) and len(files(func)) == before + 1, change
-        bb.review_publish(func, 'approve', 'fine', lang='eng', mapping_hash='ab' * 32, ack=bb.REVIEW_ACKS)
+        bb.review_publish(func, 'approve', 'fine', lang='eng', mapping_hash=MAPPING, ack=bb.REVIEW_ACKS)
 
 
 @needs_ssh_keygen
@@ -116,10 +127,10 @@ def test_a_verdict_or_acknowledgement_that_does_not_exist_is_refused(mock_bb_dir
         bb.review_publish(func, 'approve', ack=['luck'])
     with pytest.raises(ValueError, match=r"unknown aspect 'luck', 'vibes'"):
         bb.review_publish(func, 'reject', ack=['security', 'vibes', 'luck'])
-    assert not list(bb.storage_get_review_directory().rglob('*.json'))  # nothing was written
+    assert files(func) == []  # nothing was written
 
 
 def test_a_lineage_step_of_a_relation_that_does_not_exist_is_refused(mock_bb_dir):
     func = _pool_add(ONE)
     with pytest.raises(ValueError, match=r"unknown relation 'invent': one of add, document, edit, follow, fork, refactor, remove, rename, restore, sign, translate"):
-        bb.lineage_save(None, func, 'eng', 'ab' * 32, 'invent')
+        bb.lineage_save(None, func, 'eng', MAPPING, 'invent')

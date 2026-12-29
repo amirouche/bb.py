@@ -1,5 +1,6 @@
 """How a draft writes the pool functions it uses, what --preview says saving would do, and what saving refuses."""
 import bb
+import json
 import re
 
 from tests.test_edit_file import fork
@@ -209,15 +210,22 @@ def test_several_candidates_without_a_pick_are_listed_with_the_command_that_tell
     pool = Pool(tmp_path)
     one = hash_of(pool.edit('leaf', LEAF))
     two = hash_of(fork(pool, tmp_path, f'{one}@eng', 'def leaf(n):\n    """Leaf."""\n    return n + 3\n', 'plus three'))
-    first, second = sorted((one, two), key=lambda h: h != two)  # the fork is listed first, as the preview does
+    # Use the public listing's (created, hash) order; type-tagged ids change ties.
+    listed = json.loads(pool.bb('search', 'query', 'leaf', '--json').stdout)
+    ordered = [r['hash'] for r in sorted(
+        (r for r in listed if r['hash'] in {one, two}),
+        key=lambda r: (r['created'], r['hash']), reverse=True)]
 
     said = refused(pool, tmp_path, 'import bb\nleaf = bb.resolve("leaf")\n\n\ndef again(n):\n    """A."""\n    return leaf(n)\n')
 
+    described = {
+        one: f"    {bb.hash_short(one, 12)}...  --pick=leaf={bb.hash_short(one, 12)}: DATE unknown eng change\n",
+        two: f"    {bb.hash_short(two, 12)}...  --pick=leaf={bb.hash_short(two, 12)}: a fork of {bb.hash_short(one, 12)}... (plus three)\n",
+    }
     assert said == (
         f"Error: again.py: {ERROR}  line 2: 2 functions answer to 'leaf'; say which with --pick "
         f"(bb search query leaf tells them apart):\n"
-        f"    {bb.hash_short(two, 12)}...  --pick=leaf={bb.hash_short(two, 12)}: a fork of {bb.hash_short(one, 12)}... (plus three)\n"
-        f"    {bb.hash_short(one, 12)}...  --pick=leaf={bb.hash_short(one, 12)}: DATE unknown eng change\n")
+        + ''.join(described[h] for h in ordered))
 
 
 def test_two_names_of_one_code_in_one_function_are_refused(tmp_path):

@@ -154,9 +154,7 @@ def test_altered_functions_are_each_named_and_nothing_is_reviewed(reviewer, caps
     one, two = add(tmp_path, ONE, 'one'), add(tmp_path, TWO, 'two')
     for func in (one, two):
         path = bb.storage_object_path(func)
-        data = json.loads(path.read_text(encoding='utf-8'))
-        data['normalized_code'] += '\n'
-        path.write_text(json.dumps(data), encoding='utf-8')
+        path.write_text(path.read_text(encoding='utf-8') + '\n', encoding='utf-8')
     bb.storage_cache_clear()
 
     with pytest.raises(SystemExit) as exit_info:
@@ -174,7 +172,7 @@ def test_altered_functions_are_each_named_and_nothing_is_reviewed(reviewer, caps
 
 def test_a_function_without_a_mapping_to_show_is_skipped_with_a_warning(reviewer, capsys, tmp_path):
     one, two = add(tmp_path, ONE, 'one'), add(tmp_path, TWO, 'two')
-    for path in (bb.storage_mapping_directory(one) / 'eng').glob('*.json'):
+    for path in (bb.storage_mapping_directory(one) / 'eng').glob('*/*/mapping.json'):
         path.unlink()
     reviewer('y', 'y', 'y', 'y')
 
@@ -224,7 +222,7 @@ def test_the_reviews_peers_have_shared_are_listed_with_their_verdict_and_whether
         '  - trusted approve (not counted) by alice <alice@example.org>',
         '  - trusted reject by alice <alice@example.org>']
 
-    [review] = [p for p in bb.storage_get_review_directory().rglob('*.json') if '"approve"' in p.read_text(encoding='utf-8')]
+    [review] = [p for p in bb.storage_review_paths() if '"approve"' in p.read_text(encoding='utf-8')]
     data = json.loads(review.read_text(encoding='utf-8'))
     data.pop('reviewer')
     review.write_text(json.dumps(data), encoding='utf-8')

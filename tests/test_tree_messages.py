@@ -43,7 +43,7 @@ def test_the_tree_as_json_nests_each_dependency_with_its_own_name_and_marks(tmp_
 def test_a_function_missing_from_the_pool_is_drawn_as_not_found(tmp_path):
     pool = Pool(tmp_path)
     leaf, other, mid1, mid2, main = french_tree(pool, tmp_path)
-    (tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(leaf) / 'object.json').unlink()
+    (tmp_path / 'bb' / bb.hash_path(leaf) / 'function.py').unlink()
 
     tree = json.loads(pool.bb('tree', 'main@eng', '--json').stdout)
 

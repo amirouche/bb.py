@@ -95,7 +95,7 @@ def test_a_name_resolves_to_its_one_current_version_and_follows_edits(tmp_path):
     assert f'Import: double -> {first}' in saved.stdout
     four_times = hash_of(saved)
     assert pool.run(four_times, 3) == '12'
-    stored = (tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(four_times) / 'object.json').read_text()
+    stored = (tmp_path / 'bb' / bb.hash_path(four_times) / 'function.py').read_text()
     assert f"bb.ref('{first}')" in stored  # stored by hash
     assert "double = bb.resolve('double')" in pool.bb('show', 'quadruple@eng').stdout  # shown by name
 

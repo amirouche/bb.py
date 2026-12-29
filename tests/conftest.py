@@ -102,13 +102,13 @@ class CLIRunner:
 
     Directory structure:
         bb_dir/
-        └── pool/          # Pool directory
+        └── sha256/          # Pool directory
     Private state (config, approvals) goes to a separate bb_state/ directory.
     """
 
     def __init__(self, bb_dir: Path):
         self.bb_dir = bb_dir
-        self.pool_dir = bb_dir / 'pool'
+        self.pool_dir = bb_dir / 'sha256'
         self.env = {
             'BB_DIRECTORY': str(bb_dir),
             'BB_STATE_DIRECTORY': str(bb_dir.parent / 'bb_state'),
@@ -159,11 +159,11 @@ def mock_bb_dir(tmp_path, monkeypatch):
 
     Directory structure:
         tmp_path/.bb/
-        └── pool/          # Pool directory
+        └── sha256/          # Pool directory
     Private state (config, approvals) goes to a separate bb_state/ directory.
     """
     base_dir = tmp_path / '.bb'
-    pool_dir = base_dir / 'pool'
+    pool_dir = base_dir
 
     def _get_temp_bb_dir():
         return base_dir
@@ -186,11 +186,11 @@ def cli_runner(tmp_path):
     Use this for integration tests that call CLI commands.
     Creates the directory structure:
         tmp_path/.bb/
-        └── pool/           # Pool directory
+        └── sha256/           # Pool directory
     Private state (config, approvals) goes to a separate bb_state/ directory.
     """
     bb_dir = tmp_path / '.bb'
-    pool_dir = bb_dir / 'pool'
+    pool_dir = bb_dir / 'sha256'
 
     pool_dir.mkdir(parents=True, exist_ok=True)
 

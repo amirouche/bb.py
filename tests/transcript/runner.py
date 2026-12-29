@@ -46,7 +46,7 @@ class TranscriptRunner:
         Args:
             transcript: Parsed transcript to execute
             tmpdir: Working directory for source files
-            bb_directory: Isolated BB pool directory
+            bb_directory: Isolated BB store directory
             track_coverage: Whether to run commands under coverage (default True, auto-disabled if coverage not available)
         """
         self.transcript = transcript

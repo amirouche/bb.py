@@ -34,7 +34,7 @@ def test_worklog_attaches_a_translation_given_by_prefixes(tmp_path):
 
     # What is stored is the full translation, never the short form
     stored = [json.loads(p.read_text(encoding='utf-8'))
-              for p in (tmp_path / 'bb' / 'worklog').glob('*/worklog.json')]
+              for p in (tmp_path / 'bb' / 'sha256').glob('*/*/worklog.json')]
     assert [w['references'] for w in stored] == [[f'{full_hash}@eng@{mapping}']] * 3
 
 
@@ -81,7 +81,7 @@ def test_pick_takes_a_0x_prefix(tmp_path):
 def test_a_copied_directory_does_not_make_a_prefix_ambiguous(tmp_path):
     pool = Pool(tmp_path)
     full_hash, _ = saved(pool.add('echo', ECHO_CODE))
-    func_dir = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(full_hash)
+    func_dir = tmp_path / 'bb' / bb.hash_path(full_hash)
     shutil.copytree(func_dir, func_dir.with_name(func_dir.name + ' (copy)'))
 
     res = pool.bb('show', f'{bb.hash_short(full_hash, 12)}@eng')
@@ -140,8 +140,11 @@ def test_rm_by_prefix_removes_that_function_only(tmp_path):
 def test_a_copied_mapping_file_does_not_make_a_prefix_ambiguous(tmp_path):
     pool = Pool(tmp_path)
     full_hash, mapping = saved(pool.add('echo', ECHO_CODE))
-    lang_dir = tmp_path / 'bb' / 'pool' / 'mappings' / bb.hash_path(full_hash) / 'eng'
-    shutil.copy(lang_dir / f'{mapping}.json', lang_dir / f'{mapping} (copy).json')
+    lang_dir = tmp_path / 'bb' / bb.hash_path(full_hash) / 'eng'
+    mapping_path = lang_dir / bb.hash_relative_path(mapping) / 'mapping.json'
+    copied = lang_dir / 'not-a-hash' / 'not-a-hash' / 'mapping.json'
+    copied.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(mapping_path, copied)
 
     res = pool.bb('show', f'{full_hash}@eng@{bb.hash_short(mapping, 12)}')
     assert res.returncode == 0, res.stderr
@@ -292,7 +295,8 @@ def test_log_names_a_step_a_message_and_a_snapshot(tmp_path):
                         pool.bb('worklog', 'new', 'echo@eng', '--message=a note').stdout)[1]
     step = re.search(r'^Step: (0x\w+)', pool.bb('history').stdout, re.M)[1]
     assert pool.bb('anchor', 'stamp').returncode == 0
-    snapshot = next((tmp_path / 'bb' / 'anchor').glob('*.json')).stem
+    snapshot_path = next((tmp_path / 'bb' / 'sha256').glob('*/*/snapshot.json'))
+    snapshot = bb.storage_id_from_path(snapshot_path)
 
     for full, expected in ((step, f'Step: {step}'), (message, 'a note'), (snapshot, f'Snapshot: {snapshot}')):
         for written in (f'{full}', f'{bb.hash_short(full, 12)}'):
@@ -347,7 +351,7 @@ def test_log_names_a_mapping(tmp_path):
     assert res.returncode == 0, res.stderr
     assert f'earlier  {step}' in pool.bb('history', f'{mapping}').stdout
 
-    path = next((tmp_path / 'bb' / 'pool' / 'mappings').glob(f'*/*/*/eng/{mapping}.json'))
+    path = tmp_path / 'bb' / bb.hash_path(full_hash) / 'eng' / bb.hash_relative_path(mapping) / 'mapping.json'
     path.write_text(path.read_text(encoding='utf-8').replace('Echo.', 'Other.'), encoding='utf-8')
     assert 'Signed: INVALID' in pool.bb('history', f'{mapping}').stdout
 
@@ -371,7 +375,7 @@ def test_log_names_a_review(tmp_path):
             assert expected in shown.stdout, shown.stdout
 
     # Altered, even into the wrong types, it is still shown, as invalid
-    path = next((tmp_path / 'bb' / 'review').glob(f'*/*/*/*/{review}.json'))
+    path = tmp_path / 'bb' / bb.hash_path(review) / 'review.json'
     record = json.loads(path.read_text(encoding='utf-8'))
     for altered in (dict(record, reviewer='nobody', public_key=1), dict(record, public_key='x'),
                     dict(record, public_key=''), [record]):

@@ -335,6 +335,11 @@ def hash_path(hash_id: str) -> Path:
     return Path(algorithm) / digits[:2] / digits[2:]
 
 
+def hash_relative_path(hash_id: str) -> Path:
+    """The hash path without its algorithm directory, for nested records."""
+    return Path(*hash_path(hash_id).parts[1:])
+
+
 def hash_from_path(algorithm: str, first: str, rest: str) -> str:
     """The id of the records kept under <algorithm>/<first>/<rest> (see hash_path), or '' when that is not one."""
     parsed = hash_parse_id(f'0x{algorithm}x{first}{rest}')
@@ -797,36 +802,28 @@ def hash_compute(code: str, algorithm: str = 'sha256') -> str:
     return hash_compute_id(code.encode('utf-8'), algorithm)
 
 
+def record_hash(record_type: str, data: Dict[str, Any]) -> str:
+    """Hash a canonical record payload tagged with its record type."""
+    payload = dict(data)
+    payload['type'] = record_type
+    return hash_compute(json.dumps(payload, sort_keys=True, ensure_ascii=False))
+
+
 def code_compute_function_hash(normalized_code: str, checks: List[str] | None = None) -> str:
+    """Compute the type-tagged SHA256 identity of a function.
+
+    This is an explicit breaking override of the earlier logic-only hash
+    format. Documentation remains outside the hash; checks remain part of it.
     """
-    Compute a function's hash: its identity in the pool.
-
-    The checks attached to a function are part of its definition, so
-    changing them gives a new hash (another function). Documentation is not: it
-    lives in the language mappings.
-
-    - Without checks: SHA256 of the normalized code (without docstring),
-      so functions added before checks existed keep their hash
-    - With checks: SHA256 of the canonical JSON of {checks, normalized_code},
-      with checks sorted and deduplicated so their order does not matter
-
-    Args:
-        normalized_code: Normalized code without docstring
-        checks: Hashes of the attached check functions
-
-    Returns:
-        64-character hex hash
-    """
-    if not checks:
-        return hash_compute(normalized_code)
-    canonical_json = json.dumps({'normalized_code': normalized_code, 'checks': sorted(set(checks))},
-                                sort_keys=True, ensure_ascii=False)
-    return hash_compute(canonical_json)
+    return record_hash('function', {
+        'normalized_code': normalized_code,
+        'checks': sorted(set(checks or [])),
+    })
 
 
 def object_hash_matches(func_hash: str, data: Dict[str, Any]) -> bool:
     """
-    Whether a stored object.json still hashes to the hash it is filed under.
+    Whether a stored function.py still hashes to the hash it is filed under.
 
     A function is content-addressed: its hash is computed from its
     normalized code and its checks (see code_compute_function_hash). The
@@ -838,7 +835,7 @@ def object_hash_matches(func_hash: str, data: Dict[str, Any]) -> bool:
 
     Args:
         func_hash: The hash the object is stored under
-        data: The parsed object.json (object_load)
+        data: The parsed function.py (object_load)
 
     Returns:
         True when recomputing the hash from the stored code and checks
@@ -865,7 +862,7 @@ def object_check_hash(func_hash: str):
     run and bb validate (where it recomputes the hash before executing),
     bb review do (before a reviewer approves it), bb show, bb edit and bb
     compile (before the code is displayed or bundled) and bb update and bb
-    refactor (before it is rewritten into a new version). object.json is
+    refactor (before it is rewritten into a new version). function.py is
     git-shared and can be swapped under a hash someone already read or
     approved, so every path that puts stored bytes in front of a human, or
     into a program, first confirms the bytes are the ones the hash names
@@ -921,6 +918,13 @@ def mapping_build(func_hash: str, lang: str, docstring: str, name_mapping: Dict[
     return data
 
 
+def mapping_record_data(stored: Any, func_hash: str, lang: str) -> Any:
+    """Reconstruct routing fields without hiding tampered stored values."""
+    if not isinstance(stored, dict):
+        return stored
+    return dict(stored, function=stored.get('function', func_hash), lang=stored.get('lang', lang))
+
+
 def code_compute_mapping_hash(docstring: str, name_mapping: Dict[str, str],
                               alias_mapping: Dict[str, str], comment: str = "",
                               markdown: str = "", pinned: List[str] | None = None,
@@ -951,7 +955,7 @@ def code_compute_mapping_hash(docstring: str, name_mapping: Dict[str, str],
     """
     mapping_dict = mapping_build(function, lang, docstring, name_mapping, alias_mapping, comment, markdown, pinned,
                                  terms)
-    return hash_compute(json.dumps(mapping_dict, sort_keys=True, ensure_ascii=False))
+    return record_hash('mapping', mapping_dict)
 
 
 def code_detect_schema(func_hash: str) -> Optional[int]:
@@ -959,10 +963,10 @@ def code_detect_schema(func_hash: str) -> Optional[int]:
     Detect the schema version of a stored function.
 
     Returns:
-        1 when pool/functions/XX/YYYY.../object.json exists, None if the
+        1 when sha256/XX/YYYY.../function.py exists, None if the
         function is not in the pool
     """
-    return 1 if storage_object_path(func_hash).exists() else None
+    return STORE_SCHEMA_VERSION if storage_object_path(func_hash).exists() else None
 
 
 def code_create_metadata(parent: str | None = None) -> Dict[str, Any]:
@@ -1013,12 +1017,9 @@ def storage_get_bb_directory() -> Path:
 
     Directory structure:
         $BB_DIRECTORY/
-        ├── pool/          # functions/, mappings/ and lineage/ (see storage_get_functions_directory)
-        ├── worklog/       # Worklogs: <uuid7>/worklog.json and translated messages
-        ├── edit/          # Unfinished bb edit files (a scratch pad)
-        ├── review/        # Signed reviews: XX/YYYY.../<key id>/<review id>.json and .<id>.sig
-        ├── anchor/        # Snapshots: the list of every anchored file, as what changed since the last
-        └── trust/         # <hash>.signer: shared list of peers (not trusted by itself)
+        ├── store.json     # The top-level schema version
+        ├── sha256/        # Typed records under XX/<rest>/, with nested mappings
+        └── edit/          # Unfinished bb edit files (a scratch pad)
 
     Private state (config, review approvals, trusted peers) lives
     elsewhere: see storage_get_state_directory.
@@ -1031,60 +1032,111 @@ def storage_get_bb_directory() -> Path:
     return Path(home) / '.local' / 'bb'
 
 
+STORE_SCHEMA_VERSION = 1
+STORE_METADATA_FILENAME = 'store.json'
+
+
 def storage_get_pool_directory() -> Path:
-    """
-    Get the pool directory where function objects are stored.
-    Returns: $BB_DIRECTORY/pool/
-    """
-    return storage_get_bb_directory() / 'pool'
+    """Root of the shared, hash-addressed record namespace."""
+    return storage_get_bb_directory()
 
 
-# Pool layout (storage v2):
-#
-#     pool/functions/XX/<rest>/object.json         a function: normalized code and checks,
-#                                                  what its hash determines; written once
-#     pool/mappings/XX/<rest>/<lang>/<mapping>.json  one language's names and documentation
-#                                                  of function XX<rest>, content-addressed
-#     pool/lineage/XX/<rest>.json                  one lineage step, content-addressed
-#
-# A lineage step says that a (function, language, mapping) came after
-# another step: an edit, a rename, a translation... Steps are per language
-# and per name, so a name's current version is the end of its own lineage
-# and other languages wait for a translation.
+def storage_get_algorithm_directory() -> Path:
+    """The SHA256 namespace beneath the shared record root."""
+    return storage_get_pool_directory() / HASH_DEFAULT_ALGORITHM
 
+
+def storage_get_store_metadata_path() -> Path:
+    """Path of the top-level store metadata."""
+    return storage_get_bb_directory() / STORE_METADATA_FILENAME
+
+
+def storage_read_store_metadata() -> Dict[str, Any]:
+    """Read and validate the top-level store schema version."""
+    path = storage_get_store_metadata_path()
+    if not path.exists():
+        return {'schema_version': STORE_SCHEMA_VERSION}
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f'Cannot read store metadata {path}: {error}') from error
+    if not isinstance(data, dict) or data.get('schema_version') != STORE_SCHEMA_VERSION:
+        raise ValueError(f'Unsupported store schema in {path}; expected {STORE_SCHEMA_VERSION}')
+    return data
+
+
+def storage_ensure_store() -> None:
+    """Create the clean-break store metadata and SHA256 namespace when needed."""
+    path = storage_get_store_metadata_path()
+    if path.exists():
+        storage_read_store_metadata()
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({'schema_version': STORE_SCHEMA_VERSION}, indent=2) + '\n', encoding='utf-8')
+    storage_get_algorithm_directory().mkdir(parents=True, exist_ok=True)
+
+
+# These names remain as API compatibility within the new format. Record types
+# are identified by marker files, not by record-type directories.
 def storage_get_functions_directory() -> Path:
-    """$BB_DIRECTORY/pool/functions: one object.json per function."""
-    return storage_get_pool_directory() / 'functions'
+    return storage_get_pool_directory()
 
 
 def storage_get_mappings_directory() -> Path:
-    """$BB_DIRECTORY/pool/mappings: per function, per language, the mappings."""
-    return storage_get_pool_directory() / 'mappings'
+    return storage_get_pool_directory()
 
 
 def storage_get_lineage_directory() -> Path:
-    """$BB_DIRECTORY/pool/lineage: one file per lineage step."""
-    return storage_get_pool_directory() / 'lineage'
+    return storage_get_pool_directory()
+
+
+def storage_record_path(record_id: str, marker: str) -> Path:
+    """Path of one typed record marker in the flat hash namespace."""
+    return storage_get_pool_directory() / hash_path(record_id) / marker
+
+
+def storage_record_paths(marker: str) -> List[Path]:
+    """All top-level records with one marker filename."""
+    return sorted(storage_get_algorithm_directory().glob(f'*/*/{marker}'))
+
+
+def storage_id_from_path(path: Path) -> str:
+    """Recover a record ID from its final <xy>/<rest>/<marker> components."""
+    return hash_from_path(HASH_DEFAULT_ALGORITHM, path.parts[-3], path.parts[-2])
 
 
 def storage_object_path(func_hash: str) -> Path:
-    """Where a function's object.json lives."""
-    return storage_get_functions_directory() / hash_path(func_hash) / 'object.json'
+    """Where a function's canonical Python source lives."""
+    return storage_record_path(func_hash, 'function.py')
 
 
 def storage_mapping_directory(func_hash: str) -> Path:
-    """The directory holding a function's mappings, one subdirectory per language."""
-    return storage_get_mappings_directory() / hash_path(func_hash)
+    """The function directory containing its nested language mappings."""
+    return storage_get_pool_directory() / hash_path(func_hash)
 
 
 def storage_mapping_path(func_hash: str, lang: str, mapping_hash: str) -> Path:
     """Where one mapping of a function lives."""
-    return storage_mapping_directory(func_hash) / lang / f'{mapping_hash}.json'
+    return storage_mapping_directory(func_hash) / lang / hash_relative_path(mapping_hash) / 'mapping.json'
+
+
+def storage_mapping_paths() -> List[Path]:
+    """All nested mapping records."""
+    return sorted(storage_get_algorithm_directory().glob('*/*/*/*/*/mapping.json'))
+
+
+def storage_mapping_identity(path: Path) -> Tuple[str, str, str]:
+    """Return (function ID, language, mapping ID) for a nested mapping path."""
+    return (
+        hash_from_path(HASH_DEFAULT_ALGORITHM, path.parts[-6], path.parts[-5]),
+        path.parts[-4],
+        storage_id_from_path(path),
+    )
 
 
 def storage_step_path(step_id: str) -> Path:
     """Where one lineage step lives."""
-    return storage_get_lineage_directory() / f'{hash_path(step_id)}.json'
+    return storage_record_path(step_id, 'lineage.json')
 
 
 # Scans of the pool are cached for the length of a command, keyed by pool
@@ -1106,18 +1158,13 @@ def storage_cached(key: str, build: Callable[[], Any]) -> Any:
 
 
 def storage_list_functions() -> Set[str]:
-    """Hashes of every function in the pool (a directory listing)."""
+    """Hashes of every function marker in the flat record namespace."""
     def build():
         found = set()
-        functions_dir = storage_get_functions_directory()
-        if not functions_dir.is_dir():
-            return found
-        for algorithm_dir in functions_dir.iterdir():
-            for prefix_dir in algorithm_dir.iterdir() if algorithm_dir.is_dir() else []:
-                for func_dir in prefix_dir.iterdir() if prefix_dir.is_dir() else []:
-                    if (func_dir / 'object.json').exists():
-                        found.add(hash_from_path(algorithm_dir.name, prefix_dir.name, func_dir.name))
-        found.discard('')
+        for path in storage_record_paths('function.py'):
+            func_hash = storage_id_from_path(path)
+            if func_hash:
+                found.add(func_hash)
         return found
     return storage_cached('functions', build)
 
@@ -1131,21 +1178,13 @@ def storage_get_config_path() -> Path:
     shared $BB_DIRECTORY: people sharing a store through git each keep
     their own identity. Can be overridden with BB_CONFIG_PATH.
 
-    A config.json left in $BB_DIRECTORY by an older bb is copied here
-    once, with a note on stderr.
+    The clean-break store has no migration: a config.json left in
+    $BB_DIRECTORY by an older bb is ignored.
     """
     config_override = os.environ.get('BB_CONFIG_PATH')
     if config_override:
         return Path(config_override)
-    config_path = storage_get_state_directory() / 'config.json'
-    old_path = storage_get_bb_directory() / 'config.json'
-    if not config_path.exists() and old_path.exists():
-        import shutil
-        config_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(old_path, config_path)
-        print(f"Note: moved your config to {config_path} (private, out of the shared directory). "
-              f"You can delete {old_path}.", file=sys.stderr)
-    return config_path
+    return storage_get_state_directory() / 'config.json'
 
 
 def storage_read_config() -> Dict[str, Any]:
@@ -1195,12 +1234,10 @@ def command_init():
     """
     bb_dir = storage_get_bb_directory()
 
-    # Create pool directory (git repository for objects)
-    pool_dir = storage_get_pool_directory()
     try:
-        pool_dir.mkdir(parents=True, exist_ok=True)
-    except OSError as e:
-        print(f"Error: Failed to create pool directory: {e}", file=sys.stderr)
+        storage_ensure_store()
+    except (OSError, ValueError) as e:
+        print(f"Error: Failed to initialize store: {e}", file=sys.stderr)
         sys.exit(1)
 
     # Create config file with defaults
@@ -1278,41 +1315,19 @@ def command_whoami(subcommand: str, value: list | None = None):
 
 
 def object_save(hash_value: str, normalized_code: str, checks: List[str] | None = None) -> bool:
-    """
-    Save function to bb directory.
-
-    Writes $BB_DIRECTORY/pool/functions/XX/YYYYYY.../object.json.
-
-    It holds only what the hash determines, so two people saving one
-    function write the same bytes and their pools merge. Who saved it and
-    when is told by its lineage steps (lineage_function_metadata), which
-    are signed; the object is not.
-
-    Args:
-        hash_value: Function hash (64-character hex), see code_compute_function_hash
-        normalized_code: Normalized code with docstring
-        checks: Hashes of the attached check functions, part of the definition
-
-    Returns:
-        True when the object was written, False when it already existed
-    """
-    object_json = storage_object_path(hash_value)
-    object_json.parent.mkdir(parents=True, exist_ok=True)
-
-    if object_json.exists():
+    """Save canonical function source and optional checks in the flat store."""
+    storage_ensure_store()
+    function_path = storage_object_path(hash_value)
+    if function_path.exists():
         print(f"Hash: {hash_value}")
         return False
 
-    data = {
-        'schema_version': 1,
-        'hash': hash_value,
-        'normalized_code': normalized_code
-    }
+    function_path.parent.mkdir(parents=True, exist_ok=True)
     if checks:
-        data['checks'] = sorted(set(checks))
-
-    with open(object_json, 'w', encoding='utf-8') as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
+        checks_path = function_path.with_name('checks.txt')
+        checks_path.write_text(''.join(f'{check}\n' for check in sorted(set(checks))), encoding='utf-8')
+    # Write the marker last so scanners never see a partial function.
+    function_path.write_text(normalized_code, encoding='utf-8')
     storage_cache_clear()
 
     print(f"Hash: {hash_value}")
@@ -1327,48 +1342,65 @@ def object_load_checks(hash_value: str) -> List[str]:
 # When a mapping, a sense or a worklog message was first written. Those are
 # content-addressed: a date inside would make two people's copies differ.
 # So each date is its own file, named by the hash of what it says:
-#     $BB_DIRECTORY/pool/created/XX/<rest of record>/<date hash>.json
+#     $BB_DIRECTORY/sha256/XX/<rest of claim>/created.json
 # A random 'nonce' makes every one unlike any other, so neither it nor the
 # proofs bb anchor puts next to it can conflict when pools are merged. Two
 # dates of one record are two files; the earliest is read.
 
 def storage_created_directory(record_hash: str) -> Path:
-    """Where the dates of one record live."""
-    return storage_get_pool_directory() / 'created' / hash_path(record_hash)
+    """Compatibility helper; creation claims are global hash records."""
+    return storage_get_pool_directory()
+
+
+def storage_created_path(claim_hash: str) -> Path:
+    """Path of one creation-claim record."""
+    return storage_record_path(claim_hash, 'created.json')
 
 
 def created_hash(claim: Dict[str, str]) -> str:
-    """The name of a date file: the hash of its canonical JSON."""
-    return hash_compute(json.dumps(claim, sort_keys=True, ensure_ascii=False))
+    """Hash a type-tagged creation claim."""
+    return record_hash('created', claim)
+
+
+def storage_scan_created() -> Dict[str, Dict[str, str]]:
+    """Valid creation claims by claim ID."""
+    def build():
+        found = {}
+        for path in storage_record_paths('created.json'):
+            claim_id = storage_id_from_path(path)
+            try:
+                claim = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(claim, dict) and claim_id and created_hash(claim) == claim_id:
+                found[claim_id] = claim
+        return found
+    return storage_cached('created', build)
 
 
 def created_save(record_hash: str):
-    """Say that a record just written was written now (what the author says; bb anchor attests it)."""
+    """Say that a record was written now; the claim is independently addressable."""
+    storage_ensure_store()
     claim = {'record': record_hash, 'created': code_create_metadata()['created'], 'nonce': os.urandom(16).hex()}
-    path = storage_created_directory(record_hash) / f'{created_hash(claim)}.json'
+    claim_id = created_hash(claim)
+    path = storage_created_path(claim_id)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, 'w', encoding='utf-8') as f:
-            json.dump(claim, f, indent=2, ensure_ascii=False)
+        path.write_text(json.dumps(claim, indent=2, ensure_ascii=False), encoding='utf-8')
+    storage_cache_clear()
 
 
 def created_load(record_hash: str) -> str:
-    """
-    The earliest date said of a record, '' when none is.
-
-    A file that is not what its name says, or whose date is not a date, is
-    ignored: what is read here is printed.
-    """
+    """Return the earliest valid creation claim for a record, or an empty string."""
     from datetime import datetime
 
     found = []
-    for path in storage_created_directory(record_hash).glob('*.json'):
+    for claim in storage_scan_created().values():
         try:
-            claim = json.loads(path.read_text(encoding='utf-8'))
             datetime.strptime(claim['created'], '%Y-%m-%dT%H:%M:%SZ')
-        except (OSError, ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError):
             continue
-        if claim.get('record') == record_hash and created_hash(claim) == path.stem:
+        if claim.get('record') == record_hash:
             found.append(claim['created'])
     return min(found, default='')
 
@@ -1380,10 +1412,10 @@ def mapping_save(func_hash: str, lang: str, docstring: str,
     """
     Save language mapping to bb directory.
 
-    Writes $BB_DIRECTORY/pool/mappings/XX/Y.../<lang>/<mapping hash>.json,
-    content-addressed (see code_compute_mapping_hash), enabling
-    deduplication. Saving a mapping does not make it current: a lineage
-    step does (see lineage_save).
+    Writes the mapping below its function directory in sha256/, at
+    <lang>/<mapping XX>/<mapping rest>/mapping.json, content-addressed
+    (see code_compute_mapping_hash), enabling deduplication. Saving a
+    mapping does not make it current: a lineage step does (see lineage_save).
 
     Args:
         func_hash: Function hash (64-character hex)
@@ -1398,16 +1430,18 @@ def mapping_save(func_hash: str, lang: str, docstring: str,
     Returns:
         Mapping hash (64-character hex)
     """
+    storage_ensure_store()
     data = mapping_build(func_hash, lang, docstring, name_mapping, alias_mapping, comment, markdown, pinned, terms)
-    mapping_hash = hash_compute(json.dumps(data, sort_keys=True, ensure_ascii=False))
+    mapping_hash = record_hash('mapping', data)
 
     mapping_json = storage_mapping_path(func_hash, lang, mapping_hash)
     if not mapping_json.exists():
         mapping_json.parent.mkdir(parents=True, exist_ok=True)
+        stored_data = {key: value for key, value in data.items() if key not in {'function', 'lang'}}
         with open(mapping_json, 'w', encoding='utf-8') as f:
             # Sorted: the file is named by its content, so its bytes must not depend on
             # the order the source wrote things in, or two pools could not merge
-            json.dump(data, f, indent=2, ensure_ascii=False, sort_keys=True)
+            json.dump(stored_data, f, indent=2, ensure_ascii=False, sort_keys=True)
         identity = helper_signing_identity()
         if identity:
             signature_sign(mapping_json, MAPPING_SIGNATURE_NAMESPACE, identity[0])
@@ -1428,25 +1462,49 @@ def mapping_signatures(func_hash: str, lang: str, mapping_hash: str) -> List[Tup
     """
     path = storage_mapping_path(func_hash, lang, mapping_hash)
     try:
-        data = json.loads(path.read_text(encoding='utf-8'))
+        stored = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(stored, dict):
+            return [('invalid', '')]
+        data = mapping_record_data(stored, func_hash, lang)
     except (OSError, json.JSONDecodeError):
         return [('invalid', '')]
-    if hash_compute(json.dumps(data, sort_keys=True, ensure_ascii=False)) != mapping_hash:
+    if (data.get('function'), data.get('lang')) != (func_hash, lang) or record_hash('mapping', data) != mapping_hash:
         return [('invalid', '')]
     return signature_statuses(path, MAPPING_SIGNATURE_NAMESPACE, named=False)
+
+
+def storage_scan_mappings() -> Dict[str, Dict[str, Any]]:
+    """Valid nested mappings by mapping ID, independent of lineage."""
+    def build():
+        found = {}
+        for path in storage_mapping_paths():
+            func_hash, lang, mapping_hash = storage_mapping_identity(path)
+            try:
+                stored = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if not isinstance(stored, dict) or not mapping_hash:
+                continue
+            data = mapping_record_data(stored, func_hash, lang)
+            if ((data.get('function'), data.get('lang')) != (func_hash, lang)
+                    or mapping_problem(data) is not None or record_hash('mapping', data) != mapping_hash):
+                continue
+            found[mapping_hash] = data
+        return found
+    return storage_cached('mappings', build)
 
 
 GLOSSARY_SIGNATURE_NAMESPACE = 'bb-glossary'
 
 
 def storage_get_glossary_directory() -> Path:
-    """$BB_DIRECTORY/pool/glossary: one directory per language, then one per sense."""
-    return storage_get_pool_directory() / 'glossary'
+    """Root of the shared record namespace; senses use sense.json markers."""
+    return storage_get_pool_directory()
 
 
 def storage_sense_path(lang: str, sense_hash: str) -> Path:
-    """Where one sense lives."""
-    return storage_get_glossary_directory() / lang / hash_path(sense_hash) / 'entry.json'
+    """Where one sense lives; language remains in the record."""
+    return storage_record_path(sense_hash, 'sense.json')
 
 
 def glossary_normalize(identifier: str) -> str:
@@ -1468,8 +1526,8 @@ def glossary_build(lang: str, identifier: str, definition: str, comment: str = "
 
 
 def glossary_hash(record: Dict[str, str]) -> str:
-    """A sense's hash: of its canonical JSON."""
-    return hash_compute(json.dumps(record, sort_keys=True, ensure_ascii=False))
+    """A sense's type-tagged canonical hash."""
+    return record_hash('sense', record)
 
 
 GLOSSARY_CLOSE_IDENTIFIER = 0.5     # shared character trigrams of two identifiers
@@ -1515,6 +1573,7 @@ def glossary_save(lang: str, identifier: str, definition: str, comment: str = ""
         ValueError: when the identifier or the definition cannot be used
         GlossaryCloseError: when it looks like a sense already there, unless force
     """
+    storage_ensure_store()
     definition = unicodedata.normalize('NFC', definition.strip())
     if not definition:
         raise ValueError("a sense needs a definition")
@@ -1538,23 +1597,17 @@ def glossary_save(lang: str, identifier: str, definition: str, comment: str = ""
 
 
 def glossary_scan() -> Dict[str, Dict[str, str]]:
-    """
-    {hash: sense} for every sense whose content is what its hash names.
-
-    One that was altered, or is filed under another language, is left out:
-    it is never offered nor linked.
-    """
+    """Valid glossary senses by ID in the flat hash namespace."""
     def build():
         found = {}
-        for path in storage_get_glossary_directory().glob('*/*/*/*/entry.json'):
-            sense_hash = hash_from_path(*path.parts[-4:-1])
+        for path in storage_record_paths('sense.json'):
+            sense_hash = storage_id_from_path(path)
             try:
                 record = json.loads(path.read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 continue
             if (isinstance(record, dict) and set(record) == {'lang', 'identifier', 'definition', 'comment'}
-                    and all(isinstance(v, str) for v in record.values()) and glossary_hash(record) == sense_hash
-                    and record['lang'] == path.parts[-5]):
+                    and all(isinstance(v, str) for v in record.values()) and glossary_hash(record) == sense_hash):
                 found[sense_hash] = record
         return found
     return storage_cached('glossary', build)
@@ -2319,9 +2372,9 @@ def review_save_state(reviewed: set):
 # with git. Anyone able to commit can write a file there, so a shared review
 # only counts when it is signed (ssh-keygen -Y sign) by a key you trust:
 #
-#     $BB_DIRECTORY/review/XX/YYYY.../<key id>/<review id>.json      a review
-#     $BB_DIRECTORY/review/XX/YYYY.../<key id>/<review id>.json.<id>.sig  its signature
-#     $BB_DIRECTORY/trust/<hash>.signer                  one peer shared publicly
+#     $BB_DIRECTORY/sha256/XX/<rest>/review.json          a review
+#     $BB_DIRECTORY/sha256/XX/<rest>/review.json.<id>.sig  its signature
+#     $BB_DIRECTORY/sha256/XX/<rest>/trust.signer          one peer shared publicly
 #     <state directory>/allowed_signers                  peers YOU trust
 #
 # Only the private list is trusted, and your own signing key, which your
@@ -2357,24 +2410,36 @@ REVIEW_ACKS = {
 
 
 def storage_get_review_directory() -> Path:
-    """Get the directory of shared, signed reviews: $BB_DIRECTORY/review/"""
-    return storage_get_bb_directory() / 'review'
+    """Root of the shared record namespace; reviews use review.json markers."""
+    return storage_get_pool_directory()
+
+
+def storage_review_path(review_id: str) -> Path:
+    """Path of one signed review record."""
+    return storage_record_path(review_id, 'review.json')
+
+
+def storage_review_paths() -> List[Path]:
+    """All review records."""
+    return storage_record_paths('review.json')
 
 
 def trust_public_directory() -> Path:
-    """The shared list of peers: $BB_DIRECTORY/trust/ (not trusted by itself)."""
-    return storage_get_bb_directory() / 'trust'
+    """Root of the shared record namespace; trust entries use trust.signer markers."""
+    return storage_get_pool_directory()
 
 
 def trust_public_entries() -> List[Tuple[str, str]]:
     """(email, key) pairs of the shared list, sorted."""
-    return sorted({entry for path in trust_public_directory().glob('*.signer') for entry in trust_parse(path)})
+    return sorted({entry for path in storage_record_paths('trust.signer') for entry in trust_parse(path)})
 
 
 def trust_publish_entry(email: str, key: str):
     """Add one entry to the shared list, in a file of its own."""
+    storage_ensure_store()
     line = f"{email} {key}\n"
-    path = trust_public_directory() / f"{hash_compute_digest(line)}.signer"
+    record_id = hash_format_id(hash_compute_digest(line))
+    path = storage_record_path(record_id, 'trust.signer')
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(line, encoding='utf-8')
 
@@ -2446,7 +2511,7 @@ def helper_signing_identity(warn: bool = True) -> Optional[Tuple[str, str, str]]
 #
 # A record with an author names the key it is signed with ('public_key'): a
 # lineage step (the key is part of its id), a worklog.json, a review. Without a
-# valid signature by that key, of that author's email, it is invalid, not merely unsigned. A function's object.json
+# valid signature by that key, of that author's email, it is invalid, not merely unsigned. A function's function.py
 # is not signed: the step naming its hash is. A mapping and a worklog
 # message have no author: they are content-addressed, the same bytes whoever
 # writes them. Their signatures say which keys wrote the file, the key
@@ -2760,8 +2825,8 @@ def storage_write_authored(path: Path, data: Dict[str, Any], namespace: str, sig
 
 
 def review_compute_id(record: Dict[str, Any]) -> str:
-    """A review's id: the hash of its canonical JSON."""
-    return hash_compute(json.dumps(record, sort_keys=True, ensure_ascii=False))
+    """A review's type-tagged canonical ID."""
+    return record_hash('review', record)
 
 
 def review_next_created(latest: Optional[Dict[str, Any]]) -> str:
@@ -2788,7 +2853,7 @@ def review_next_created(latest: Optional[Dict[str, Any]]) -> str:
 def review_publish(func_hash: str, verdict: str, message: str = "", lang: str | None = None,
                    mapping_hash: str | None = None, ack: Iterable[str] = ()) -> Optional[Path]:
     """
-    Write a signed review of a function into $BB_DIRECTORY/review/.
+    Write a signed review into the shared SHA256 record namespace.
 
     Reviews are never rewritten and name no other review: a new verdict is
     another review, and the latest of your key is the one that counts
@@ -2825,19 +2890,18 @@ def review_publish(func_hash: str, verdict: str, message: str = "", lang: str | 
               file=sys.stderr)
         return None
 
+    storage_ensure_store()
     key_id = helper_key_id(public_key)
-    review_dir = storage_get_review_directory() / hash_path(func_hash) / key_id
     mine = [r for r in review_list_shared(func_hash)
             if r['status'] != 'invalid' and helper_key_id(r['public_key']) == key_id]
     latest = max(mine, key=review_order_key) if mine else None
     if (latest is not None and latest['verdict'] == verdict and latest.get('message', '') == message
             and (latest.get('lang'), latest.get('mapping')) == (lang, mapping_hash)
             and latest.get('ack', []) == ack):
-        return review_dir / f"{latest['id']}.json"
+        return storage_review_path(latest['id'])
 
     user = storage_read_config()['user']
     record = {
-        'schema_version': 4,
         'function': func_hash,
         'verdict': verdict,
         'ack': ack,
@@ -2848,8 +2912,8 @@ def review_publish(func_hash: str, verdict: str, message: str = "", lang: str | 
     }
     if lang and mapping_hash:
         record.update(lang=lang, mapping=mapping_hash)
-    review_dir.mkdir(parents=True, exist_ok=True)
-    path = review_dir / f"{review_compute_id(record)}.json"
+    path = storage_review_path(review_compute_id(record))
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, sort_keys=True, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
     # A review counts through its signature alone: one that cannot be signed is not left there
@@ -2899,58 +2963,27 @@ def review_pick_current(reviews: List[Dict[str, Any]]) -> Set[str]:
 
 
 def review_list_shared(func_hash: str) -> List[Dict[str, Any]]:
-    """
-    The shared reviews of a function, with their signature status.
-
-    Each entry is the review record plus 'id', 'status' and 'current'.
-    'status' is 'trusted' (valid signature by your key or a key in your
-    private list), 'untrusted' (valid signature by a key you do not trust)
-    or 'invalid' (bad, missing, altered or misplaced). The signature is
-    checked against the email and key the review names, and trust is that
-    pair being in your list: a peer cannot sign a review naming another's
-    key. 'current' says the review counts: the latest trusted review of
-    its key (review_pick_current). A 'supersedes' field written by an
-    earlier version is ignored.
-    """
-    review_dir = storage_get_review_directory() / hash_path(func_hash)
-    if not review_dir.exists():
-        return []
+    """Shared reviews of one function with signature and current-verdict status."""
     reviews = []
-    for path in sorted(review_dir.glob('*/*.json')):
+    for path in storage_review_paths():
+        review_id = storage_id_from_path(path)
         try:
             record = json.loads(path.read_text(encoding='utf-8'))
         except (OSError, json.JSONDecodeError):
             continue
-        if not isinstance(record, dict):
+        if not isinstance(record, dict) or record.get('function') != func_hash:
             continue
-        key_id = path.parent.name
         reviewer = record.get('reviewer')
         email = reviewer.get('email') if isinstance(reviewer, dict) else None
-        # The key and email go into an allowed_signers file (signature_verify), one
-        # entry per line: a newline or an extra field in either would add a
-        # second, attacker-chosen signer. A public key is exactly "type base64",
-        # an email one token without whitespace. fullmatch, since split() and
-        # `$` both let a trailing newline through, and a longer key must be
-        # refused, not truncated (helper_key_id reads its first two tokens).
         well_formed = (isinstance(record.get('public_key'), str)
                        and REVIEW_KEY_FORMAT.fullmatch(record['public_key']) is not None
                        and isinstance(email, str) and REVIEW_EMAIL_FORMAT.fullmatch(email) is not None)
-        # The signed content must be about this function, under its own key and id
-        placed_right = (record.get('function') == func_hash and record.get('verdict') in REVIEW_VERDICTS
-                        and well_formed
-                        and review_acks(record) is not None
-                        and key_id == helper_key_id(record['public_key'])
-                        and path.stem == review_compute_id(record))
-        # The signature must be by the very key the review names, under the very
-        # email it names, and trust is that pair being yours or in your list
-        # (signature_status, the rules of every signed record). Checking against
-        # your whole list would accept any trusted peer's signature on a record
-        # naming someone else's key, filed in their directory, where it would
-        # count as that key's verdict.
+        placed_right = (record.get('verdict') in REVIEW_VERDICTS and well_formed
+                        and review_acks(record) is not None and review_compute_id(record) == review_id)
         status = 'invalid'
         if placed_right:
             status = signature_status(path, REVIEW_SIGNATURE_NAMESPACE, record['public_key'], str(email))[0]
-        record.update(id=path.stem, status=status)
+        record.update(id=review_id, status=status)
         reviews.append(record)
     current = review_pick_current(reviews)
     for record in reviews:
@@ -3155,11 +3188,15 @@ def sign_targets(kind: str, written: str) -> List[Tuple[Path, str]]:
     found: List[Tuple[Path, str]] = []
     if kind == 'mapping':
         for path in log_mapping_paths():
+            func_hash, lang, mapping_hash = storage_mapping_identity(path)
             try:
-                data = json.loads(path.read_text(encoding='utf-8'))
-            except (OSError, json.JSONDecodeError):
+                stored = json.loads(path.read_text(encoding='utf-8'))
+                data = mapping_record_data(stored, func_hash, lang)
+            except (OSError, json.JSONDecodeError, TypeError):
                 continue
-            if path.stem == written and hash_compute(json.dumps(data, sort_keys=True, ensure_ascii=False)) == written:
+            if (mapping_hash == written
+                    and (data.get('function'), data.get('lang')) == (func_hash, lang)
+                    and record_hash('mapping', data) == written):
                 found.append((path, MAPPING_SIGNATURE_NAMESPACE))
     elif kind == 'message':
         for worklog in worklog_list():
@@ -3245,7 +3282,7 @@ def sign_worklog(worklog: Dict[str, Any], identity: Tuple[str, str, str]) -> boo
     """
     key_path, public_key, _ = identity
     worklog_id = worklog['uuid']
-    path = storage_get_worklog_directory() / worklog_id / 'worklog.json'
+    path = storage_worklog_path(worklog_id)
     metadata = worklog.get('metadata') or {}
 
     # The signature covers the original message through its hash: worklogs of
@@ -3271,8 +3308,8 @@ def sign_worklog(worklog: Dict[str, Any], identity: Tuple[str, str, str]) -> boo
     print(f"Message: {message_hash} ({lang})")
     anchored = anchor_state(path)[0] in ('pending', 'complete')
 
-    data = {key: value for key, value in worklog.items() if key != 'messages'}
-    data.update(schema_version=2, message=message_hash, public_key=public_key)
+    data = {key: value for key, value in worklog.items() if key not in {'messages', 'uuid', 'schema_version'}}
+    data.update(message=message_hash, public_key=public_key)
     message_path = worklog_message_path(worklog_id, lang, message_hash)
     with tempfile.TemporaryDirectory() as tmp:
         new = Path(tmp) / path.name
@@ -3559,7 +3596,7 @@ def command_review(identifier: str, message: str | None = None):
         sys.exit(1)
 
     # Approval is of the code a hash names, not of whatever bytes sit under it: a
-    # git-shared object.json can be swapped under a hash (object_hash_matches).
+    # git-shared function.py can be swapped under a hash (object_hash_matches).
     # Every function reached is checked before anything is told or asked, the
     # approved ones too ("already reviewed" would vouch for the swapped bytes) and
     # the checks shown under a function. With one altered, nothing here is approved.
@@ -3793,34 +3830,41 @@ def anchor_proofs(path: Path, kind: str | None = None) -> List[Path]:
 
 
 def anchor_list_files(func_hash: str | None = None) -> List[Path]:
-    """
-    The files bb anchor covers: every JSON file of the pool, the worklogs
-    and the reviews, and the signature next to each one that has one.
-
-    Args:
-        func_hash: Only this function's object, mappings, lineage steps and reviews
-    """
+    """Files covered by anchoring, including source, checks, records, and signatures."""
     if func_hash:
-        review_dir = storage_get_review_directory() / hash_path(func_hash)
-        files = [storage_object_path(func_hash), *storage_mapping_directory(func_hash).rglob('*.json'),
-                 *review_dir.rglob('*.json')]
+        files = [storage_object_path(func_hash)]
+        checks_path = storage_object_path(func_hash).with_name('checks.txt')
+        if checks_path.exists():
+            files.append(checks_path)
+        mapping_paths = [path for path in storage_mapping_paths()
+                         if storage_mapping_identity(path)[0] == func_hash]
+        files += mapping_paths
         files += [storage_step_path(step_id) for step_id in lineage_index()['by_function'].get(func_hash, [])]
-        # The senses its mappings link to
+        for path in storage_review_paths():
+            try:
+                record = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(record, dict) and record.get('function') == func_hash:
+                files.append(path)
         senses = set()
-        for path in storage_mapping_directory(func_hash).glob('*/*.json'):
-            terms = mapping_load_json(func_hash, path.parent.name, path.stem).get('terms')
+        mapping_ids = set()
+        for path in mapping_paths:
+            _, _, mapping_hash = storage_mapping_identity(path)
+            mapping_ids.add(mapping_hash)
+            terms = mapping_load_json(func_hash, storage_mapping_identity(path)[1], mapping_hash).get('terms')
             if isinstance(terms, dict):
                 senses |= {h for h in terms.values() if h in glossary_scan()}
         files += [storage_sense_path(glossary_scan()[h]['lang'], h) for h in senses]
-        # The dates of its mappings and senses
-        for record in {path.stem for path in storage_mapping_directory(func_hash).glob('*/*.json')} | senses:
-            files += storage_created_directory(record).glob('*.json')
+        targets = mapping_ids | senses
+        files += [storage_created_path(claim_id) for claim_id, claim in storage_scan_created().items()
+                  if claim.get('record') in targets]
     else:
-        files = [*storage_get_pool_directory().rglob('*.json'),
-                 *storage_get_worklog_directory().rglob('*.json'),
-                 *storage_get_review_directory().rglob('*.json')]
+        files = [path for path in storage_get_algorithm_directory().rglob('*')
+                 if path.is_file() and path.suffix not in {'.sig', '.ots'}
+                 and path.name not in {'snapshot.json', 'trust.signer'}]
     files += [signature for path in files for signature in signature_paths(path)]
-    return sorted(path for path in files if path.is_file())
+    return sorted({path for path in files if path.is_file()})
 
 
 def anchor_parse(data: bytes) -> Optional[Tuple[bytes, List[int], int]]:
@@ -3993,7 +4037,7 @@ def anchor_relay(result: subprocess.CompletedProcess, expected: Tuple[str, ...] 
 # like any record. So that a snapshot stays small, it holds what changed
 # since the one before it:
 #
-#     $BB_DIRECTORY/anchor/<snapshot id>.json
+#     $BB_DIRECTORY/sha256/XX/<rest>/snapshot.json
 #     {previous: [ids], added: {path: sha256}, removed: [paths], count, root, metadata}
 #
 # 'added' also holds a file whose content differs from before; 'root' is the
@@ -4005,13 +4049,13 @@ def anchor_relay(result: subprocess.CompletedProcess, expected: Tuple[str, ...] 
 # before merging) are all named by the next snapshot, which continues the first.
 
 def storage_get_snapshot_directory() -> Path:
-    """Get the directory of snapshots: $BB_DIRECTORY/anchor/"""
-    return storage_get_bb_directory() / 'anchor'
+    """Root of the shared record namespace; snapshots use snapshot.json markers."""
+    return storage_get_pool_directory()
 
 
 def snapshot_path(snapshot_id: str) -> Path:
     """Where a snapshot lives."""
-    return storage_get_snapshot_directory() / f'{snapshot_id}.json'
+    return storage_record_path(snapshot_id, 'snapshot.json')
 
 
 def snapshot_compute_root(listing: Dict[str, str]) -> str:
@@ -4020,22 +4064,19 @@ def snapshot_compute_root(listing: Dict[str, str]) -> str:
 
 
 def snapshot_scan() -> Tuple[Dict[str, Dict[str, Any]], List[Path]]:
-    """
-    Every snapshot, by id, and the files of anchor/ that are not one
-    (unreadable, or whose content is not what their name says).
-    """
+    """Every valid snapshot by ID, plus snapshot marker files that are damaged."""
     snapshots, broken = {}, []
-    directory = storage_get_snapshot_directory()
-    for path in sorted(directory.glob('*.json')) if directory.is_dir() else []:
+    for path in storage_record_paths('snapshot.json'):
+        snapshot_id = storage_id_from_path(path)
         try:
             record = json.loads(path.read_text(encoding='utf-8'))
-            valid = (hash_compute(json.dumps(record, sort_keys=True, ensure_ascii=False)) == path.stem
+            valid = (isinstance(record, dict) and record_hash('snapshot', record) == snapshot_id
                      and isinstance(record['added'], dict) and isinstance(record['removed'], list)
                      and isinstance(record['previous'], list))
         except (OSError, ValueError, KeyError, TypeError):
             valid = False
         if valid:
-            snapshots[path.stem] = record
+            snapshots[snapshot_id] = record
         else:
             broken.append(path)
     return snapshots, broken
@@ -4095,6 +4136,7 @@ def snapshot_save() -> Optional[str]:
         The id of the new snapshot; None when nothing changed, or when the
         list at the last snapshot cannot be told (bb anchor status says why)
     """
+    storage_ensure_store()
     snapshots, _ = snapshot_scan()
     heads = snapshot_heads(snapshots)
     before = snapshot_listing(snapshots, heads[0]) if heads else {}
@@ -4105,7 +4147,6 @@ def snapshot_save() -> Optional[str]:
     if not (added or changed or removed) and len(heads) <= 1:
         return None
     record = {
-        'schema_version': 1,
         'previous': heads,
         'added': {path: now[path] for path in added + changed},
         'removed': removed,
@@ -4113,7 +4154,7 @@ def snapshot_save() -> Optional[str]:
         'root': snapshot_compute_root(now),
         'metadata': code_create_metadata(),
     }
-    snapshot_id = hash_compute(json.dumps(record, sort_keys=True, ensure_ascii=False))
+    snapshot_id = record_hash('snapshot', record)
     path = snapshot_path(snapshot_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'w', encoding='utf-8') as f:
@@ -4196,7 +4237,7 @@ def command_anchor(identifier: str | None = None, upgrade: bool = False, verify:
     - bb anchor snapshots: list every snapshot and what each removed.
 
     bb anchor stamp also takes a snapshot: the list of every file it covers,
-    with its hash, anchored like a record (in $BB_DIRECTORY/anchor/, as
+    with its hash, anchored like a record (in $BB_DIRECTORY/sha256/, as
     what changed since the snapshot before). A proof says a file existed;
     a snapshot says what else did, so a record removed since is seen:
     bb anchor status lists what was added, changed and removed since the last one.
@@ -4326,8 +4367,8 @@ def command_anchor(identifier: str | None = None, upgrade: bool = False, verify:
 def history_resolve_hash(written: str) -> Tuple[str, str]:
     """
     What a hash given to bb history names: (kind, full hash), the kind being
-    'function', 'step', 'message', 'snapshot', 'mapping', 'review' or
-    'sense'.
+    'function', 'step', 'worklog', 'message', 'snapshot', 'mapping', 'review'
+    or 'sense'.
 
     written is a full hash or a prefix, 0x<algorithm>x and 6 to 64 hex characters (or 0x and the hex alone).
     Exits with error if nothing or several things match.
@@ -4337,11 +4378,12 @@ def history_resolve_hash(written: str) -> Tuple[str, str]:
         sys.exit(1)
     known = {'function': storage_list_functions(),
              'step': lineage_index()['steps'],
+             'worklog': [worklog['uuid'] for worklog in worklog_list()],
              'message': [h for worklog in worklog_list() for translations in worklog['messages'].values()
                          for h, _ in translations],
              'snapshot': snapshot_scan()[0],
-             'mapping': [path.stem for path in log_mapping_paths()],
-             'review': [path.stem for path in log_review_paths()],
+             'mapping': [storage_id_from_path(path) for path in log_mapping_paths()],
+             'review': [storage_id_from_path(path) for path in log_review_paths()],
              'sense': glossary_scan()}
     matches = sorted({(kind, h) for kind, hashes in known.items() for h in hash_match(written, hashes) or []})
     if not matches:
@@ -4356,13 +4398,13 @@ def history_resolve_hash(written: str) -> Tuple[str, str]:
 
 
 def log_mapping_paths() -> List[Path]:
-    """Every mapping file: pool/mappings/xx/<rest>/<lang>/<mapping hash>.json."""
-    return sorted(storage_get_mappings_directory().glob('*/*/*/*/*.json'))
+    """Every nested mapping record."""
+    return storage_mapping_paths()
 
 
 def log_review_paths() -> List[Path]:
-    """Every review file: review/xx/<rest>/<key id>/<review id>.json."""
-    return sorted(storage_get_review_directory().glob('*/*/*/*/*.json'))
+    """Every review record."""
+    return storage_review_paths()
 
 
 def log_show_mapping(mapping_hash: str):
@@ -4373,9 +4415,9 @@ def log_show_mapping(mapping_hash: str):
     copy under another function or language is seen, as invalid.
     """
     for path in log_mapping_paths():
-        if path.stem != mapping_hash:
+        func_hash, lang, path_mapping_hash = storage_mapping_identity(path)
+        if path_mapping_hash != mapping_hash:
             continue
-        func_hash, lang = hash_from_path(*path.parts[-5:-2]), path.parts[-2]
         data = mapping_load_json(func_hash, lang, mapping_hash)
         data = data if isinstance(data, dict) else {}
         status = mapping_signatures(func_hash, lang, mapping_hash)
@@ -4414,18 +4456,17 @@ def log_show_review(review_id: str):
     A file of that name in several places is shown once per place.
     """
     for path in log_review_paths():
-        if path.stem != review_id:
+        path_review_id = storage_id_from_path(path)
+        if path_review_id != review_id:
             continue
-        func_hash = hash_from_path(*path.parts[-5:-2])
+        try:
+            raw = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError):
+            raw = {}
+        func_hash = raw.get('function', '') if isinstance(raw, dict) else ''
         print(f"Review: {review_id}")
         print(f"Function: {func_hash}")
-        # Two key directories of one function may hold the name: take this file's
-        record = next((r for r in review_list_shared(func_hash)
-                       if r['id'] == review_id and isinstance(r.get('public_key'), str)
-                       and helper_key_id(r['public_key']) == path.parent.name), None)
-        if record is None:
-            record = next((r for r in review_list_shared(func_hash)
-                           if r['id'] == review_id and r['status'] == 'invalid'), None)
+        record = next((r for r in review_list_shared(func_hash) if r['id'] == review_id), None)
         for line in anchor_log_lines(path):
             print(line)
         if record is None:
@@ -4481,7 +4522,7 @@ def history_records(identifier: Optional[str], functions: Dict[str, Any], steps:
     named = {(r['function'], r['lang'], r.get('mapping')) for r in steps.values()}
     senses = set()
     for path in log_mapping_paths():
-        func_hash, lang, mapping_hash = hash_from_path(*path.parts[-5:-2]), path.parts[-2], path.stem
+        func_hash, lang, mapping_hash = storage_mapping_identity(path)
         if identifier and (func_hash, lang, mapping_hash) not in named:
             continue
         data = mapping_load_json(func_hash, lang, mapping_hash)
@@ -4501,16 +4542,19 @@ def history_records(identifier: Optional[str], functions: Dict[str, Any], steps:
              *signature_log_lines(glossary_signatures(sense_hash))],
             storage_sense_path(record['lang'], sense_hash))
     for path in log_review_paths():
-        func_hash = hash_from_path(*path.parts[-5:-2])
+        review_id = storage_id_from_path(path)
+        try:
+            raw = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError):
+            raw = {}
+        func_hash = raw.get('function', '') if isinstance(raw, dict) else ''
         if identifier and func_hash not in functions:
             continue
-        record = next((r for r in review_list_shared(func_hash)
-                       if r['id'] == path.stem and isinstance(r.get('public_key'), str)
-                       and helper_key_id(r['public_key']) == path.parent.name), None)
-        lines = [f"Review: {path.stem}", f"Of: {func_hash}"]
+        record = next((r for r in review_list_shared(func_hash) if r['id'] == review_id), None)
+        lines = [f"Review: {review_id}", f"Of: {func_hash}"]
         lines += review_lines(func_hash, record) if record else ["Signed: INVALID (not a readable review)"]
         created = helper_one_line(str(record.get('created', ''))) if record else ''
-        add('reviews', created, path.stem, lines, path)
+        add('reviews', created, review_id, lines, path)
     for worklog in worklogs:
         for lang, translations in worklog['messages'].items():
             for found_hash, _text in translations:
@@ -4531,15 +4575,16 @@ def command_history(identifier: str | None = None):
 
     Functions, mappings, lineage steps, glossary senses, reviews,
     worklogs, their messages and snapshots, each at its own date. Mappings,
-    senses and messages are dated by the files in pool/created/; one saved
-    before those has `Date: unknown` and comes last.
+    senses and messages are dated by created.json records in sha256/; one
+    saved before those has `Date: unknown` and comes last.
 
     With NAME (NAME@lang for one language), only that name's history: its
     lineage steps, the functions and mappings they saved, the senses those
     link to, the reviews of the functions, and the worklogs attaching them
     with their messages. With a hash (0x..., in full or a prefix) of a function, the
-    steps on that function; of a lineage step, that step; of a worklog
-    message, that message and its worklog; of a snapshot (bb anchor
+    steps on that function; of a lineage step, that step; of a worklog,
+    that worklog and its messages; of a worklog message, that message and
+    its worklog; of a snapshot (bb anchor
     snapshots), what it added and removed; of a mapping, its function,
     language, signature, comment, docstring and the lineage steps using it,
     marked current or earlier; of a review (the id bb
@@ -4560,7 +4605,7 @@ def command_history(identifier: str | None = None):
     entries = []
     functions = storage_scan_functions()
     steps = lineage_index()['steps']
-    keep_steps = keep_functions = message_hash = None
+    keep_steps = keep_functions = keep_worklogs = message_hash = None
     if identifier:
         name, _, lang = identifier.partition('@')
         helper_refuse_bare_hash(name)
@@ -4579,10 +4624,12 @@ def command_history(identifier: str | None = None):
         elif kind == 'function':
             keep_steps = {i for i, r in steps.items() if r['function'] == name}
             keep_functions = {name}
+        elif kind == 'worklog':
+            keep_worklogs, keep_steps, keep_functions = {name}, set(), set()
         else:
             keep_steps = {i for i, r in steps.items() if r['name'] == name and (not lang or r['lang'] == lang)}
             keep_functions = {steps[i]['function'] for i in keep_steps}
-        if not message_hash and not keep_steps and not (keep_functions & set(functions)):
+        if not message_hash and not keep_worklogs and not keep_steps and not (keep_functions & set(functions)):
             print(f"Error: No history for {identifier}", file=sys.stderr)
             sys.exit(1)
         functions = {h: f for h, f in functions.items() if h in keep_functions}
@@ -4621,7 +4668,9 @@ def command_history(identifier: str | None = None):
         entries.append((metadata.get('created', ''), step_id, lines))
 
     worklogs = worklog_list()
-    if message_hash:
+    if keep_worklogs is not None:
+        worklogs = [w for w in worklogs if w['uuid'] in keep_worklogs]
+    elif message_hash:
         worklogs = [w for w in worklogs if any(h == message_hash for t in w['messages'].values() for h, _ in t)]
     elif keep_functions is not None:
         worklogs = [w for w in worklogs if any(h in str(reference) for reference in w['references']
@@ -4634,7 +4683,7 @@ def command_history(identifier: str | None = None):
             _, message = worklog_pick_message(worklog)
         lines = [f"Worklog: {worklog['uuid']}",
                  f"Date: {metadata.get('created', 'unknown')}",
-                 *anchor_log_lines(storage_get_worklog_directory() / worklog['uuid'] / 'worklog.json'),
+                 *anchor_log_lines(storage_worklog_path(worklog['uuid'])),
                  f"Author: {helper_format_author(metadata)}",
                  *signature_log_lines(worklog_signatures(worklog)),
                  f"Languages: {', '.join(sorted(worklog['messages']))}"]
@@ -4688,18 +4737,16 @@ def helper_previous_version(func_hash: str, lang: str | None = None, name: str |
 # A worklog is a note about work done, like an empty git commit, that can be
 # attached to function translations. It is neither a function nor a mapping:
 #
-#     $BB_DIRECTORY/worklog/<uuid7>/worklog.json
-#         uuid, original language, author metadata, attached translations
-#     $BB_DIRECTORY/worklog/<uuid7>/<lang>/XX/YYYY.../message.json
-#         one translation of the message (the original included),
-#         content-addressed by the hash of {"language", "message"}
+#     $BB_DIRECTORY/sha256/XX/<rest>/worklog.json
+#         original language, author metadata, references and a nonce
+#     $BB_DIRECTORY/sha256/XX/<rest>/message.json
+#         one global, content-addressed message
+#     $BB_DIRECTORY/sha256/XX/<rest>/worklog_message.json
+#         the content-addressed link between a worklog, language and message
 
+# Retained for API compatibility; worklogs use the SHA256 IDs below.
 def storage_uuid7() -> uuid.UUID:
-    """
-    Create a UUIDv7: 48 bits of Unix time in milliseconds, then random bits.
-
-    UUIDv7 values sort by creation time. Uses uuid.uuid7 when Python has it (3.14+).
-    """
+    """Create a UUIDv7 for compatibility, not as a worklog identifier."""
     if hasattr(uuid, 'uuid7'):
         return uuid.uuid7()
     timestamp_ms = time.time_ns() // 1_000_000
@@ -4711,28 +4758,65 @@ def storage_uuid7() -> uuid.UUID:
 
 
 def storage_get_worklog_directory() -> Path:
-    """
-    Get the directory where worklogs are stored.
-    Returns: $BB_DIRECTORY/worklog/
-    """
-    return storage_get_bb_directory() / 'worklog'
+    """Root of the shared record namespace; worklogs use typed marker files."""
+    return storage_get_pool_directory()
+
+
+def storage_worklog_path(worklog_id: str) -> Path:
+    return storage_record_path(worklog_id, 'worklog.json')
+
+
+def storage_worklog_paths() -> List[Path]:
+    return storage_record_paths('worklog.json')
+
+
+def storage_message_path(message_hash: str) -> Path:
+    return storage_record_path(message_hash, 'message.json')
+
+
+def storage_message_paths() -> List[Path]:
+    return storage_record_paths('message.json')
+
+
+def storage_worklog_message_link_path(link_id: str) -> Path:
+    return storage_record_path(link_id, 'worklog_message.json')
+
+
+def storage_worklog_message_link_paths() -> List[Path]:
+    return storage_record_paths('worklog_message.json')
+
+
+def worklog_link_read(path: Path) -> Dict[str, Any] | None:
+    """Read a valid content-addressed worklog/message link, or None."""
+    try:
+        link = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError):
+        return None
+    fields = {'worklog', 'message', 'language'}
+    if (not isinstance(link, dict) or set(link) != fields
+            or not all(isinstance(link.get(field), str) for field in fields)
+            or record_hash('worklog_message', link) != storage_id_from_path(path)):
+        return None
+    return link
+
+
+def worklog_compute_id(data: Dict[str, Any]) -> str:
+    """Hash a worklog without its derived ID or later signature key."""
+    payload = {key: value for key, value in data.items()
+               if key not in {'uuid', 'public_key', 'messages', 'message', 'schema_version'}}
+    return record_hash('worklog', payload)
 
 
 def worklog_compute_message_hash(lang: str, message: str) -> str:
-    """Hash one worklog translation from its canonical JSON form."""
-    canonical_json = json.dumps({'language': lang, 'message': message}, sort_keys=True, ensure_ascii=False)
-    return hash_compute(canonical_json)
+    """Hash one worklog message from its type-tagged canonical payload."""
+    return record_hash('message', {'language': lang, 'message': message})
 
 
 def worklog_save_message(worklog_id: str, lang: str, message: str) -> str:
-    """
-    Save one translation of a worklog message.
-
-    Returns:
-        The translation hash
-    """
+    """Save message content and its merge-safe link to a worklog."""
+    storage_ensure_store()
     message_hash = worklog_compute_message_hash(lang, message)
-    path = worklog_message_path(worklog_id, lang, message_hash)
+    path = storage_message_path(message_hash)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, 'w', encoding='utf-8') as f:
@@ -4741,106 +4825,108 @@ def worklog_save_message(worklog_id: str, lang: str, message: str) -> str:
         if identity:
             signature_sign(path, MESSAGE_SIGNATURE_NAMESPACE, identity[0])
         created_save(message_hash)
+
+    link = {'worklog': worklog_id, 'message': message_hash, 'language': lang}
+    link_path = storage_worklog_message_link_path(record_hash('worklog_message', link))
+    if not link_path.exists():
+        link_path.parent.mkdir(parents=True, exist_ok=True)
+        link_path.write_text(json.dumps(link, indent=2, ensure_ascii=False), encoding='utf-8')
+    storage_cache_clear()
     return message_hash
 
 
 def worklog_message_path(worklog_id: str, lang: str, message_hash: str) -> Path:
-    """Where one translation of a worklog message lives."""
-    return storage_get_worklog_directory() / worklog_id / lang / hash_path(message_hash) / 'message.json'
+    """Message content is global; the worklog/language link is separate."""
+    return storage_message_path(message_hash)
 
 
 def worklog_signatures(worklog: Dict[str, Any]) -> List[Tuple[str, str]]:
     """Whether a worklog (as worklog_load returns it) is signed, and by whom (see signature_status)."""
-    return signature_statuses(storage_get_worklog_directory() / worklog['uuid'] / 'worklog.json',
+    return signature_statuses(storage_worklog_path(worklog['uuid']),
                               WORKLOG_SIGNATURE_NAMESPACE, worklog.get('public_key'),
                               (worklog.get('metadata') or {}).get('email') or '')
 
 
 def worklog_message_signatures(worklog_id: str, lang: str, message_hash: str) -> List[Tuple[str, str]]:
-    """
-    Whether a worklog message is signed, and by which key (see signature_status).
-
-    A message names no author; one whose content is not what its hash
-    names is invalid, signed or not.
-    """
-    path = worklog_message_path(worklog_id, lang, message_hash)
+    """Validate message content, its worklog link, and its signatures."""
+    path = storage_message_path(message_hash)
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
         actual = worklog_compute_message_hash(data['language'], data['message'])
     except (OSError, json.JSONDecodeError, KeyError, TypeError):
         return [('invalid', '')]
-    if actual != message_hash or data['language'] != lang:
+    expected = {'worklog': worklog_id, 'message': message_hash, 'language': lang}
+    link_path = storage_worklog_message_link_path(record_hash('worklog_message', expected))
+    if (actual != message_hash or data['language'] != lang
+            or worklog_link_read(link_path) != expected):
         return [('invalid', '')]
     return signature_statuses(path, MESSAGE_SIGNATURE_NAMESPACE, named=False)
 
 
 def worklog_save(lang: str, message: str, references: List[str]) -> Tuple[str, str]:
-    """
-    Create a worklog with its original message.
-
-    Args:
-        lang: Language of the message
-        message: The message
-        references: Attached translations, as hash@lang@mapping_hash
-
-    Returns:
-        (worklog uuid, translation hash)
-    """
-    worklog_id = str(storage_uuid7())
-    worklog_dir = storage_get_worklog_directory() / worklog_id
-    worklog_dir.mkdir(parents=True)
-
-    # The worklog names its original message, so that signing one covers the other
+    """Create a nonced SHA256 worklog and its original message link."""
+    storage_ensure_store()
     data = {
-        'schema_version': 2,
-        'uuid': worklog_id,
         'language': lang,
         'message': worklog_compute_message_hash(lang, message),
         'references': references,
         'metadata': code_create_metadata(),
+        'nonce': os.urandom(16).hex(),
     }
-    storage_write_authored(worklog_dir / 'worklog.json', data, WORKLOG_SIGNATURE_NAMESPACE)
-
+    worklog_id = worklog_compute_id(data)
+    path = storage_worklog_path(worklog_id)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        storage_write_authored(path, data, WORKLOG_SIGNATURE_NAMESPACE)
     return worklog_id, worklog_save_message(worklog_id, lang, message)
 
 
 def worklog_load(worklog_id: str) -> Dict[str, Any]:
-    """
-    Load a worklog with all its translations.
-
-    Returns:
-        The worklog.json data plus 'messages': {lang: [(hash, message), ...]}
-    """
-    worklog_dir = storage_get_worklog_directory() / worklog_id
-    with open(worklog_dir / 'worklog.json', 'r', encoding='utf-8') as f:
-        data = json.load(f)
+    """Load a SHA256 worklog and the messages linked to it."""
+    path = storage_worklog_path(worklog_id)
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(data, dict) or worklog_compute_id(data) != worklog_id:
+        raise ValueError(f'Worklog content does not match its ID: {worklog_id}')
+    data['uuid'] = worklog_id
 
     messages: Dict[str, List[Tuple[str, str]]] = {}
-    for message_json in sorted(worklog_dir.glob('*/*/*/*/message.json')):
-        with open(message_json, 'r', encoding='utf-8') as f:
-            message = json.load(f)
-        message_hash = hash_from_path(*message_json.parts[-4:-1])
-        messages.setdefault(message['language'], []).append((message_hash, message['message']))
+    for link_path in storage_worklog_message_link_paths():
+        link = worklog_link_read(link_path)
+        if link is None or link['worklog'] != worklog_id:
+            continue
+        message_hash = link['message']
+        lang = link['language']
+        try:
+            message = json.loads(storage_message_path(message_hash).read_text(encoding='utf-8'))
+        except (OSError, ValueError, json.JSONDecodeError, TypeError):
+            continue
+        if (not isinstance(message, dict) or message.get('language') != lang
+                or not isinstance(message.get('message'), str)
+                or worklog_compute_message_hash(lang, message['message']) != message_hash):
+            continue
+        messages.setdefault(lang, []).append((message_hash, message['message']))
+    for translations in messages.values():
+        translations.sort(key=lambda item: item[0])
     data['messages'] = messages
     return data
 
 
 def worklog_list() -> List[Dict[str, Any]]:
-    """List every worklog, whatever its language, newest first."""
-    worklog_dir = storage_get_worklog_directory()
-    if not worklog_dir.exists():
-        return []
-    worklogs = [worklog_load(d.name) for d in worklog_dir.iterdir() if (d / 'worklog.json').exists()]
-    # UUIDv7 sorts by creation time
-    worklogs.sort(key=lambda w: w['uuid'], reverse=True)
+    """List every worklog, newest claimed creation first."""
+    worklogs = []
+    for path in storage_worklog_paths():
+        try:
+            worklogs.append(worklog_load(storage_id_from_path(path)))
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+    worklogs.sort(key=lambda w: ((w.get('metadata') or {}).get('created', ''), w['uuid']), reverse=True)
     return worklogs
 
 
 def worklog_resolve(identifier: str) -> str:
-    """Resolve a full worklog uuid or a unique prefix of one."""
-    worklog_dir = storage_get_worklog_directory()
-    candidates = [d.name for d in worklog_dir.iterdir()] if worklog_dir.exists() else []
-    matches = [c for c in candidates if c.startswith(identifier.lower())]
+    """Resolve a full worklog ID or a unique prefix of one."""
+    candidates = [worklog['uuid'] for worklog in worklog_list()]
+    matches = [candidate for candidate in candidates if candidate.startswith(identifier.lower())]
     if len(matches) != 1:
         problem = "No worklog matches" if not matches else "Several worklogs match"
         print(f"Error: {problem}: {identifier}", file=sys.stderr)
@@ -5016,7 +5102,7 @@ def command_worklog_show(identifier: str):
     print(f"Worklog: {worklog['uuid']}@{shown_lang}")
     for reference in worklog['references']:
         print(f"Attached: {reference}")
-    for line in anchor_log_lines(storage_get_worklog_directory() / worklog['uuid'] / 'worklog.json'):
+    for line in anchor_log_lines(storage_worklog_path(worklog['uuid'])):
         print(line)
     for line in signature_log_lines(worklog_signatures(worklog)):
         print(line)
@@ -5521,7 +5607,7 @@ def helper_format_author(metadata: Dict[str, Any]) -> str:
 # Lineage
 # ============================================================================
 #
-# A lineage step is an append-only record in pool/lineage/XX/<rest>.json:
+# A lineage step is an append-only record in sha256/XX/<rest>/lineage.json:
 #
 #     {from: <step id> | null, function, lang, mapping, name, relation,
 #      comment, metadata: {created, name, email}, translates?: <step id>}
@@ -5562,27 +5648,32 @@ LINEAGE_RELATIONS = ('add', 'edit', 'document', 'rename', 'refactor', 'restore',
 
 
 def storage_scan_lineage() -> Dict[str, Dict[str, Any]]:
-    """Every lineage step in the pool, by id."""
+    """Every valid lineage step, including steps whose mapping is damaged."""
     def build():
         steps = {}
-        lineage_dir = storage_get_lineage_directory()
-        if not lineage_dir.is_dir():
-            return steps
-        for path in lineage_dir.glob('*/*/*.json'):
+        for path in storage_record_paths('lineage.json'):
+            step_id = storage_id_from_path(path)
             try:
-                with open(path, 'r', encoding='utf-8') as f:
-                    step_id = hash_from_path(path.parts[-3], path.parts[-2], path.stem)
-                    if step_id:
-                        steps[step_id] = json.load(f)
+                record = json.loads(path.read_text(encoding='utf-8'))
             except (OSError, json.JSONDecodeError):
                 continue
+            if not isinstance(record, dict) or not step_id or lineage_step_id(record) != step_id:
+                continue
+            # Routing fields stay on the step: a damaged mapping must not erase
+            # the name needed by history and removal.
+            steps[step_id] = record
         return steps
     return storage_cached('lineage', build)
 
 
+def lineage_stored_record(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Lineage fields stored on disk, including damage-resistant routing data."""
+    return dict(record)
+
+
 def lineage_step_id(record: Dict[str, Any]) -> str:
-    """A step's id: the hash of its canonical JSON."""
-    return hash_compute(json.dumps(record, sort_keys=True, ensure_ascii=False))
+    """A step's type-tagged ID over its stored canonical record."""
+    return record_hash('lineage', lineage_stored_record(record))
 
 
 def lineage_save(previous: Optional[str], func_hash: str, lang: str, mapping_hash: str, relation: str,
@@ -5656,12 +5747,13 @@ def lineage_write(step_id: str, record: Dict[str, Any], key_path: str | None = N
     Returns:
         False when it could not be signed: nothing is written then
     """
+    storage_ensure_store()
     path = storage_step_path(step_id)
     if path.exists():
         return True
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'w', encoding='utf-8') as f:
-        json.dump(record, f, indent=2, ensure_ascii=False)
+        json.dump(lineage_stored_record(record), f, indent=2, ensure_ascii=False)
     if key_path and not signature_sign(path, LINEAGE_SIGNATURE_NAMESPACE, key_path, later):
         path.unlink()
         return False
@@ -5678,8 +5770,8 @@ def lineage_signatures(step_id: str) -> List[Tuple[str, str]]:
     'invalid' (the step was altered, or it names a key and the signature is
     missing or is not of this content by that key).
     """
-    record = lineage_index()['steps'][step_id]
-    if lineage_step_id(record) != step_id:
+    record = lineage_index()['steps'].get(step_id)
+    if record is None or lineage_step_id(record) != step_id:
         # Not the step its id names: altered, whatever it now says about a key
         return [('invalid', '')]
     return signature_statuses(storage_step_path(step_id), LINEAGE_SIGNATURE_NAMESPACE, record.get('public_key'),
@@ -6258,9 +6350,8 @@ def storage_scan_functions() -> Dict[str, Dict[str, Any]]:
         functions: Dict[str, Dict[str, Any]] = {}
         for func_hash in sorted(storage_list_functions()):
             try:
-                with open(storage_object_path(func_hash), 'r', encoding='utf-8') as f:
-                    data = json.load(f)
-            except (IOError, json.JSONDecodeError):
+                data = object_load(func_hash)
+            except SystemExit:
                 continue
             names, comments, mappings, all_mappings = {}, {}, {}, {}
             for lang in storage_list_languages(func_hash):
@@ -7117,7 +7208,7 @@ def storage_list_languages(func_hash: str) -> list:
     if not mapping_dir.is_dir():
         return []
     return sorted(item.name for item in mapping_dir.iterdir()
-                  if item.is_dir() and 3 <= len(item.name) <= 256 and any(item.glob('*.json')))
+                  if item.is_dir() and 3 <= len(item.name) <= 256 and any(item.glob('*/*/mapping.json')))
 
 
 def command_run(identifier: str, func_args: list | None = None):
@@ -9571,30 +9662,27 @@ def markdown_render_edit(name: str, implementation: Dict[str, Any], checks: List
 
 
 def object_load(hash_value: str) -> Dict[str, Any]:
-    """
-    Load function object from bb directory.
-
-    Loads only the object.json file (no language-specific data).
-
-    Args:
-        hash_value: Function hash (64-character hex)
-
-    Returns:
-        Dictionary with schema_version, hash, normalized_code, metadata
-    """
-    object_json = storage_object_path(hash_value)
-
-    if not object_json.exists():
+    """Load canonical function source and checks from the flat store."""
+    function_path = storage_object_path(hash_value)
+    if not function_path.exists():
         print(f"Error: Function not found: {hash_value}", file=sys.stderr)
         sys.exit(1)
 
     try:
-        with open(object_json, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-    except json.JSONDecodeError as e:
-        print(f"Error: Failed to parse object.json: {e}", file=sys.stderr)
+        normalized_code = function_path.read_text(encoding='utf-8')
+        checks_path = function_path.with_name('checks.txt')
+        checks = checks_path.read_text(encoding='utf-8').splitlines() if checks_path.exists() else []
+    except OSError as error:
+        print(f"Error: Failed to read function {hash_value}: {error}", file=sys.stderr)
         sys.exit(1)
 
+    data = {
+        'schema_version': STORE_SCHEMA_VERSION,
+        'hash': hash_value,
+        'normalized_code': normalized_code,
+    }
+    if checks:
+        data['checks'] = checks
     return data
 
 
@@ -9613,10 +9701,11 @@ def mappings_list(func_hash: str, lang: str) -> list:
     if not lang_dir.is_dir():
         return []
     mappings = []
-    for path in sorted(lang_dir.glob('*.json')):
-        data = mapping_load_json(func_hash, lang, path.stem)
+    for path in sorted(lang_dir.glob('*/*/mapping.json')):
+        mapping_hash = storage_id_from_path(path)
+        data = mapping_load_json(func_hash, lang, mapping_hash)
         if data:
-            mappings.append((path.stem, data.get('comment', '')))
+            mappings.append((mapping_hash, data.get('comment', '')))
     return mappings
 
 
@@ -9683,13 +9772,17 @@ def mapping_load_json(func_hash: str, lang: str, mapping_hash: str) -> Dict[str,
         path = storage_mapping_path(func_hash, lang, mapping_hash)
         try:
             with open(path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
+                stored = json.load(f)
+            data = mapping_record_data(stored, func_hash, lang)
         except FileNotFoundError:
             return {}
         except (OSError, ValueError):
             problem = "it cannot be read as JSON"
         else:
-            problem = mapping_problem(data)
+            if isinstance(data, dict) and (data.get('function'), data.get('lang')) != (func_hash, lang):
+                problem = 'it names another function or language'
+            else:
+                problem = mapping_problem(data)
         if problem is None:
             return data
         if path not in _MAPPING_WARNED:
@@ -9800,7 +9893,7 @@ def code_load(hash_value: str, lang: str, mapping_hash: str | None = None) -> Tu
         sys.exit(1)
 
     # Load v1 format
-    # Load object.json
+    # Load function.py
     func_data = object_load(hash_value)
     normalized_code = func_data['normalized_code']
 
@@ -9954,76 +10047,54 @@ def code_show(identifier: str):
 
 
 def schema_validate(func_hash: str) -> tuple:
-    """
-    Validate a function's storage structure.
-
-    Checks:
-    - object.json exists and is valid
-    - At least one language mapping exists
-    - All mapping files are valid JSON and name this function and language
-
-    Args:
-        func_hash: Function hash (64-character hex)
-
-    Returns:
-        Tuple of (is_valid, errors) where errors is a list of error messages
-    """
+    """Validate one function and its nested mappings in the clean-break format."""
     errors = []
-    object_json = storage_object_path(func_hash)
-
-    if not object_json.exists():
-        errors.append(f"object.json not found for function {func_hash}")
-        return False, errors
+    function_path = storage_object_path(func_hash)
+    if not function_path.exists():
+        return False, [f"function.py not found for function {func_hash}"]
 
     try:
-        with open(object_json, 'r', encoding='utf-8') as f:
-            func_data = json.load(f)
-
-        for field in ['schema_version', 'hash', 'normalized_code']:
-            if field not in func_data:
-                errors.append(f"Missing required field in object.json: {field}")
-
-        if func_data.get('schema_version') != 1:
-            errors.append(f"Invalid schema version: {func_data.get('schema_version')}")
-
-        if 'normalized_code' in func_data and not object_hash_matches(func_hash, func_data):
-            errors.append("Stored code does not match its hash (the object was altered)")
-
-    except (IOError, json.JSONDecodeError) as e:
-        errors.append(f"Failed to parse object.json: {e}")
-        return False, errors
+        func_data = object_load(func_hash)
+    except SystemExit:
+        return False, [f"Failed to read function.py for {func_hash}"]
+    if not object_hash_matches(func_hash, func_data):
+        errors.append("Stored code does not match its hash (the function was altered)")
 
     languages = storage_list_languages(func_hash)
     if not languages:
-        errors.append("No language mappings found (no language directories)")
+        errors.append("No language mappings found")
     for lang in languages:
-        for path in sorted((storage_mapping_directory(func_hash) / lang).glob('*.json')):
+        for path in sorted((storage_mapping_directory(func_hash) / lang).glob('*/*/mapping.json')):
+            path_func, path_lang, mapping_hash = storage_mapping_identity(path)
             try:
-                with open(path, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
-            except (IOError, json.JSONDecodeError) as e:
-                errors.append(f"Failed to parse mapping {lang}/{path.name}: {e}{SCHEMA_DAMAGED}{path}")
+                stored = json.loads(path.read_text(encoding='utf-8'))
+                if not isinstance(stored, dict):
+                    raise ValueError('not a JSON object')
+                stored_func = stored.get('function', func_hash)
+                stored_lang = stored.get('lang', lang)
+                data = dict(stored, function=stored_func, lang=stored_lang)
+            except (OSError, ValueError) as error:
+                errors.append(f"Failed to parse mapping {lang}/{path.name}: {error}{SCHEMA_DAMAGED}{path}")
                 continue
             problem = mapping_problem(data)
             if problem:
                 errors.append(f"Mapping {lang}/{path.name}: {problem}{SCHEMA_DAMAGED}{path}")
                 continue
-            if (data.get('function'), data.get('lang')) != (func_hash, lang):
+            if (path_func, path_lang) != (func_hash, lang) or (stored_func, stored_lang) != (func_hash, lang):
                 errors.append(f"Mapping {lang}/{path.name} names another function or language{SCHEMA_DAMAGED}{path}")
+            if record_hash('mapping', data) != mapping_hash:
+                errors.append(f"Mapping {lang}/{path.name} does not match its hash{SCHEMA_DAMAGED}{path}")
             terms = data.get('terms', {})
             try:
                 code_check_mapping_names(data['name_mapping'], data.get('alias_mapping', {}))
                 glossary_check_terms(terms)
                 names = set(data.get('name_mapping', {}).values()) | set(data.get('alias_mapping', {}).values())
                 problems = [glossary_term_problem(lang, names, *item) for item in sorted(terms.items())]
-            except MappingAlteredError as e:
-                problems = [str(e)]
+            except MappingAlteredError as error:
+                problems = [str(error)]
             errors += [f"Mapping {lang}/{path.name}: {problem}" for problem in problems if problem]
 
-    if errors:
-        return False, errors
-
-    return True, []
+    return (not errors), errors
 
 
 # What follows a validation error about a file that cannot be used as it is: its path
@@ -10072,10 +10143,14 @@ def schema_validate_directory() -> tuple:
         except json.JSONDecodeError as e:
             errors.append(f"Config file is invalid JSON: {e}")
 
-    pool_dir = storage_get_pool_directory()
+    pool_dir = storage_get_algorithm_directory()
     if not pool_dir.exists():
-        errors.append(f"Pool directory does not exist: {pool_dir}")
+        errors.append(f"SHA256 directory does not exist: {pool_dir}")
         return False, errors, stats
+    try:
+        storage_read_store_metadata()
+    except ValueError as error:
+        errors.append(str(error))
 
     all_hashes = storage_list_functions()
     valid = set()
@@ -10524,7 +10599,7 @@ def helper_resolve_hash_prefix(prefix: str) -> str:
         return whole
 
     # Prefix lookup against functions in pool
-    # The listing holds any directory with an object.json: a copy left in the pool is not a candidate
+    # The listing holds any directory with an function.py: a copy left in the pool is not a candidate
     matches = hash_match(prefix, storage_list_functions()) or []
     if not matches:
         print(f"Error: No function matches hash prefix: {prefix}", file=sys.stderr)
@@ -10628,7 +10703,7 @@ def helper_identifier_name(identifier: str) -> Optional[str]:
 # only argument and states what must hold with assert: it passes when it
 # runs without raising, and needs at least one assert. Checks do not
 # import the function they test, so one check can run against every fork.
-# They are part of an implementation's definition: object.json lists their
+# They are part of an implementation's definition: function.py lists their
 # hashes under 'checks', and they enter the function hash, so changing the
 # checks gives another function. bb edit writes them.
 
@@ -10864,7 +10939,7 @@ def code_load_normalized(func_hash: str, cache: Dict[str, Callable] | None = Non
         if code_detect_schema(func_hash) is None:
             raise ValueError(f"Function not in the local pool: {func_hash}")
         data = object_load(func_hash)
-        # Run only the code the hash names: a git-shared object.json can be
+        # Run only the code the hash names: a git-shared function.py can be
         # swapped under a hash you already approved (object_hash_matches).
         if not object_hash_matches(func_hash, data):
             raise ValueError(f"{hash_short(func_hash, 12)}... does not match its stored code "
@@ -10876,7 +10951,7 @@ def code_load_normalized(func_hash: str, cache: Dict[str, Callable] | None = Non
         assert like is not None  # source comes with what it rewrites
         object_check_hash(like)
     # Nothing but the code decides what runs: no mapping is read, and no field of
-    # object.json outside the hash
+    # function.py outside the hash
     tree = ast.parse(source)
 
     namespace: Dict[str, Any] = {'bb': code_load_refs(tree, cache)}
@@ -11028,7 +11103,7 @@ def edit_load_section(func_hash: str, lang: str, name: str | None = None) -> Dic
         sys.exit(1)
 
     # Edit the code the hash names: a draft opens on the reviewed bytes, not
-    # on whatever was swapped under them in the git-shared object.json.
+    # on whatever was swapped under them in the git-shared function.py.
     try:
         object_check_hash(func_hash)
     except ValueError as e:
@@ -13055,7 +13130,7 @@ def command_compile(identifier: str, debug_mode: bool = False, output_path: Opti
     print(f"  Found {len(deps)} function(s) to bundle")
 
     # Bundle the code each hash names: the compiled file embeds these bytes
-    # and runs them, so a swapped object.json must not be baked in.
+    # and runs them, so a swapped function.py must not be baked in.
     for dep in deps:
         try:
             object_check_hash(dep)
@@ -13476,12 +13551,11 @@ delete."""),
 
     ('storage', "Know where bb keeps things", """\
 $BB_DIRECTORY (default ~/.local/bb) is shared and tracked with git:
-pool/functions/ holds the normalized code by hash, pool/mappings/ the
-names and docs of each language, pool/lineage/ the steps saying which
-version of a name follows which, pool/glossary/ the senses and
-pool/created/ the dates; then worklog/, review/ (signed reviews), trust/
-(the shared list of peers), anchor/ (snapshots) and edit/ (drafts kept
-when a save failed).
+store.json holds the schema version. sha256/ holds typed records under
+XX/<rest>/: function.py, mapping.json, lineage.json, created.json,
+sense.json, review.json, worklog.json, message.json,
+worklog_message.json, snapshot.json and trust.signer. Mappings are
+nested below their function. edit/ holds drafts kept when a save failed.
 
 $BB_STATE_DIRECTORY (default ~/.local/state/bb) is private: your config,
 what you approved, the peers you trust, so nobody can approve code for

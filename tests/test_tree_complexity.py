@@ -132,7 +132,7 @@ def test_each_error_is_one_line_and_exit_status_1(tmp_path):
     short = pool.bb('tree', '0xabc', '--complexity')
     unmatched = pool.bb('tree', '0xffffffff', '--complexity')
     lonely = pool.bb('tree', 'top@eng', '--checks')
-    (tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(leaf) / 'object.json').unlink()
+    (tmp_path / 'bb' / bb.hash_path(leaf) / 'function.py').unlink()
     missing = pool.bb('tree', 'top@eng', '--complexity')
 
     for refused in (unknown, short, unmatched, lonely, missing):
@@ -144,10 +144,8 @@ def test_each_error_is_one_line_and_exit_status_1(tmp_path):
 def test_a_function_stored_by_an_older_bb_is_refused_not_undercounted(tmp_path):
     pool = Pool(tmp_path)
     leaf, mid, top = diamond(pool)
-    path = tmp_path / 'bb' / 'pool' / 'functions' / bb.hash_path(mid) / 'object.json'
-    data = json.loads(path.read_text())
-    data['normalized_code'] = data['normalized_code'].replace(f"bb.ref('{leaf}')", "bb.ref('0XABC')")
-    path.write_text(json.dumps(data))
+    path = tmp_path / 'bb' / bb.hash_path(mid) / 'function.py'
+    path.write_text(path.read_text().replace(f"bb.ref('{leaf}')", "bb.ref('0XABC')"))
 
     refused = pool.bb('tree', 'top@eng', '--complexity')
 

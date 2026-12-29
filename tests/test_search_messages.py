@@ -124,10 +124,17 @@ def test_two_names_of_one_code_are_told_apart_by_the_name_each_uses_it_as(tmp_pa
     assert hash_of(pool.edit('pinner', pinned)) == same
     two = hash_of(pool.edit('leaf', LEAF2))
 
+    # mapping_select breaks ties by mapping hash; type-tagged hashes may select either name.
+    mappings = {
+        json.loads(path.read_text())['name_mapping']['_bb_v_0']: bb.storage_id_from_path(path)
+        for path in (tmp_path / 'bb' / bb.hash_path(same) / 'eng').glob('*/*/mapping.json')
+    }
+    display = min(mappings, key=mappings.get)
+
     [block] = blocks(query(pool, '--pinned'))
 
-    assert block == result('app', same, 'no checks, not reviewed, uses 1 out-of-date version(s): leaf (as app@eng), 1 pinned',
-                           description='APP.', extra=[
+    assert block == result(display, same, 'no checks, not reviewed, uses 1 out-of-date version(s): leaf (as app@eng), 1 pinned',
+                           description='APP.' if display == 'app' else 'P.', extra=[
         f'Pinned: leaf {one}, its lineage went on to {bb.hash_short(two, 12)}..., as pinner@eng'])
 
 
@@ -250,7 +257,7 @@ def test_uses_lists_what_imports_the_function_under_the_name_it_goes_by(tmp_path
 def test_a_function_whose_mapping_files_are_lost_is_listed_without_a_name_or_a_command_to_view_it(tmp_path):
     pool = Pool(tmp_path)
     leaf = hash_of(pool.edit('leaf', LEAF))
-    shutil.rmtree(tmp_path / 'bb' / 'pool' / 'mappings')  # by hand: bb remove deletes nothing
+    shutil.rmtree(tmp_path / 'bb' / bb.hash_path(leaf) / 'eng')  # by hand: bb remove deletes nothing
 
     listed = query(pool, '--all')
 

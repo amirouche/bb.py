@@ -8,7 +8,7 @@
 - Complexity: intermediate
 
 ## Overview
-bb only runs code you approved. Reading everything yourself does not scale, so a review can be shared: with a signing key, every verdict you give in `bb review do` is also written to `$BB_DIRECTORY/review/` and signed with `ssh-keygen`. Anyone able to commit can write files there, so a shared review only counts for you when its signature checks out against a peer in your private list of trusted peers. This transcript has Alice review a function and Bob come to trust her review, then shows a tampered review being rejected.
+bb only runs code you approved. Reading everything yourself does not scale, so a review can be shared: with a signing key, every verdict you give in `bb review do` is also written to `$BB_DIRECTORY/sha256/` and signed with `ssh-keygen`. Anyone able to commit can write files there, so a shared review only counts for you when its signature checks out against a peer in your private list of trusted peers. This transcript has Alice review a function and Bob come to trust her review, then shows a tampered review being rejected.
 
 Alice and Bob share one `$BB_DIRECTORY` here, as they would through git. Each has their own private state (config, approvals, trusted peers), selected here with `BB_STATE_DIRECTORY`.
 
@@ -47,8 +47,8 @@ Her approval is saved privately, and published as a signed review.
 
 ```bash
 $ env BB_STATE_DIRECTORY=alice bb add show_double_eng.py@eng
-Hash: 0xsha256x622a6c87530d8dac589db37c98dc6608cff82ae935ef0805d5d354ac4b731ee8
-Mapping hash: 0xsha256xe4a7d7fc4518a5be3416d1909fd59a624c85f3f5a8a06cf854210c463cfa3d2d
+Hash: 0xsha256x957a3cb37773dfbf203523cd290e3914bf9cc743cff21fa479c9a896e8527ccf
+Mapping hash: 0xsha256xa76ee092d173609014aca860278a31df543f054af060dd1039e8e5a8b20c4923
 $ yes | env BB_STATE_DIRECTORY=alice bb review do show_double@eng --message="Read it" | grep "✓"
 Security: is it safe to run (no unexpected files, network, subprocess, eval)? [y/n/q]: Correctness: does it do what its name and documentation say? [y/n/q]: Readability: can the next reader understand and maintain it? [y/n/q]: Performance: is its cost in time and memory reasonable for what it does? [y/n/q]: ✓ Function approved.
 ```
@@ -127,7 +127,7 @@ matches, so the review stops counting.
 
 ### Step 7: Change one word of the signed review
 ```bash
-$ sed -i 's/Read it/Never read it/' $BB_DIRECTORY/review/*/*/*/*/*.json
+$ sed -i 's/Read it/Never read it/' $BB_DIRECTORY/sha256/*/*/review.json
 $ env BB_STATE_DIRECTORY=bob bb review list show_double@eng | tail -4 | head -1 | awk '{print $2, $3, $4}'
 invalid approve Alice
 $ (env BB_STATE_DIRECTORY=bob bb run show_double@eng 3 2>&1 || true) | head -1
@@ -155,7 +155,7 @@ Error: Refusing to run code you have not reviewed (1 function(s) to approve).
 
 3. **What you save is signed too**: with a signing key, each function, mapping, lineage step and worklog you save is signed. It says who vouches for a version; it never decides what may run, which stays with reviews.
 
-4. **A review is written once and names no other**: changing your mind writes another signed review and the earlier one stays in `review/`. Which one counts is read, not recorded: the latest of each trusted key. A review by a key you do not trust is a hint, listed and never counted.
+4. **A review is written once and names no other**: changing your mind writes another signed review and the earlier one stays in the flat `sha256/` record namespace. Which one counts is read, not recorded: the latest of each trusted key. A review by a key you do not trust is a hint, listed and never counted.
 
 5. **An approval is four answers**: security, correctness, readability and performance are asked one by one and recorded in the review (`ack`); a peer's approval that does not name all four does not count.
 6. **Rejections count too**: while a trusted peer's latest verdict is a rejection, it cancels trusted approvals of that hash. Your own verdict always wins.

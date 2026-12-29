@@ -17,26 +17,18 @@ from tests.conftest import load_bb_json
 # Tests for Write Path
 # ============================================================================
 
-def test_object_save_creates_object_json(mock_bb_dir):
-    """Test that object_save creates proper object.json"""
+def test_object_save_creates_function_py(mock_bb_dir):
+    """Test that object_save creates the canonical function.py marker"""
     test_hash = bb.hash_compute("abcd1234")
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
     bb.object_save(test_hash, normalized_code)
 
-    # Check that object.json was created: pool/functions/XX/YYYY.../object.json
-    pool_dir = mock_bb_dir / '.bb' / 'pool'
-    func_dir = pool_dir / 'functions' / bb.hash_path(test_hash)
-    object_json = func_dir / 'object.json'
-
-    assert object_json.exists()
-
-    # Load and verify structure
-    with open(object_json, 'r', encoding='utf-8') as f:
-        data = json.load(f)
-
-    assert data['schema_version'] == 1
-    assert data['hash'] == test_hash
-    assert data == {'schema_version': 1, 'hash': test_hash, 'normalized_code': normalized_code}
+    # The flat store keeps source, not the old object.json document.
+    function_py = bb.storage_object_path(test_hash)
+    assert function_py.exists()
+    assert function_py.read_text(encoding='utf-8') == normalized_code
+    assert not function_py.with_name('object.json').exists()
+    assert bb.storage_get_store_metadata_path().exists()
 
 
 def test_object_save_no_language_data(mock_bb_dir):
@@ -46,11 +38,8 @@ def test_object_save_no_language_data(mock_bb_dir):
 
     bb.object_save(test_hash, normalized_code)
 
-    object_json = mock_bb_dir / '.bb' / 'pool' / 'functions' / bb.hash_path(test_hash) / 'object.json'
-
-    with open(object_json, 'r', encoding='utf-8') as f:
-        data = json.load(f)
-
+    data = bb.object_load(test_hash)
+    assert data['normalized_code'] == normalized_code
     # Should NOT have docstrings, name_mappings, alias_mappings
     assert 'docstrings' not in data
     assert 'name_mappings' not in data
@@ -66,17 +55,15 @@ def test_mapping_save_creates_mapping_json(mock_bb_dir):
     alias_mapping = {}
     comment = "Test variant"
 
-    # First create the function (object.json must exist)
+    # First create the function (function.py must exist)
     normalized_code = normalize_code_for_test("def _bb_v_0(): pass")
     bb.object_save(func_hash, normalized_code)
 
     # Now save the mapping
     mapping_hash = bb.mapping_save(func_hash, lang, docstring, name_mapping, alias_mapping, comment)
 
-    # Check that the mapping was created: pool/mappings/XX/YYYY.../<lang>/<mapping hash>.json
-    pool_dir = mock_bb_dir / '.bb' / 'pool'
-    mapping_json = pool_dir / 'mappings' / bb.hash_path(func_hash) / lang / f'{mapping_hash}.json'
-
+    # Check the nested mapping record in the flat SHA256 namespace.
+    mapping_json = bb.storage_mapping_path(func_hash, lang, mapping_hash)
     assert mapping_json.exists()
 
     # Load and verify structure
@@ -87,8 +74,8 @@ def test_mapping_save_creates_mapping_json(mock_bb_dir):
     assert data['name_mapping'] == name_mapping
     assert data['alias_mapping'] == alias_mapping
     assert data['comment'] == comment
-    # A mapping names what it maps, and no longer has a parent: lineage steps say that
-    assert (data['function'], data['lang']) == (func_hash, lang)
+    # The path carries the function and language; lineage steps carry lineage.
+    assert bb.storage_mapping_identity(mapping_json) == (func_hash, lang, mapping_hash)
     assert 'parent' not in data
 
 
@@ -185,29 +172,28 @@ def test_write_integration_full_structure(mock_bb_dir):
         "Français simple"
     )
 
-    # Verify directory structure
-    pool_dir = mock_bb_dir / '.bb' / 'pool'
-    func_dir = pool_dir / 'functions' / bb.hash_path(func_hash)
-    mapping_dir = pool_dir / 'mappings' / bb.hash_path(func_hash)
+    # Verify the flat function record and its nested language mappings.
+    function_py = bb.storage_object_path(func_hash)
+    mapping_dir = bb.storage_mapping_directory(func_hash)
 
-    # Check object.json exists
-    assert (func_dir / 'object.json').exists()
+    assert function_py.exists()
+    assert not function_py.with_name('object.json').exists()
 
     # Check language directories exist
-    assert (mapping_dir / 'eng').exists()
-    assert (mapping_dir / 'fra').exists()
+    assert (mapping_dir / 'eng').is_dir()
+    assert (mapping_dir / 'fra').is_dir()
 
-    # Check mapping files exist
-    assert (mapping_dir / 'eng' / f'{eng_hash}.json').exists()
-    assert (mapping_dir / 'fra' / f'{fra_hash}.json').exists()
+    # Check mapping files exist at their content-addressed paths
+    assert bb.storage_mapping_path(func_hash, 'eng', eng_hash).exists()
+    assert bb.storage_mapping_path(func_hash, 'fra', fra_hash).exists()
 
 
 # ============================================================================
 # Tests for Read Path
 # ============================================================================
 
-def test_object_load_loads_object_json(mock_bb_dir):
-    """Test that object_load loads object.json correctly"""
+def test_object_load_loads_function_py(mock_bb_dir):
+    """Test that object_load loads function.py and its optional checks"""
     func_hash = bb.hash_compute("test5678")
     normalized_code = normalize_code_for_test("def _bb_v_0(_bb_v_1): return _bb_v_1 * 2")
     # Save function first
@@ -418,7 +404,7 @@ def _save_version(func_hash, names, parent=None, created='2026-01-01T00:00:00Z')
     or a rename when the name differs), else an add.
     """
     metadata = {'created': created, 'name': '', 'email': ''}
-    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"), metadata)
+    bb.object_save(func_hash, normalize_code_for_test("def _bb_v_0(): pass"))
     first = None
     for lang, name in names.items():
         mapping = bb.mapping_save(func_hash, lang, "", {"_bb_v_0": name}, {}, "")
@@ -502,15 +488,15 @@ def test_uuid7_sorts_by_time(monkeypatch):
 
 
 def test_worklog_message_hash_is_canonical():
-    """The translation hash covers language and message, in sorted-key compact JSON"""
-    expected = bb.hash_compute('{"language": "fra", "message": "Été"}')
+    """The translation hash covers its type, language and message canonically"""
+    expected = bb.record_hash('message', {'language': 'fra', 'message': 'Été'})
     assert bb.worklog_compute_message_hash("fra", "Été") == expected
     assert bb.worklog_compute_message_hash("eng", "Été") != expected
+    assert expected != bb.hash_compute('{"language": "fra", "message": "Été"}')
 
 
-def test_worklog_save_and_translate(mock_bb_dir, monkeypatch):
+def test_worklog_save_and_translate(mock_bb_dir):
     """A worklog keeps its original language, references, and every translation"""
-    monkeypatch.setattr(bb, 'storage_get_worklog_directory', lambda: mock_bb_dir / '.bb' / 'worklog')
     ref = bb.hash_format_id("a" * 64) + "@eng@" + bb.hash_format_id("b" * 64)
     worklog_id, original_hash = bb.worklog_save("eng", "Explored", [ref])
     french_hash = bb.worklog_save_message(worklog_id, "fra", "Exploré")
@@ -581,11 +567,13 @@ def test_translation_in_other_language_does_not_supersede(mock_bb_dir):
 # Tests for function identity: code plus checks, written once
 # ============================================================================
 
-def test_function_hash_without_checks_is_code_hash():
-    """Functions without checks keep the hash they always had"""
+def test_function_hash_without_checks_is_type_tagged():
+    """Functions without checks use the type-tagged function identity"""
     code = normalize_code_for_test("def _bb_v_0(): return 1")
-    assert bb.code_compute_function_hash(code) == bb.hash_compute(code)
-    assert bb.code_compute_function_hash(code, []) == bb.hash_compute(code)
+    expected = bb.record_hash('function', {'normalized_code': code, 'checks': []})
+    assert bb.code_compute_function_hash(code) == expected
+    assert bb.code_compute_function_hash(code, []) == expected
+    assert expected != bb.hash_compute(code)
 
 
 def test_function_hash_covers_checks_in_any_order():
@@ -607,6 +595,8 @@ def test_object_save_writes_once(mock_bb_dir):
 
     data = bb.object_load(func_hash)
     assert data['checks'] == [bb.hash_format_id("a" * 64)]
+    checks_path = bb.storage_object_path(func_hash).with_name('checks.txt')
+    assert checks_path.read_text(encoding='utf-8').splitlines() == [bb.hash_format_id("a" * 64)]
 
 
 # ============================================================================
@@ -659,3 +649,36 @@ def test_search_alone_lists_the_pool(mock_bb_dir, capsys):
     """Searching for nothing at all lists every current function (an empty pool: nothing)"""
     bb.command_search([])
     assert 'Functions (0 current versions)' in capsys.readouterr().out
+
+
+def test_worklog_id_resolves_in_history(mock_bb_dir, capsys):
+    """A SHA256 worklog ID is a history identifier like the other record IDs"""
+    worklog_id, _ = bb.worklog_save('eng', 'Explored', [])
+    assert bb.history_resolve_hash(worklog_id) == ('worklog', worklog_id)
+    bb.command_history(worklog_id)
+    assert f'Worklog: {worklog_id}' in capsys.readouterr().out
+
+
+def test_worklog_link_must_be_content_addressed(mock_bb_dir):
+    """A message cannot be attached through a link filed under another hash"""
+    worklog_id, _ = bb.worklog_save('eng', 'Explored', [])
+    forged_hash = bb.worklog_compute_message_hash('eng', 'forged')
+    message_path = bb.storage_message_path(forged_hash)
+    message_path.parent.mkdir(parents=True, exist_ok=True)
+    message_path.write_text(json.dumps({'language': 'eng', 'message': 'forged'}), encoding='utf-8')
+    link = {'worklog': worklog_id, 'message': forged_hash, 'language': 'eng'}
+    forged_path = bb.storage_worklog_message_link_path(bb.hash_format_id('f' * 64))
+    forged_path.parent.mkdir(parents=True, exist_ok=True)
+    forged_path.write_text(json.dumps(link), encoding='utf-8')
+
+    assert forged_hash not in dict(bb.worklog_load(worklog_id)['messages']['eng'])
+    assert bb.worklog_message_signatures(worklog_id, 'eng', forged_hash)[0][0] == 'invalid'
+
+
+def test_anchor_function_includes_checks(mock_bb_dir):
+    """Anchoring one function covers its checks as well as its source"""
+    check = bb.hash_format_id('a' * 64)
+    code = normalize_code_for_test('def _bb_v_0(): pass')
+    func_hash = bb.code_compute_function_hash(code, [check])
+    bb.object_save(func_hash, code, [check])
+    assert bb.storage_object_path(func_hash).with_name('checks.txt') in bb.anchor_list_files(func_hash)

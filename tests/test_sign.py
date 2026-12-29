@@ -12,9 +12,59 @@ from tests.test_internals import needs_ssh_keygen
 
 
 def steps(tmp_path):
-    """Every lineage step file of the pool, {id: record}."""
-    return {bb.hash_from_path(p.parts[-3], p.parts[-2], p.stem): json.loads(p.read_text(encoding='utf-8'))
-            for p in (tmp_path / 'bb' / 'pool' / 'lineage').glob('*/*/*.json')}
+    """Every lineage step, with routing fields derived from its mapping."""
+    root = tmp_path / 'bb' / 'sha256'
+    mappings = {}
+    for path in root.glob('*/*/*/*/*/mapping.json'):
+        func_hash, lang, mapping_hash = bb.storage_mapping_identity(path)
+        mappings[mapping_hash] = (func_hash, lang, json.loads(path.read_text(encoding='utf-8')))
+    records = {}
+    for path in root.glob('*/*/lineage.json'):
+        record = json.loads(path.read_text(encoding='utf-8'))
+        context = mappings.get(record.get('mapping'))
+        if context is not None:
+            func_hash, lang, mapping = context
+            record.update(function=func_hash, lang=lang,
+                          name=mapping.get('name_mapping', {}).get('_bb_v_0', ''))
+        records[bb.storage_id_from_path(path)] = record
+    return records
+
+
+def record_path(tmp_path, record_id, marker):
+    return tmp_path / 'bb' / bb.hash_path(record_id) / marker
+
+
+def worklog_link_path(tmp_path, worklog_id, message_hash, lang):
+    link = {'worklog': worklog_id, 'message': message_hash, 'language': lang}
+    return record_path(tmp_path, bb.record_hash('worklog_message', link), 'worklog_message.json')
+
+
+def worklog_message_path(tmp_path, worklog_path):
+    data = json.loads(worklog_path.read_text(encoding='utf-8'))
+    return record_path(tmp_path, data['message'], 'message.json')
+
+
+def make_legacy_worklog(tmp_path, worklog_id, path):
+    """Put a schema-1-shaped worklog and its original link at valid flat IDs."""
+    data = json.loads(path.read_text(encoding='utf-8'))
+    message_hash = data.pop('message')
+    data['schema_version'] = 1
+    legacy_id = bb.worklog_compute_id(data)
+    legacy_path = record_path(tmp_path, legacy_id, 'worklog.json')
+    legacy_path.parent.mkdir(parents=True, exist_ok=True)
+    if legacy_path != path:
+        path.rename(legacy_path)
+    legacy_path.write_text(json.dumps(data), encoding='utf-8')
+
+    old_link = worklog_link_path(tmp_path, worklog_id, message_hash, data['language'])
+    new_link = worklog_link_path(tmp_path, legacy_id, message_hash, data['language'])
+    link = json.loads(old_link.read_text(encoding='utf-8'))
+    link['worklog'] = legacy_id
+    new_link.parent.mkdir(parents=True, exist_ok=True)
+    new_link.write_text(json.dumps(link), encoding='utf-8')
+    if old_link != new_link:
+        old_link.unlink()
+    return legacy_id, legacy_path, message_hash
 
 
 def broken_key(tmp_path):
@@ -107,12 +157,12 @@ def test_sign_adds_the_missing_signatures(tmp_path):
 
 
 def unsigned_worklog(tmp_path, email='a@example.org'):
-    """A worklog saved while you had an email and no signing key: (pool, uuid, path of worklog.json)."""
+    """A worklog saved while you had an email and no signing key: (pool, id, worklog.json path)."""
     pool = Pool(tmp_path)
     assert pool.bb('whoami', 'email', email).returncode == 0
     assert pool.bb('worklog', 'new', '--message=a note').returncode == 0
-    (path,) = (tmp_path / 'bb' / 'worklog').glob('*/worklog.json')
-    return pool, path.parent.name, path
+    (path,) = (tmp_path / 'bb' / 'sha256').glob('*/*/worklog.json')
+    return pool, bb.storage_id_from_path(path), path
 
 
 def with_key(pool, tmp_path):
@@ -123,8 +173,8 @@ def with_key(pool, tmp_path):
 
 
 def worklog_files(tmp_path):
-    """Every file of the worklogs, {path: bytes}."""
-    return {p: p.read_bytes() for p in (tmp_path / 'bb' / 'worklog').rglob('*') if p.is_file()}
+    """Every file in the flat record namespace, {path: bytes}."""
+    return {p: p.read_bytes() for p in (tmp_path / 'bb' / 'sha256').rglob('*') if p.is_file()}
 
 
 @needs_ssh_keygen
@@ -176,26 +226,29 @@ def test_a_worklog_by_someone_else_is_not_signed(tmp_path):
 @needs_ssh_keygen
 def test_signing_an_old_worklog_names_its_original_message(tmp_path):
     pool, worklog_id, path = unsigned_worklog(tmp_path)
-    data = json.loads(path.read_text(encoding='utf-8'))
-    message = data.pop('message')
-    path.write_text(json.dumps(dict(data, schema_version=1)), encoding='utf-8')
+    worklog_id, path, message_hash = make_legacy_worklog(tmp_path, worklog_id, path)
     with_key(pool, tmp_path)
 
     # Two messages in its language: nothing says which is the original
     second = bb.worklog_compute_message_hash('eng', 'another')
-    other = path.parent / 'eng' / bb.hash_path(second) / 'message.json'
-    other.parent.mkdir(parents=True)
+    other = record_path(tmp_path, second, 'message.json')
+    other.parent.mkdir(parents=True, exist_ok=True)
     other.write_text(json.dumps({'language': 'eng', 'message': 'another'}), encoding='utf-8')
+    other_link = worklog_link_path(tmp_path, worklog_id, second, 'eng')
+    other_link.parent.mkdir(parents=True, exist_ok=True)
+    other_link.write_text(json.dumps({'worklog': worklog_id, 'message': second, 'language': 'eng'}),
+                          encoding='utf-8')
     files = worklog_files(tmp_path)
     res = pool.bb('sign')
     assert res.returncode == 1 and 'does not say which message' in res.stderr
     assert worklog_files(tmp_path) == files
 
     other.unlink()
+    other_link.unlink()
     res = pool.bb('sign')
     assert res.returncode == 0, res.stderr
     signed = json.loads(path.read_text(encoding='utf-8'))
-    assert (signed['schema_version'], signed['message']) == (2, message)
+    assert signed['message'] == message_hash and 'schema_version' not in signed
     assert 'Signed: trusted' in pool.bb('worklog', 'show', worklog_id).stdout
 
 
@@ -203,7 +256,7 @@ def test_signing_an_old_worklog_names_its_original_message(tmp_path):
 def test_a_worklog_with_an_altered_message_is_not_signed(tmp_path):
     pool, worklog_id, path = unsigned_worklog(tmp_path)
     with_key(pool, tmp_path)
-    (message,) = path.parent.rglob('message.json')
+    message = worklog_message_path(tmp_path, path)
     message.write_text(json.dumps({'language': 'eng', 'message': 'forged'}), encoding='utf-8')
     files = worklog_files(tmp_path)
     res = pool.bb('sign')
@@ -237,10 +290,10 @@ def test_sign_signs_every_worklog_of_yours(tmp_path):
     for note in ('one', 'two', 'three'):
         assert pool.bb('worklog', 'new', f'--message={note}').returncode == 0
     with_key(pool, tmp_path)
-    mine = [p for p in (tmp_path / 'bb' / 'worklog').glob('*/worklog.json') if p != theirs]
+    mine = [p for p in (tmp_path / 'bb' / 'sha256').glob('*/*/worklog.json') if p != theirs]
 
     # One that cannot be signed does not stop the others, and is an error
-    (message,) = mine[0].parent.rglob('message.json')
+    message = worklog_message_path(tmp_path, mine[0])
     original = message.read_bytes()
     message.write_text(json.dumps({'language': 'eng', 'message': 'forged'}), encoding='utf-8')
     res = pool.bb('sign')
@@ -251,5 +304,5 @@ def test_sign_signs_every_worklog_of_yours(tmp_path):
     res = pool.bb('sign')
     assert res.returncode == 0 and 'Worklogs signed: 1 (1 unsigned' in res.stdout
     for path in mine:
-        assert 'Signed: trusted' in pool.bb('worklog', 'show', path.parent.name).stdout
+        assert 'Signed: trusted' in pool.bb('worklog', 'show', bb.storage_id_from_path(path)).stdout
     assert theirs.read_bytes() == before

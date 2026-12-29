@@ -14,10 +14,10 @@ RULE = '=' * 80
 LEAF_TWO = 'def leaf(n):\n    """Leaf two.\n\n    More."""\n    return n + 2\n'
 
 
-def history(pool, *args):
+def history(pool, *args, normalize=True):
     done = pool.bb('history', *args)
     assert done.returncode == 0 and done.stderr == '', done.stderr
-    return DATE.sub('DATE', done.stdout)
+    return DATE.sub('DATE', done.stdout) if normalize else done.stdout
 
 
 def ids(text, label, following=None):
@@ -89,12 +89,20 @@ def test_a_worklog_message_is_shown_with_its_worklog_and_a_sense_with_its_meanin
     [message] = ids(text, 'Message')
     worklog = re.search(r'^Worklog: (\S+)', text, re.M).group(1)
 
-    shown = history(pool, f'{message}')
+    shown_raw = history(pool, f'{message}', normalize=False)
+    shown = DATE.sub('DATE', shown_raw)
 
-    assert shown == (f'History of {message} (0 functions, 1 worklogs, 1 message)\n{RULE}\n\n'
-                     f'Message: {message}\nOf: worklog {worklog} (eng)\nDate: DATE\n\n'
-                     f'Worklog: {worklog}\nDate: DATE\nAuthor: Ada <ada@example.org>\nLanguages: eng\n'
+    header = f'History of {message} (0 functions, 1 worklogs, 1 message)\n{RULE}\n\n'
+    message_entry = f'Message: {message}\nOf: worklog {worklog} (eng)\nDate: DATE\n\n'
+    worklog_entry = (f'Worklog: {worklog}\nDate: DATE\nAuthor: Ada <ada@example.org>\nLanguages: eng\n'
                      f'Attached: {leaf}@eng@{mapping}\n\n    note one\n\n')
+    message_date = re.search(rf'^Message: {re.escape(message)}\nOf: [^\n]+\nDate: ({DATE.pattern})$',
+                             shown_raw, re.M).group(1)
+    worklog_date = re.search(rf'^Worklog: {re.escape(worklog)}\nDate: ({DATE.pattern})$', shown_raw, re.M).group(1)
+    # Use the real dates: equal timestamps are tie-broken by the type-tagged ids.
+    entries = sorted(((message_date, message, message_entry), (worklog_date, worklog, worklog_entry)),
+                     key=lambda entry: entry[:2], reverse=True)
+    assert shown == header + ''.join(entry[2] for entry in entries)
     assert history(pool, f'{sense}') == f'Sense: {sense}\nMeaning: amount@eng: A sum of money\nDate: DATE\n'
     by_name = history(pool, 'leaf')
     assert f'Message: {message}' in by_name and f'Worklog: {worklog}' in by_name
@@ -133,7 +141,7 @@ def test_a_mapping_no_step_uses_says_so_and_one_that_is_altered_says_invalid(moc
     assert shown == (f'Mapping: {orphan}\nFunction: {func}\nName: again@eng\nDate: DATE\nDocstring:\n    Again.\n'
                      'Steps: none\n')
 
-    [path] = [p for p in (bb.storage_mapping_directory(func) / 'eng').glob(f'{orphan}.json')]
+    path = bb.storage_mapping_path(func, 'eng', orphan)
     data = json.loads(path.read_text(encoding='utf-8'))
     data['docstring'] = 'Tampered.'
     path.write_text(json.dumps(data), encoding='utf-8')
@@ -149,14 +157,15 @@ def test_a_review_is_printed_with_who_signed_it_and_one_that_is_not_readable_say
     func = _pool_add(LEAF)
     _become(monkeypatch, tmp_path, 'alice')
     path = bb.review_publish(func, 'approve', 'fine', ack=bb.REVIEW_ACKS)
+    review_id = bb.storage_id_from_path(path)
     capsys.readouterr()
 
     bb.command_history()
 
     text = DATE.sub('DATE', capsys.readouterr().out)
-    assert (f'\nReview: {path.stem}\nOf: {func}\n'
+    assert (f'\nReview: {review_id}\nOf: {func}\n'
             f'current   trusted  approve  alice <alice@example.org>  DATE  fine\n'
-            f'    id: {path.stem}\n    acknowledged: correctness, performance, readability, security\nDate: DATE\n\n') in text
+            f'    id: {review_id}\n    acknowledged: correctness, performance, readability, security\nDate: DATE\n\n') in text
     path.write_text('not json', encoding='utf-8')
     bb.storage_cache_clear()
     bb.command_history()

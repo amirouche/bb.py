@@ -14,9 +14,13 @@ Scope a run with a path or a keyword, still with `-n auto`:
 `uv run` puts the venv's `bin` on PATH, which the transcript tests need (`bb` must be
 runnable from the shell); see CONTRIBUTING.md for the rest of the workflow.
 
+## Clean-break store rework
+
+The clean-break store uses `store.json` plus `sha256/<xy>/<rest>/...` marker files, with mappings nested below their function. The older `pool/`, `worklog/`, `review/`, `anchor/`, `trust/`, and `object.json` paths below are superseded. The type-tagged function hash is an explicit breaking override of the hash-computation invariant below. There are no migrations or backward compatibility guarantees. Stored-format changes require a breaking-change commit footer.
+
 ---
 
-# CLAUDE.md - AI Assistant Guide for Beyond Babel
+# AI Assistant Guide for Beyond Babel
 
 For practical development workflows (running tests, adding commands, writing transcripts), see **CONTRIBUTING.md**.
 

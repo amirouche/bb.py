@@ -169,13 +169,16 @@ def test_anchor_state_tells_pending_complete_and_stale(tmp_path):
 
 def test_anchor_stamps_only_what_has_no_proof(mock_bb_dir, tmp_path, stand_in, capsys):
     _add(tmp_path)
-    assert _states() == ['none'] * 4  # the object, its mapping, the mapping's date and its lineage step
+    assert _states() == ['none'] * 4  # function source, mapping, creation claim and lineage step
     bb.command_anchor()
     assert "Anchored: 4 files" in capsys.readouterr().out
     assert _states() == ['pending'] * 4
     proofs = {path: bb.anchor_proof_path(path).read_bytes() for path in bb.anchor_list_files()}
     # The client's FILE.ots became FILE.<id>.pending.ots: nothing else is left
-    assert {name.split('.json')[-1] for name in _kinds(bb.storage_get_bb_directory().rglob('*.ots'))} == {'.pending.ots'}
+    covered = bb.anchor_list_files() + [bb.snapshot_path(i) for i in sorted(bb.snapshot_scan()[0])]
+    assert set(_kinds(bb.storage_get_bb_directory().rglob('*.ots'))) == {
+        f'{path.name}.pending.ots' for path in covered
+    }
 
     bb.command_anchor()
     assert "Nothing to anchor." in capsys.readouterr().out
@@ -212,7 +215,7 @@ def test_anchor_upgrade_adds_the_anchored_proof_and_leaves_the_pending_one(mock_
     # Nothing was written over: the pending proofs are as they were, the anchored ones are new files
     upgraded = _proofs()
     assert all(upgraded[path] == proof for path, proof in stamped.items())
-    covered = [*bb.anchor_list_files(), *bb.storage_get_bb_directory().glob('anchor/*.json')]
+    covered = bb.anchor_list_files() + [bb.snapshot_path(i) for i in sorted(bb.snapshot_scan()[0])]
     assert sorted(set(upgraded) - set(stamped)) == sorted(p for path in covered for p in bb.anchor_proofs(path, 'anchored'))
     assert all(len(bb.anchor_proofs(path, 'pending')) == 1 for path in bb.anchor_list_files())
     assert not list(bb.storage_get_bb_directory().rglob('*.bak'))
@@ -252,7 +255,7 @@ def test_anchor_verify_relays_the_client(mock_bb_dir, tmp_path, stand_in, capsys
 def test_anchor_reports_a_file_changed_since(mock_bb_dir, tmp_path, stand_in, capsys):
     _add(tmp_path)
     bb.command_anchor()
-    mapping = next(bb.storage_get_mappings_directory().rglob('*.json'))
+    mapping = next(bb.storage_get_mappings_directory().rglob('mapping.json'))
     mapping.write_text(mapping.read_text(encoding='utf-8').replace('one', 'won'), encoding='utf-8')
     capsys.readouterr()
     for mode in ({'status': True}, {'verify': True}, {'upgrade': True}, {}):
@@ -318,7 +321,7 @@ def test_anchor_takes_a_snapshot_of_every_file(mock_bb_dir, tmp_path, stand_in, 
     [(snapshot_id, record)] = _snapshots().items()
     assert record['previous'] == [] and record['removed'] == [] and record['count'] == 4
     assert record['added'] == bb.snapshot_current_listing()
-    assert all(path.startswith('pool/') for path in record['added'])
+    assert all(path.startswith('sha256/') for path in record['added'])
     assert record['root'] == bb.snapshot_compute_root(record['added'])
     assert bb.anchor_state(bb.snapshot_path(snapshot_id))[0] == 'pending'
 
@@ -347,10 +350,12 @@ def test_a_removed_record_is_seen(mock_bb_dir, tmp_path, stand_in, capsys):
     """Before the next snapshot --status lists it; after, the snapshot says 'removed' for good"""
     _add(tmp_path)
     bb.command_anchor()
-    step = next(bb.storage_get_lineage_directory().rglob('*.json'))
+    step = next(bb.storage_get_lineage_directory().rglob('lineage.json'))
     gone = step.relative_to(bb.storage_get_bb_directory()).as_posix()
+    proof = bb.anchor_proof_path(step)
+    assert proof is not None
     step.unlink()
-    bb.anchor_proof_path(step).unlink()  # someone removes a record and its proof: nothing in the pool is stale
+    proof.unlink()  # someone removes a record and its proof: nothing in the pool is stale
     bb.storage_cache_clear()
     capsys.readouterr()
 
@@ -374,16 +379,16 @@ def test_a_changed_file_is_in_the_next_snapshot(mock_bb_dir, tmp_path, stand_in,
     """A function removed and added again by someone else: the same path, another content"""
     _add(tmp_path)
     bb.command_anchor()
-    object_json = next(bb.storage_get_functions_directory().rglob('object.json'))
-    bb.anchor_proof_path(object_json).unlink()
-    object_json.write_text(object_json.read_text(encoding='utf-8') + '\n', encoding='utf-8')
+    function_path = next(bb.storage_get_functions_directory().rglob('function.py'))
+    bb.anchor_proof_path(function_path).unlink()
+    function_path.write_text(function_path.read_text(encoding='utf-8') + '\n', encoding='utf-8')
     capsys.readouterr()
     bb.command_anchor(status=True)
     assert "Since then: 0 added, 1 changed, 0 removed" in capsys.readouterr().out
     bb.command_anchor()
     snapshots = _snapshots()
     [head] = bb.snapshot_heads(snapshots)
-    assert list(snapshots[head]['added']) == [object_json.relative_to(bb.storage_get_bb_directory()).as_posix()]
+    assert list(snapshots[head]['added']) == [function_path.relative_to(bb.storage_get_bb_directory()).as_posix()]
     assert bb.snapshot_listing(snapshots, head) == bb.snapshot_current_listing()
 
 
@@ -401,7 +406,7 @@ def test_an_altered_or_missing_snapshot_is_an_error(mock_bb_dir, tmp_path, stand
 
     # Rewriting history: the first snapshot never listed that step
     record = json.loads(original)
-    record['added'].pop(next(p for p in record['added'] if p.startswith('pool/lineage/')))
+    record['added'].pop(next(p for p in record['added'] if p.startswith('sha256/') and p.endswith('/lineage.json')))
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding='utf-8')
     with pytest.raises(SystemExit):
         bb.command_anchor(status=True)
@@ -430,8 +435,10 @@ def test_snapshots_taken_apart_are_joined(mock_bb_dir, tmp_path, stand_in, capsy
     # Someone else's snapshot, also taken after the first: it arrives with a merge
     other = {'schema_version': 1, 'previous': [first], 'added': {}, 'removed': [], 'count': 4,
              'root': _snapshots()[first]['root'], 'metadata': {'created': '2026-01-01T00:00:00Z', 'name': 'bob'}}
-    other_id = bb.hash_compute(json.dumps(other, sort_keys=True, ensure_ascii=False))
-    bb.snapshot_path(other_id).write_text(json.dumps(other, indent=2), encoding='utf-8')
+    other_id = bb.record_hash('snapshot', other)
+    other_path = bb.snapshot_path(other_id)
+    other_path.parent.mkdir(parents=True, exist_ok=True)
+    other_path.write_text(json.dumps(other, indent=2), encoding='utf-8')
     snapshots = _snapshots()
     assert sorted(bb.snapshot_heads(snapshots)) == sorted([mine, other_id])
     capsys.readouterr()
@@ -457,7 +464,7 @@ def _hand_snapshot(listing, previous=(), added=None, removed=(), **metadata):
               'removed': list(removed), 'count': len(listing), 'root': bb.snapshot_compute_root(listing)}
     if metadata:
         record['metadata'] = metadata
-    snapshot_id = bb.hash_compute(json.dumps(record, sort_keys=True, ensure_ascii=False))
+    snapshot_id = bb.record_hash('snapshot', record)
     path = bb.snapshot_path(snapshot_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding='utf-8')
@@ -465,11 +472,11 @@ def _hand_snapshot(listing, previous=(), added=None, removed=(), **metadata):
 
 
 def test_the_snapshot_line_counts_its_files_and_says_what_it_added_and_removed(mock_bb_dir, capsys):
-    one = _hand_snapshot({'pool/a.json': '11' * 32}, created='2026-01-01T00:00:00Z')
+    one = _hand_snapshot({'sha256/a.json': '11' * 32}, created='2026-01-01T00:00:00Z')
     bb.snapshot_report()
     assert capsys.readouterr().out.splitlines() == [
         f'Snapshot: {bb.hash_short(one, 12)}... of 1 file (+1 -0), not anchored',
-        'Since then: 0 added, 0 changed, 1 removed', '  removed: pool/a.json']
+        'Since then: 0 added, 0 changed, 1 removed', '  removed: sha256/a.json']
     bb.snapshot_path(one).unlink()
 
     none = _hand_snapshot({}, created='2026-01-01T00:00:00Z')
@@ -477,18 +484,18 @@ def test_the_snapshot_line_counts_its_files_and_says_what_it_added_and_removed(m
     assert capsys.readouterr().out.splitlines() == [f'Snapshot: {bb.hash_short(none, 12)}... of 0 files (+0 -0), not anchored']
     bb.snapshot_path(none).unlink()
 
-    two = _hand_snapshot({'pool/a.json': '11' * 32, 'pool/b.json': '22' * 32}, created='2026-01-01T00:00:00Z')
+    two = _hand_snapshot({'sha256/a.json': '11' * 32, 'sha256/b.json': '22' * 32}, created='2026-01-01T00:00:00Z')
     bb.snapshot_report()
     assert capsys.readouterr().out.splitlines()[0] == f'Snapshot: {bb.hash_short(two, 12)}... of 2 files (+2 -0), not anchored'
 
 
 def test_every_snapshot_is_listed_oldest_first_with_its_date_and_what_it_removed(mock_bb_dir, capsys):
-    a, b = {'pool/a.json': '11' * 32}, {'pool/b.json': '22' * 32}
+    a, b = {'sha256/a.json': '11' * 32}, {'sha256/b.json': '22' * 32}
     # chains whose order is not the order of their ids: the oldest has the greatest id, and so on
     for nonce in range(200):
         first = _hand_snapshot(a, created='2026-01-01T00:00:00Z', nonce=nonce)
         second = _hand_snapshot({**a, **b}, [first], b, created='2026-01-02T00:00:00Z', nonce=nonce)
-        third = _hand_snapshot(b, [second], {}, ['pool/a.json'], created='2026-01-03T00:00:00Z', nonce=nonce)
+        third = _hand_snapshot(b, [second], {}, ['sha256/a.json'], created='2026-01-03T00:00:00Z', nonce=nonce)
         if not first > second > third:
             for snapshot_id in (first, second, third):
                 bb.snapshot_path(snapshot_id).unlink()
@@ -496,7 +503,7 @@ def test_every_snapshot_is_listed_oldest_first_with_its_date_and_what_it_removed
         break
     else:
         raise AssertionError('no nonce put the ids in reverse order')
-    no_date = _hand_snapshot({}, [third], {}, ['pool/b.json'])
+    no_date = _hand_snapshot({}, [third], {}, ['sha256/b.json'])
     capsys.readouterr()
 
     bb.snapshot_report(every=True)
@@ -505,14 +512,14 @@ def test_every_snapshot_is_listed_oldest_first_with_its_date_and_what_it_removed
         f'Snapshot: {bb.hash_short(first, 12)}... of 1 file (+1 -0), not anchored', '  Date: 2026-01-01T00:00:00Z',
         f'Snapshot: {bb.hash_short(second, 12)}... of 2 files (+1 -0), not anchored', '  Date: 2026-01-02T00:00:00Z',
         f'Snapshot: {bb.hash_short(third, 12)}... of 1 file (+0 -1), not anchored', '  Date: 2026-01-03T00:00:00Z',
-        '  removed: pool/a.json',
-        f'Snapshot: {bb.hash_short(no_date, 12)}... of 0 files (+0 -1), not anchored', '  Date: unknown', '  removed: pool/b.json']
+        '  removed: sha256/a.json',
+        f'Snapshot: {bb.hash_short(no_date, 12)}... of 0 files (+0 -1), not anchored', '  Date: unknown', '  removed: sha256/b.json']
 
 
 def test_snapshots_to_join_are_counted_and_the_first_is_the_one_continued(mock_bb_dir, capsys):
-    one = _hand_snapshot({'pool/a.json': '11' * 32}, created='2026-01-01T00:00:00Z')
-    other = _hand_snapshot({'pool/b.json': '22' * 32}, created='2026-01-02T00:00:00Z')
-    third = _hand_snapshot({'pool/c.json': '33' * 32}, created='2026-01-03T00:00:00Z')
+    one = _hand_snapshot({'sha256/a.json': '11' * 32}, created='2026-01-01T00:00:00Z')
+    other = _hand_snapshot({'sha256/b.json': '22' * 32}, created='2026-01-02T00:00:00Z')
+    third = _hand_snapshot({'sha256/c.json': '33' * 32}, created='2026-01-03T00:00:00Z')
     heads = bb.snapshot_heads(bb.snapshot_scan()[0])
     assert sorted(heads) == sorted([one, other, third])
 
@@ -526,8 +533,8 @@ def test_snapshots_to_join_are_counted_and_the_first_is_the_one_continued(mock_b
 
 
 def test_a_snapshot_whose_predecessor_is_missing_is_an_error_naming_it(mock_bb_dir, capsys):
-    lost = 'ab' * 32
-    orphan = _hand_snapshot({'pool/a.json': '11' * 32}, [lost], created='2026-01-01T00:00:00Z')
+    lost = bb.hash_format_id('ab' * 32)
+    orphan = _hand_snapshot({'sha256/a.json': '11' * 32}, [lost], created='2026-01-01T00:00:00Z')
 
     assert bb.snapshot_report() is False
 
@@ -541,7 +548,7 @@ def test_what_changed_since_the_snapshot_is_listed_in_order_of_path(mock_bb_dir,
     _add(tmp_path)
     assert bb.snapshot_save() is not None
     base = bb.storage_get_bb_directory()
-    touched = sorted(p for p in base.rglob('*.json') if p.relative_to(base).parts[1] in ('functions', 'mappings', 'lineage'))
+    touched = sorted(p for p in base.rglob('*') if p.is_file() and p.name in {'function.py', 'mapping.json', 'lineage.json'})
     assert len(touched) >= 3
     for path in touched:
         path.write_text(path.read_text(encoding='utf-8') + '\n', encoding='utf-8')

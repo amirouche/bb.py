@@ -75,8 +75,9 @@ def test_runner_captures_variable_from_output(tmp_path):
 
     # Create bb directory
     bb_dir = tmp_path / "bb"
-    pool_dir = bb_dir / "pool"
-    pool_dir.mkdir(parents=True)
+    store_dir = bb_dir / "sha256"
+    store_dir.mkdir(parents=True)
+    (bb_dir / "store.json").write_text('{"schema_version": 1}\n', encoding="utf-8")
 
     # Create transcript with variable capture step
     transcript = Transcript(
@@ -125,8 +126,9 @@ def test_runner_stops_on_first_failure(tmp_path):
     test_file.write_text("def test(): pass")
 
     bb_dir = tmp_path / "bb"
-    pool_dir = bb_dir / "pool"
-    pool_dir.mkdir(parents=True)
+    store_dir = bb_dir / "sha256"
+    store_dir.mkdir(parents=True)
+    (bb_dir / "store.json").write_text('{"schema_version": 1}\n', encoding="utf-8")
 
     transcript = Transcript(
         metadata={},
@@ -161,8 +163,9 @@ def test_runner_tracks_variables_across_steps(tmp_path):
     test_file.write_text("def test(): pass")
 
     bb_dir = tmp_path / "bb"
-    pool_dir = bb_dir / "pool"
-    pool_dir.mkdir(parents=True)
+    store_dir = bb_dir / "sha256"
+    store_dir.mkdir(parents=True)
+    (bb_dir / "store.json").write_text('{"schema_version": 1}\n', encoding="utf-8")
 
     transcript = Transcript(
         metadata={},

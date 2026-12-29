@@ -83,8 +83,8 @@ def markdown_to_html(text):
 ### Post Renderer `render_post_eng.py`
 ```python
 import bb
-parse_frontmatter = bb.ref("0xsha256x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_to_html = bb.ref("0xsha256x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+parse_frontmatter = bb.ref("0xsha256xb7f6354cc0d0b86fa7baa476f91940339755d1738c38fe67e35b90e6ea77b421")
+markdown_to_html = bb.ref("0xsha256x3849da60c62c0f5391904c49814907ca6a04df11feec826c8ec6a5d3a70616a3")
 
 
 def render_post(file_content, site_title):
@@ -109,9 +109,9 @@ def render_post(file_content, site_title):
 ```python
 import os
 import bb
-parse_frontmatter = bb.ref("0xsha256x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_to_html = bb.ref("0xsha256x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
-render_post = bb.ref("0xsha256x42bba967983e83fa03c181bed67f99b6b4545f32deb433e54c6992554ce0c0da")
+parse_frontmatter = bb.ref("0xsha256xb7f6354cc0d0b86fa7baa476f91940339755d1738c38fe67e35b90e6ea77b421")
+markdown_to_html = bb.ref("0xsha256x3849da60c62c0f5391904c49814907ca6a04df11feec826c8ec6a5d3a70616a3")
+render_post = bb.ref("0xsha256xfd662cae4babfc332f037607ba06a645590930040c16bd4e2d88beb9a6f0cd20")
 
 
 def build_blog(source_dir, output_dir, site_title, site_url):
@@ -287,11 +287,11 @@ def render_tag_page(tag, posts, site_title):
 ```python
 import os
 import bb
-parse_frontmatter = bb.ref("0xsha256x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_to_html = bb.ref("0xsha256x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
-render_post = bb.ref("0xsha256x42bba967983e83fa03c181bed67f99b6b4545f32deb433e54c6992554ce0c0da")
-collect_tags = bb.ref("0xsha256x7be41b434e25f5904709f0c6c3b907bc0768c45259c3de49928346e6debfdc99")
-render_tag_page = bb.ref("0xsha256xda4b01118cdbdc7bab7dabf52630f6db1ca25a259e7457e2fd7daeae6e269e40")
+parse_frontmatter = bb.ref("0xsha256xb7f6354cc0d0b86fa7baa476f91940339755d1738c38fe67e35b90e6ea77b421")
+markdown_to_html = bb.ref("0xsha256x3849da60c62c0f5391904c49814907ca6a04df11feec826c8ec6a5d3a70616a3")
+render_post = bb.ref("0xsha256xfd662cae4babfc332f037607ba06a645590930040c16bd4e2d88beb9a6f0cd20")
+collect_tags = bb.ref("0xsha256x19f45f8a0896ad5273e0daac4008a8b65f186ad567f0c86145e52c110468c6f1")
+render_tag_page = bb.ref("0xsha256x4c659074b55bdb03e39d23bb2d540e8cc55a9b60e0e4ed6ebef1330a84d06b68")
 
 
 def build_blog(source_dir, output_dir, site_title, site_url):
@@ -508,8 +508,8 @@ def markdown_vers_html(texte):
 ### Post Renderer `render_post_fra.py`
 ```python
 import bb
-analyser_entete = bb.ref("0xsha256x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_vers_html = bb.ref("0xsha256x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
+analyser_entete = bb.ref("0xsha256xb7f6354cc0d0b86fa7baa476f91940339755d1738c38fe67e35b90e6ea77b421")
+markdown_vers_html = bb.ref("0xsha256x3849da60c62c0f5391904c49814907ca6a04df11feec826c8ec6a5d3a70616a3")
 
 
 def generer_page_article(contenu_fichier, titre_site):
@@ -569,11 +569,11 @@ def generer_page_etiquette(etiquette, articles, titre_site):
 ```python
 import os
 import bb
-analyser_entete = bb.ref("0xsha256x25f5b25a43080344597fea475adc88ecb0fc56e05b843a8668a1eb1822219df9")
-markdown_vers_html = bb.ref("0xsha256x1085d7f5f9104a833c0ec8f9c095a836712e257636da67dbff473bc0bed64ea7")
-generer_page_article = bb.ref("0xsha256x42bba967983e83fa03c181bed67f99b6b4545f32deb433e54c6992554ce0c0da")
-regrouper_etiquettes = bb.ref("0xsha256x7be41b434e25f5904709f0c6c3b907bc0768c45259c3de49928346e6debfdc99")
-generer_page_etiquette = bb.ref("0xsha256xda4b01118cdbdc7bab7dabf52630f6db1ca25a259e7457e2fd7daeae6e269e40")
+analyser_entete = bb.ref("0xsha256xb7f6354cc0d0b86fa7baa476f91940339755d1738c38fe67e35b90e6ea77b421")
+markdown_vers_html = bb.ref("0xsha256x3849da60c62c0f5391904c49814907ca6a04df11feec826c8ec6a5d3a70616a3")
+generer_page_article = bb.ref("0xsha256xfd662cae4babfc332f037607ba06a645590930040c16bd4e2d88beb9a6f0cd20")
+regrouper_etiquettes = bb.ref("0xsha256x19f45f8a0896ad5273e0daac4008a8b65f186ad567f0c86145e52c110468c6f1")
+generer_page_etiquette = bb.ref("0xsha256x4c659074b55bdb03e39d23bb2d540e8cc55a9b60e0e4ed6ebef1330a84d06b68")
 
 
 def construire_blog(repertoire_source, repertoire_sortie, titre_site, url_site):

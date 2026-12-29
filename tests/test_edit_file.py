@@ -11,7 +11,7 @@ from tests.conftest import load_bb_json
 def step_of(tmp_path, draft):
     """The lineage step a draft's bb:parent marker names."""
     step_id = re.search(r'bb:parent (0xsha256x[0-9a-f]{64})', draft.read_text()).group(1)
-    return json.loads((tmp_path / 'bb' / 'pool' / 'lineage' / bb.hash_path(step_id).with_suffix('.json')).read_text())
+    return json.loads((tmp_path / 'bb' / bb.hash_path(step_id) / 'lineage.json').read_text())
 
 
 def set_code(path, code):
@@ -267,15 +267,22 @@ def test_a_fork_that_renames_a_check_leaves_the_origin_its_name(tmp_path):
     assert pool.bb('search', 'resolve', 'samedi@eng', '--hash').stdout.split() == check
     assert 'Fork: samedi@eng' in pool.bb('history').stdout
     assert 'is valid' in pool.bb('validate').stdout
+    # The draft may use either current name: mapping_select breaks the tie by mapping hash.
+    check_mappings = {
+        json.loads(path.read_text())['name_mapping']['_bb_v_0']: bb.storage_id_from_path(path)
+        for path in (tmp_path / 'bb' / bb.hash_path(check[0]) / 'eng').glob('*/*/mapping.json')
+    }
+    selected_check = min(check_mappings, key=check_mappings.get)
     # A check that keeps its code and its name cannot be two functions: it remains the origin's
     reworded = tmp_path / 'reworded.md'
     origin = pool.bb('search', 'resolve', 'is_weekend@eng', '--hash').stdout.split()
     origin.remove(hash_of(forked))
     pool.bb('edit', f'{origin[0]}@eng', str(reworded))
+    assert f'### {selected_check}\n' in reworded.read_text()
     reworded.write_text(reworded.read_text().replace('(5, 6)', '(5,)').replace('Saturday rests.', 'Rest on day 5.'))
     again = pool.bb('edit', f'{origin[0]}@eng', str(reworded), '--fork', '--message=Saturday only')
     assert again.returncode == 0, again.stderr
-    assert "check 'saturday' keeps its code and its name: it remains the origin's" in again.stderr
+    assert f"check '{selected_check}' keeps its code and its name: it remains the origin's" in again.stderr
     assert pool.bb('search', 'resolve', 'saturday@eng', '--hash').stdout.split() == check
     assert 'Saturday rests.' in pool.bb('show', 'saturday@eng').stdout
     assert 'is valid' in pool.bb('validate').stdout

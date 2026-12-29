@@ -39,8 +39,8 @@ def compute_pi(n):
 ### Step 1: Add compute_pi
 ```bash
 $ bb add compute_pi_eng.py@eng
-Hash: 0xsha256xddda76213f839382c1f0df754b73d47214cf05859da05a14fe690eff32c24015
-Mapping hash: 0xsha256x2f66755708236d67ade4d0dc4148da03e44afbcdcfd588b53e438a4450bbecc9
+Hash: 0xsha256xc029d49fbe276793384202a49e3e5c1675377e9fd86c7f14990f13f26e407ae1
+Mapping hash: 0xsha256xfde21290b5b887161a2f0d5224d971bdbc586be175f99f3b324c752549806bc2
 ```
 
 ### Step 2: Nothing is attached yet
@@ -152,13 +152,13 @@ PASS check_pi_n3
 PASS check_pi_n5
 PASS check_pi_n8
 5 checks: 5 passed
-Check: 0xsha256x2167cba54fcc33557df52a907b2505f99e5353f727553761ce20361d3e9bc8a9 check_pi_n1
-Check: 0xsha256x21e213ce99f1901b6fc990357820956883f36ea7b6e6e91b70ac80fb4965e566 check_pi_n2
-Check: 0xsha256x1be89fa3f2bcd4945a558592e1a76c858360d104dcf7f7f21941f76359e28e83 check_pi_n3
-Check: 0xsha256x38e0166a6c0837246b9a296f565a23deb0e1cc1142ffddedded78307ac601149 check_pi_n5
-Check: 0xsha256x5f8de2e0762a54b00e9c4147e65a2a18ec640bcf9bb8bd42a9dc8ec1c7e7bd48 check_pi_n8
-Parent: 0xsha256xddda76213f839382c1f0df754b73d47214cf05859da05a14fe690eff32c24015
-Hash: 0xsha256xda8875c126ccd6a73bdb8c36b2b4f86ba3ded3a8fd8ccdc8b0d36643f5a4824c
+Check: 0xsha256xae70e288760f47653114db7ab84b9365e28cdc42f51b976d2643c77fb0bcf077 check_pi_n1
+Check: 0xsha256x7397eb9671435c277aa3a05113dbdfe5d5bde72cddf3cadd4a6cd9740d7c9bdc check_pi_n2
+Check: 0xsha256x8036c8b9612244cc4b00d16d47efd170ded3896333dd45ef17bc4c3311a1b064 check_pi_n3
+Check: 0xsha256x661464a463dfe125507deed838a180aa4d70bd5946b15d83937b0a2d9774e6cf check_pi_n5
+Check: 0xsha256x07abd7414cdcef413db6cbf959d2c284e4263963a11c1028fac7b6a9dce3f90d check_pi_n8
+Parent: 0xsha256xc029d49fbe276793384202a49e3e5c1675377e9fd86c7f14990f13f26e407ae1
+Hash: 0xsha256x9f4a14885caf8117825d2d7c109ec857ec8056aa8a75f85afa5d61c4d4cb8724
 ```
 
 ### Step 4: Read before running
@@ -171,7 +171,7 @@ state directory (`~/.local/state/bb/`), not in the shared `$BB_DIRECTORY`.
 ```bash
 $ (bb validate --checks compute_pi@eng || true)
 Not reviewed, checks not run:
-  compute_pi 0xsha256xda8875c126ccd6a73bdb8c36b2b4f86ba3ded3a8fd8ccdc8b0d36643f5a4824c (6 to approve: bb review do 0xsha256xda8875c126ccd6a73bdb8c36b2b4f86ba3ded3a8fd8ccdc8b0d36643f5a4824c)
+  compute_pi 0xsha256x9f4a14885caf8117825d2d7c109ec857ec8056aa8a75f85afa5d61c4d4cb8724 (6 to approve: bb review do 0xsha256x9f4a14885caf8117825d2d7c109ec857ec8056aa8a75f85afa5d61c4d4cb8724)
 ```
 
 `bb review do` goes through the dependency order level by level. A
@@ -183,11 +183,11 @@ answers every question; the `grep` keeps the headings and results.
 
 ```bash
 $ yes | bb review do compute_pi@eng | grep -E '^\[|PASS|checks:|^Total'
-[1/6] Function: check_pi_n3 (eng)
-[2/6] Function: check_pi_n1 (eng)
+[1/6] Function: check_pi_n8 (eng)
+[2/6] Function: check_pi_n5 (eng)
 [3/6] Function: check_pi_n2 (eng)
-[4/6] Function: check_pi_n5 (eng)
-[5/6] Function: check_pi_n8 (eng)
+[4/6] Function: check_pi_n3 (eng)
+[5/6] Function: check_pi_n1 (eng)
 [6/6] Function: compute_pi (eng)
 Run its checks? [y/n/q]: PASS check_pi_n1
 PASS check_pi_n2
@@ -201,7 +201,7 @@ Total reviewed: 6 function(s)
 ### Step 5: Run every reviewed check in the pool
 ```bash
 $ bb validate --checks
-compute_pi 0xsha256xda8875c126ccd6a73bdb8c36b2b4f86ba3ded3a8fd8ccdc8b0d36643f5a4824c
+compute_pi 0xsha256x9f4a14885caf8117825d2d7c109ec857ec8056aa8a75f85afa5d61c4d4cb8724
   PASS check_pi_n1
   PASS check_pi_n2
   PASS check_pi_n3
@@ -308,7 +308,7 @@ Error: check 'check_pi_n1' has no assert: a check passes when it runs without ra
 ### Step 7: The name still points to the checked version
 ```bash
 $ bb search resolve compute_pi@eng | grep Hash
-Hash: 0xsha256xda8875c126ccd6a73bdb8c36b2b4f86ba3ded3a8fd8ccdc8b0d36643f5a4824c
+Hash: 0xsha256x9f4a14885caf8117825d2d7c109ec857ec8056aa8a75f85afa5d61c4d4cb8724
 ```
 
 ---
@@ -342,7 +342,7 @@ def compute_pi(n):
 
 ### check_pi_n1
 
-<!-- bb:parent 0xsha256x2167cba54fcc33557df52a907b2505f99e5353f727553761ce20361d3e9bc8a9 -->
+<!-- bb:parent 0xsha256xae70e288760f47653114db7ab84b9365e28cdc42f51b976d2643c77fb0bcf077 -->
 
 One term of the series is exactly 4.
 
@@ -354,7 +354,7 @@ def check_pi_n1(compute_pi):
 
 ### check_pi_n2
 
-<!-- bb:parent 0xsha256x21e213ce99f1901b6fc990357820956883f36ea7b6e6e91b70ac80fb4965e566 -->
+<!-- bb:parent 0xsha256x7397eb9671435c277aa3a05113dbdfe5d5bde72cddf3cadd4a6cd9740d7c9bdc -->
 
 Even iterations undershoot.
 
@@ -366,7 +366,7 @@ def check_pi_n2(compute_pi):
 
 ### check_pi_n3
 
-<!-- bb:parent 0xsha256x1be89fa3f2bcd4945a558592e1a76c858360d104dcf7f7f21941f76359e28e83 -->
+<!-- bb:parent 0xsha256x8036c8b9612244cc4b00d16d47efd170ded3896333dd45ef17bc4c3311a1b064 -->
 
 Odd iterations overshoot.
 
@@ -378,7 +378,7 @@ def check_pi_n3(compute_pi):
 
 ### check_pi_n5
 
-<!-- bb:parent 0xsha256x38e0166a6c0837246b9a296f565a23deb0e1cc1142ffddedded78307ac601149 -->
+<!-- bb:parent 0xsha256x661464a463dfe125507deed838a180aa4d70bd5946b15d83937b0a2d9774e6cf -->
 
 ```python def
 def check_pi_n5(compute_pi):
@@ -388,7 +388,7 @@ def check_pi_n5(compute_pi):
 
 ### check_pi_n8
 
-<!-- bb:parent 0xsha256x5f8de2e0762a54b00e9c4147e65a2a18ec640bcf9bb8bd42a9dc8ec1c7e7bd48 -->
+<!-- bb:parent 0xsha256x07abd7414cdcef413db6cbf959d2c284e4263963a11c1028fac7b6a9dce3f90d -->
 
 ```python def
 def check_pi_n8(compute_pi):
@@ -408,8 +408,8 @@ PASS check_pi_n3
 PASS check_pi_n5
 PASS check_pi_n8
 5 checks: 5 passed
-Parent: 0xsha256xda8875c126ccd6a73bdb8c36b2b4f86ba3ded3a8fd8ccdc8b0d36643f5a4824c
-Hash: 0xsha256xc626d5d2b700a4bb1c14550de7383d2432b72c0e76ac53aa6fa441c1d4af74ea
+Parent: 0xsha256x9f4a14885caf8117825d2d7c109ec857ec8056aa8a75f85afa5d61c4d4cb8724
+Hash: 0xsha256x7ad78115de27b560b0478429476c3ed44b8483470d5ab1c16715ca37b342de36
 ```
 
 ### Step 9: The name now points to the rewrite, which carries the same checks
@@ -418,7 +418,7 @@ resolves to the rewrite.
 
 ```bash
 $ bb search resolve compute_pi@eng | grep Hash
-Hash: 0xsha256xc626d5d2b700a4bb1c14550de7383d2432b72c0e76ac53aa6fa441c1d4af74ea
+Hash: 0xsha256x7ad78115de27b560b0478429476c3ed44b8483470d5ab1c16715ca37b342de36
 ```
 
 The checks are already approved, but the rewrite is new code: only it
@@ -427,7 +427,7 @@ needs reading before the checks run again.
 ```bash
 $ (bb validate --checks compute_pi@eng || true)
 Not reviewed, checks not run:
-  compute_pi 0xsha256xc626d5d2b700a4bb1c14550de7383d2432b72c0e76ac53aa6fa441c1d4af74ea (1 to approve: bb review do 0xsha256xc626d5d2b700a4bb1c14550de7383d2432b72c0e76ac53aa6fa441c1d4af74ea)
+  compute_pi 0xsha256x7ad78115de27b560b0478429476c3ed44b8483470d5ab1c16715ca37b342de36 (1 to approve: bb review do 0xsha256x7ad78115de27b560b0478429476c3ed44b8483470d5ab1c16715ca37b342de36)
 $ yes | bb review do compute_pi@eng | grep -E '^\[|PASS|checks:|^Total'
 [1/1] Function: compute_pi (eng)
 Run its checks? [y/n/q]: PASS check_pi_n1
@@ -446,7 +446,7 @@ so `bb show` uses it.
 
 ```bash
 $ sed 's/More terms give a closer approximation/Each extra term gets closer/' pi_sum.md > pi_doc.md
-$ EDITOR="cp pi_doc.md" bb edit 0xsha256xc626d5d2b700a4bb1c14550de7383d2432b72c0e76ac53aa6fa441c1d4af74ea@eng --message="Reword the documentation"
+$ EDITOR="cp pi_doc.md" bb edit 0xsha256x7ad78115de27b560b0478429476c3ed44b8483470d5ab1c16715ca37b342de36@eng --message="Reword the documentation"
 PASS check_pi_n1
 PASS check_pi_n2
 PASS check_pi_n3
@@ -454,8 +454,8 @@ PASS check_pi_n5
 PASS check_pi_n8
 5 checks: 5 passed
 Documentation saved: the code did not change, so the hash stays the same.
-Hash: 0xsha256xc626d5d2b700a4bb1c14550de7383d2432b72c0e76ac53aa6fa441c1d4af74ea
-$ bb show 0xsha256xc626d5d2b700a4bb1c14550de7383d2432b72c0e76ac53aa6fa441c1d4af74ea@eng | head -1
+Hash: 0xsha256x7ad78115de27b560b0478429476c3ed44b8483470d5ab1c16715ca37b342de36
+$ bb show 0xsha256x7ad78115de27b560b0478429476c3ed44b8483470d5ab1c16715ca37b342de36@eng | head -1
 def compute_pi(n):
 ```
 
@@ -496,8 +496,8 @@ def check_pi_n8(compute_pi):
 ```bash
 $ EDITOR="cp n8_tighter.md" bb edit check_pi_n8@eng --message="Tighter bound"
 No checks.
-Parent: 0xsha256x5f8de2e0762a54b00e9c4147e65a2a18ec640bcf9bb8bd42a9dc8ec1c7e7bd48
-Hash: 0xsha256x8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865
+Parent: 0xsha256x07abd7414cdcef413db6cbf959d2c284e4263963a11c1028fac7b6a9dce3f90d
+Hash: 0xsha256x094b05bdd92e0cb5117e64672952e12b7dabc9b411a3a9edb6035f5008b9f175
 ```
 
 ### Step 12: The new version knows where it came from
@@ -507,9 +507,9 @@ line, so a draft made before another save is refused as stale.
 
 ```bash
 $ bb search resolve check_pi_n8@eng | grep -E '^(Hash|Parent):'
-Hash: 0xsha256x8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865
-Parent: 0xsha256x5f8de2e0762a54b00e9c4147e65a2a18ec640bcf9bb8bd42a9dc8ec1c7e7bd48
-$ EDITOR=cat bb edit 0xsha256x8e64a9a6a0709e6ddee3809bcf4f5cd45fbcacbde56f5166a74950f69b109865@eng | grep -c 'bb:parent'
+Hash: 0xsha256x094b05bdd92e0cb5117e64672952e12b7dabc9b411a3a9edb6035f5008b9f175
+Parent: 0xsha256x07abd7414cdcef413db6cbf959d2c284e4263963a11c1028fac7b6a9dce3f90d
+$ EDITOR=cat bb edit 0xsha256x094b05bdd92e0cb5117e64672952e12b7dabc9b411a3a9edb6035f5008b9f175@eng | grep -c 'bb:parent'
 1
 ```
 
@@ -527,22 +527,22 @@ commands that take a name refuse it and ask for a hash.
 ### Step 13: A second edit of the checked version
 ```bash
 $ sed 's/sum((-1)/sum([(-1)/; s/range(n))$/range(n)])/' pi_sum.md > pi_list.md
-$ EDITOR="cp pi_list.md" bb edit 0xsha256xda8875c126ccd6a73bdb8c36b2b4f86ba3ded3a8fd8ccdc8b0d36643f5a4824c@eng --message="Sum a list"
+$ EDITOR="cp pi_list.md" bb edit 0xsha256x9f4a14885caf8117825d2d7c109ec857ec8056aa8a75f85afa5d61c4d4cb8724@eng --message="Sum a list"
 PASS check_pi_n1
 PASS check_pi_n2
 PASS check_pi_n3
 PASS check_pi_n5
 PASS check_pi_n8
 5 checks: 5 passed
-Parent: 0xsha256xda8875c126ccd6a73bdb8c36b2b4f86ba3ded3a8fd8ccdc8b0d36643f5a4824c
-Hash: 0xsha256x54185ee0defe0d1619773fc3748a41702b13677153c9376570de1ce711617d03
+Parent: 0xsha256x9f4a14885caf8117825d2d7c109ec857ec8056aa8a75f85afa5d61c4d4cb8724
+Hash: 0xsha256x1cdf40c00d8d3ea360ee94b0135368498ebd5d542ed137f34ed75336a7a42275
 ```
 
 ### Step 14: The name now has two current versions
 ```bash
 $ bb search resolve compute_pi@eng | grep "^Hash:" | sort
-Hash: 0xsha256x54185ee0defe0d1619773fc3748a41702b13677153c9376570de1ce711617d03
-Hash: 0xsha256xc626d5d2b700a4bb1c14550de7383d2432b72c0e76ac53aa6fa441c1d4af74ea
+Hash: 0xsha256x1cdf40c00d8d3ea360ee94b0135368498ebd5d542ed137f34ed75336a7a42275
+Hash: 0xsha256x7ad78115de27b560b0478429476c3ed44b8483470d5ab1c16715ca37b342de36
 $ (bb show compute_pi@eng 2>&1 || true) | head -1
 Error: 2 functions answer to 'compute_pi@eng'. Name one by its hash (bb search query compute_pi tells them apart):
 ```
@@ -556,7 +556,7 @@ secrets and no write access.
 ```bash
 $ bb validate --checks | tail -2
 Not reviewed, checks not run:
-  compute_pi 0xsha256x54185ee0defe0d1619773fc3748a41702b13677153c9376570de1ce711617d03 (1 to approve: bb review do 0xsha256x54185ee0defe0d1619773fc3748a41702b13677153c9376570de1ce711617d03)
+  compute_pi 0xsha256x1cdf40c00d8d3ea360ee94b0135368498ebd5d542ed137f34ed75336a7a42275 (1 to approve: bb review do 0xsha256x1cdf40c00d8d3ea360ee94b0135368498ebd5d542ed137f34ed75336a7a42275)
 $ bb validate --checks --dangerously-unreviewed | grep -c "5 checks: 5 passed"
 3
 ```

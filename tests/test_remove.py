@@ -33,14 +33,14 @@ def ada(tmp_path):
 
 def files(tmp_path):
     """Every file of the pool with its content: what a removal must leave as it is."""
-    root = tmp_path / 'bb' / 'pool'
+    root = tmp_path / 'bb'
     return {str(path.relative_to(root)): path.read_bytes() for path in root.rglob('*') if path.is_file()}
 
 
 def steps(tmp_path):
     """Every lineage step of the pool, {id: record}."""
-    root = tmp_path / 'bb' / 'pool' / 'lineage'
-    return {bb.hash_from_path(path.parts[-3], path.parts[-2], path.stem): json.loads(path.read_text(encoding='utf-8')) for path in root.rglob('*.json')}
+    root = tmp_path / 'bb' / 'sha256'
+    return {bb.storage_id_from_path(path): json.loads(path.read_text(encoding='utf-8')) for path in root.glob('*/*/lineage.json')}
 
 
 def removed_on(pool, name):
@@ -68,7 +68,7 @@ def test_removing_a_name_ends_it_with_a_step_and_deletes_nothing(tmp_path):
         first, leaf, 'eng', 'leaf', 'a duplicate')
     assert step['mapping'] == steps(tmp_path)[first]['mapping'] and 'follows' not in step
     assert step['metadata']['name'] == 'Ada' and step['metadata']['email'] == 'ada@example.org'
-    assert set(after) - set(before) == {f'lineage/{bb.hash_path(step_id)}.json'}
+    assert set(after) - set(before) == {f'{bb.hash_path(step_id)}/lineage.json'}
 
 
 def test_a_removed_name_has_no_current_version_and_every_report_says_who_removed_it(tmp_path):
