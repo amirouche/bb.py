@@ -2324,9 +2324,35 @@ def storage_get_state_directory() -> Path:
     return Path(home) / '.local' / 'state' / 'bb'
 
 
+def state_txt_read(path: Path) -> Set[str]:
+    """Read a set of strings stored one raw string per line."""
+    if not path.exists():
+        return set()
+    found = set()
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            for line in f:
+                value = line.rstrip('\r\n')
+                if value.strip():
+                    found.add(value)
+    except (OSError, ValueError):
+        return set()
+    return found
+
+
+def state_txt_write(path: Path, values: Set[str]):
+    """Write a set of strings as sorted plain text, one string per line."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as f:
+        for value in sorted(values):
+            if not isinstance(value, str) or '\n' in value or '\r' in value:
+                raise ValueError('state values must be single-line strings')
+            f.write(value + '\n')
+
+
 def review_state_path() -> Path:
     """Path of the file holding the hashes you approved with bb review do."""
-    return storage_get_state_directory() / 'review_state.json'
+    return storage_get_state_directory() / 'review_state.txt'
 
 
 def review_load_state() -> set:
@@ -2336,17 +2362,7 @@ def review_load_state() -> set:
     Returns:
         Set of reviewed function hashes
     """
-    state_file = review_state_path()
-
-    if not state_file.exists():
-        return set()
-
-    try:
-        with open(state_file, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-            return set(data.get('reviewed', []))
-    except (json.JSONDecodeError, OSError):
-        return set()
+    return state_txt_read(review_state_path())
 
 
 def review_save_state(reviewed: set):
@@ -2356,12 +2372,7 @@ def review_save_state(reviewed: set):
     Args:
         reviewed: Set of reviewed function hashes
     """
-    state_file = review_state_path()
-    state_file.parent.mkdir(parents=True, exist_ok=True)
-    data = {'reviewed': sorted(reviewed)}
-
-    with open(state_file, 'w', encoding='utf-8') as f:
-        json.dump(data, f, indent=2)
+    state_txt_write(review_state_path(), reviewed)
 
 
 # ============================================================================
@@ -2993,16 +3004,12 @@ def review_list_shared(func_hash: str) -> List[Dict[str, Any]]:
 
 def review_authored_path() -> Path:
     """Path of the file listing the functions you saved yourself (private state)."""
-    return storage_get_state_directory() / 'authored.json'
+    return storage_get_state_directory() / 'authored.txt'
 
 
 def review_load_authored() -> Set[str]:
     """Hashes of the functions you saved with bb add or bb edit (or a refactor of them)."""
-    path = review_authored_path()
-    try:
-        return set(json.loads(path.read_text(encoding='utf-8')).get('authored', []))
-    except (OSError, ValueError):
-        return set()
+    return state_txt_read(review_authored_path())
 
 
 def review_approve_own(hashes: List[str]):
@@ -3018,10 +3025,7 @@ def review_approve_own(hashes: List[str]):
     """
     new = {h for h in hashes if h}
     if new:
-        path = review_authored_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({'authored': sorted(review_load_authored() | new)}, indent=2),
-                        encoding='utf-8')
+        state_txt_write(review_authored_path(), review_load_authored() | new)
 
 
 def review_approvals(hashes: List[str]) -> Set[str]:
@@ -3052,20 +3056,19 @@ def review_approvals(hashes: List[str]) -> Set[str]:
     return approved
 
 
+def review_rejected_path() -> Path:
+    """Path of the file holding the hashes you rejected (private state)."""
+    return storage_get_state_directory() / 'review_rejected.txt'
+
+
 def review_load_rejections() -> Set[str]:
     """Hashes you rejected in bb review do (private state)."""
-    path = storage_get_state_directory() / 'review_rejected.json'
-    try:
-        return set(json.loads(path.read_text(encoding='utf-8')).get('rejected', []))
-    except (OSError, json.JSONDecodeError):
-        return set()
+    return state_txt_read(review_rejected_path())
 
 
 def review_save_rejections(rejected: Set[str]):
     """Save the hashes you rejected (private state)."""
-    path = storage_get_state_directory() / 'review_rejected.json'
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({'rejected': sorted(rejected)}, indent=2), encoding='utf-8')
+    state_txt_write(review_rejected_path(), rejected)
 
 
 def command_reviews(identifier: str, as_json: bool = False):

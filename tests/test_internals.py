@@ -974,12 +974,23 @@ def _pool_add(source, lang='eng', checks=None):
 
 def test_review_state_lives_outside_the_shared_directory(mock_bb_dir):
     """Approvals committed into BB_DIRECTORY are not trusted"""
-    shared = bb.storage_get_bb_directory() / 'review_state.json'
+    shared = bb.storage_get_bb_directory() / 'review_state.txt'
     shared.parent.mkdir(parents=True, exist_ok=True)
-    shared.write_text(json.dumps({'reviewed': [bb.hash_format_id('f' * 64)]}), encoding='utf-8')
+    shared.write_text(bb.hash_format_id('f' * 64) + '\n', encoding='utf-8')
 
     assert bb.storage_get_bb_directory() not in bb.review_state_path().parents
     assert bb.review_load_state() == set()
+
+
+def test_review_state_is_sorted_plain_text(mock_bb_dir):
+    """Private hash sets use raw text files, one hash per line"""
+    bb.review_save_state({'b', 'a'})
+    path = bb.review_state_path()
+    assert path.name == 'review_state.txt'
+    assert path.read_text(encoding='utf-8') == 'a\nb\n'
+    assert bb.review_load_state() == {'a', 'b'}
+    assert bb.review_authored_path().suffix == '.txt'
+    assert bb.review_rejected_path().suffix == '.txt'
 
 
 def test_checks_do_not_run_until_everything_is_approved(mock_bb_dir, tmp_path):
