@@ -2618,7 +2618,7 @@ def signature_sign(path: Path, namespace: str, key_path: str, later: bool = True
             signature.unlink()
         # A save never waits on a passphrase prompt: no stdin, a timeout. bb sign
         # (later=False) stays interactive, so a human can type the passphrase.
-        run_kwargs = {'stdin': subprocess.DEVNULL, 'timeout': 30} if later else {}
+        run_kwargs: Dict[str, Any] = {'stdin': subprocess.DEVNULL, 'timeout': 30} if later else {}
         result = subprocess.run(['ssh-keygen', '-Y', 'sign', '-q', '-f', key_path, '-n', namespace, str(path)],
                                 capture_output=True, **run_kwargs)
         detail = result.stderr.decode('utf-8', errors='replace').strip() if result.returncode != 0 else None
@@ -14610,7 +14610,7 @@ def webui_mistral_request(model: str, messages_json: str) -> str:
     try:
         messages = json.loads(messages_json)
     except json.JSONDecodeError as e:
-        raise ValueError(f'messages must be a JSON list of {{role, content}} objects: {e}')
+        raise ValueError(f'messages must be a JSON list of {{role, content}} objects: {e}') from e
     if not isinstance(messages, list) or not all(isinstance(m, dict) for m in messages):
         raise ValueError('messages must be a JSON list of {role, content} objects')
     body = json.dumps({'model': model, 'messages': messages}).encode('utf-8')

@@ -19,7 +19,7 @@ check: ## Run pytest tests
 	@echo "Running Tests with pytest"
 	@echo "========================================"
 	@echo ""
-	@uv run pytest -v tests/
+	@uv run pytest -n auto -v tests/
 
 check-with-coverage: ## Run pytest with coverage reporting (generates htmlcov/)
 	@echo "========================================"
@@ -27,13 +27,13 @@ check-with-coverage: ## Run pytest with coverage reporting (generates htmlcov/)
 	@echo "========================================"
 	@echo ""
 	@echo "Running pytest with coverage..."
-	@uv run pytest --cov=bb --cov-report=term --cov-report=html tests/
+	@uv run pytest -n auto --cov=bb --cov-report=term --cov-report=html tests/
 	@echo ""
 	@echo "✓ HTML coverage report generated in htmlcov/index.html"
 
 miss: ## List functions below 80% coverage
 	@rm -f .coverage coverage.xml
-	@uv run pytest --cov=bb --cov-report=xml:coverage.xml tests/ -q 2>/dev/null
+	@uv run pytest -n auto --cov=bb --cov-report=xml:coverage.xml tests/ -q 2>/dev/null
 	@uv run python scripts/coverage_top.py
 	@rm -f coverage.xml
 
