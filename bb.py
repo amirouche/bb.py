@@ -91,6 +91,8 @@ FIND
   bb search resolve NAME[@LANG]           current versions of a name
     --hash                    print only the hashes
     --json                    machine-readable output
+  bb resolve NAME[@LANG]                  the id of the current version of an exact name
+    --json                    machine-readable output
 
   bb history [NAME | 0xHASH]
 
@@ -6481,6 +6483,36 @@ def helper_resolve_name(name: str, lang: str | None = None) -> Tuple[str, str]:
     steps = lineage_index()['steps']
     langs = sorted({steps[s]['lang'] for s in lineage_current_steps(name=name, function=head)})
     return head, langs[0]
+
+
+def command_resolve(identifier: str, as_json: bool = False):
+    """
+    Resolve an exact name to the id of its current version, and print it.
+
+    Most of the time a name has one current version — the latest edit — except
+    after a fork, when several do. Then this refuses and says to list them with
+    bb search name NAME (a hash prefix works too, 0x...: it resolves to the whole id).
+    """
+    if identifier.startswith('0x'):
+        func_hash = helper_resolve_hash_prefix(identifier)
+        print(func_hash if not as_json else json.dumps({'id': func_hash}))
+        return
+    if '@' in identifier:
+        name, lang = identifier.rsplit('@', 1)
+    else:
+        name, lang = identifier, None
+    heads, _ = helper_find_heads_by_name(name, lang)
+    if not heads:
+        print(f"No function found with name: {identifier}", file=sys.stderr)
+        print("bb search name PREFIX lists the current names starting with PREFIX", file=sys.stderr)
+        sys.exit(1)
+    if len(heads) > 1:
+        print(f"Error: {len(heads)} functions answer to '{identifier}'. List them:", file=sys.stderr)
+        print(f"  bb search name {name}", file=sys.stderr)
+        for func_hash in heads:
+            print(f"  {func_hash}", file=sys.stderr)
+        sys.exit(1)
+    print(heads[0] if not as_json else json.dumps({'name': name, 'lang': lang, 'id': heads[0]}))
 
 
 def command_latest(name: str, lang: str | None = None, as_json: bool = False, hash_only: bool = False):
@@ -13938,6 +13970,7 @@ CLI_COMMANDS: Dict[Tuple[str, ...], Tuple[Callable, int, Optional[int], Dict[str
     ('search', 'near'): (command_search_near, 1, 1, {'--limit': 'N', **_CLI_JSON}),
     ('search', 'name'): (command_search_name, 1, 1, _CLI_JSON),
     ('search', 'resolve'): (command_latest, 1, 1, {'--hash': None, **_CLI_JSON}),
+    ('resolve',): (command_resolve, 1, 1, _CLI_JSON),
     ('history',): (command_history, 0, 1, {}),
     ('tree',): (command_tree, 1, 1, {'--complexity': None, '--checks': None, **_CLI_JSON}),
     ('caller',): (command_caller, 1, 1, {'--all': None, **_CLI_JSON}),
@@ -14163,6 +14196,8 @@ def main_dispatch():
         case ('search', 'resolve'):
             name, _, lang = first.partition('@')
             command_latest(name, lang or None, as_json=as_json, hash_only=option('--hash', False))
+        case ('resolve',):
+            command_resolve(first, as_json=as_json)
         case ('history',):
             command_history(first)
         case ('sign',):
