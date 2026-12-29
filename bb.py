@@ -14072,7 +14072,7 @@ def cli_parse(argv: List[str]) -> Tuple[Tuple[str, ...], List[str], Dict[str, An
         missing = "the target language" if arguments else "the function"
         cli_refuse(f"{name}: {missing} is missing, written: bb translate NAME@LANG TARGET")
     if len(arguments) < fewest:
-        cli_refuse(f"{name}: an argument is missing")
+        cli_refuse(f"{name}: the function is missing, written: bb caller FUNCTION" if command == ('caller',) else f"{name}: an argument is missing")
     if most is not None and len(arguments) > most:
         cli_refuse(f"{name}: unexpected argument '{arguments[most]}'")
     return command, arguments, options
