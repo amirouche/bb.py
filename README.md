@@ -2,7 +2,7 @@
 
 ![Tests](https://github.com/amirouche/bb.py/actions/workflows/test.yml/badge.svg)
 
-[தமிழில் படிக்க](README.tam.md)
+[தமிழில் படிக்க](README.tam.md) · [Lire en français](README.fr.md)
 
 **Diversity as strength, made verifiable.**
 
