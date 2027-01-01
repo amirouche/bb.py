@@ -24,6 +24,8 @@ The clean-break store uses `store.json` plus `sha256/<xy>/<rest>/...` marker fil
 
 For practical development workflows (running tests, adding commands, writing transcripts), see **CONTRIBUTING.md**.
 
+Before working with the bb CLI or changing bb.py, run `bb skills` and read what it prints: the essentials an agent must know before the first command, plus the how-to index — `bb skills TOPIC` for the one you need (`bb skills edit`, `bb skills review`, ...). Refer to those how-tos instead of guessing at conventions.
+
 ## Project Overview
 
 **Beyond Babel** is a function pool manager for Python that enables multilingual function sharing through AST normalization and content-addressed storage. It allows the same logical function written in different human languages (with different variable names, docstrings, etc.) to share the same hash and be stored together.

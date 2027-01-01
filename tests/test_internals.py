@@ -754,16 +754,22 @@ def test_metadata_create_timestamp_format():
 # ============================================================================
 
 def test_hash_determinism_multilingual_same_logic():
-    """Same logic in different languages has the same type-tagged function hash."""
-    english_code = '''def double(value):
-    """Double a value."""
-    result = value * 2
+    """Test that functions with identical logic but different names produce the same hash.
+
+    This verifies the core BB principle: same logic = same hash, regardless of
+    variable names or human language used. The sources are inline: the original
+    examples/example_simple.py and examples/example_simple_french.py are gone
+    from the repo, and the test must not depend on example files.
+    """
+    english_code = '''def calculate_sum(first_number, second_number):
+    """Calculate the sum of two numbers."""
+    result = first_number + second_number
     return result
 '''
-    french_code = '''def doubler(valeur):
-    """Double une valeur."""
-    resultat = valeur * 2
-    return resultat
+    french_code = '''def calculer_somme(premier_nombre, deuxieme_nombre):
+    """Calculer la somme de deux nombres."""
+    sortie = premier_nombre + deuxieme_nombre
+    return sortie
 '''
 
     # Parse to AST
